@@ -1,0 +1,7 @@
+manifest_version: 2
+name: hermes-full-duplex
+version: 0.1.0
+kind: backend
+description: Interruptible conversation in the Hermes Desktop composer.
+platforms: [macos]
+capabilities: []
