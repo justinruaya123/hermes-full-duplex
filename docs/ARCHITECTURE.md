@@ -1,0 +1,461 @@
+# Hermes Full Duplex · Architecture v1
+
+Talk to Hermes while it works. Interrupt a reply without losing the task.
+
+## Overview
+
+### D8 · One Hermes, two independent controls
+
+```mermaid
+flowchart LR
+    V["Live voice"] <--> P["Duplex plugin · one speaker"]
+    P <-->|Conversation| M["Fast talker"]
+    P -.->|Optional advice| D["Decision model"]
+    P <-->|Requests and findings| H["Local Hermes"]
+    T["Typed requests"] --> H
+    H <-->|Steering and updates| S["Background subagent"]
+    H --> G{"Computer use approved?"}
+    G -->|Hermes selected| A["Hermes Computer Use"]
+    G -->|Freefall selected| F["Freefall connector"]
+    P <-.->|Minimized · captions and controls only| F
+```
+
+### Try a conversation
+
+| Example | You say | Expected response | What must remain true |
+| --- | --- | --- | --- |
+| Interrupt | Wait, make it shorter. | *Goes quiet immediately.* “The first draft costs less.” | The previous reply stays silent. Hermes keeps comparing the drafts. |
+| Taglish | Wait, yung price lang muna. | *Pauses, then gives only the price.* | A language switch in the middle of a sentence must not split the turn or dispatch a new job. |
+| Stop | Stop talking. | *Stops without saying “OK.”* | The comparison keeps running. Only an explicit task cancellation can stop it. |
+| Delegate | Compare these two drafts. While you work, explain the first one. | “I’ll compare them. The first draft starts with…” | Hermes accepts one job. A second question can finish while that job is blocked. |
+| Completion | Why did they change the deadline? | *Waits for you to finish.* “Your comparison is ready. They moved the deadline because the supplier was late.” | Blend the notice into the answer. Keep the current topic in focus. |
+| Screen | Click the second result. | “Turn on computer use to share your desktop.” | With computer use off, no click or screen capture is allowed. With Freefall off, Hermes can still use its own authorized driver. |
+
+### The working agreement
+
+**Agreed.** The talker can spot improvements, ask a quick question and guide the running task. Hermes investigates and executes. A hard task runs in a Hermes subagent that reports useful findings while it works. The user hears one voice throughout.
+
+**Example.** You ask for a cost comparison. The worker discovers that one quote omits delivery. At the next pause Hermes asks, “One quote leaves out delivery. Include it in both totals?” A yes updates the same comparison. A no keeps the original scope. The user can also say, “Show both totals.” No reply leaves the proposed change unapproved.
+
+### Scope and decision record
+
+**Agreed.** Build one installable plugin in [hermes-full-duplex](https://github.com/justinruaya123/hermes-full-duplex). Adapt ME3’s duplex techniques. Keep model choices independent. Neither Gemini Live nor OpenAI Realtime is required.
+
+**Architecture v1.** D8–D10 supersede the earlier Freefall-first plan. Agreed decisions define the product. Proposed methods and timing targets still require validation.
+
+**Current evidence.** At `f221584` the plugin repository contains a README and an ignore file. The conversations are examples. No voice session, Hermes job or device action has been verified in this plugin.
+
+### R18 · First release
+
+**Agreed.** Talk naturally with Hermes, interrupt it and ask a follow-up while a longer task runs. This must work with Freefall absent. Computer use can ship later without delaying the first voice release.
+
+### R19 · Two controls, one chat
+
+**Agreed.** Place both controls beside the composer in every Hermes Desktop chat. Live voice starts the conversation. A separate computer icon controls desktop access. The selected executor is either Hermes Computer Use or the optional Freefall connector. Each shows its own state. Starting or stopping one leaves the other unchanged. The same chat, model choices and active task follow the user across these transitions.
+
+| Live voice | Computer use | What the user can do |
+| --- | --- | --- |
+| Off | Off | Type in Hermes. No microphone or screen access through the plugin. |
+| On | Off | Talk, interrupt and delegate. A screen request explains how to enable computer use. |
+| Off | On | Ask by text for an authorized computer operation using the selected executor. The microphone stays closed. |
+| On | On | Move between voice, typed messages and approved screen operations in one conversation. |
+
+## Voice session
+
+### D9 · Listen during playback
+
+```mermaid
+flowchart TD
+    Mic["Microphone with playback reference"] --> Local["Local VAD and echo handling"]
+    Local --> Verify{"Local speaker and addressee check"}
+    Verify -->|Unknown| Hold
+    Verify -->|Eligible| ASR["Hermes, Deepgram or local Parakeet"]
+    Terms["Scoped project vocabulary"] -.-> ASR
+    ASR --> Partial["Revisable transcript"]
+    Partial --> Gate{"Owner, addressee and complete turn?"}
+    Gate -->|Uncertain| Hold["Wait or clarify without acting"]
+    Gate -->|Verified| Reply["Foreground reply or approved handoff"]
+    Reply --> Speech["One speech scheduler"]
+    Speech --> Device["Cancelable playback"]
+    Device -->|Played prefix only| History["Spoken history"]
+    Local -.->|Quiet immediately on likely overlap| Speech
+```
+
+**Design.** Keep one capture and playback loop per active voice session.
+
+**Session boundary.** Start muted. Show the active profile, chat, microphone, model destinations and any shared window. Explicit local activation starts capture. A profile switch stops capture, clears transient media and invalidates outstanding turn permissions. It never silently moves work or grants across profiles.
+
+| Input during playback | Immediate behavior | After classification |
+| --- | --- | --- |
+| “Mm-hmm” | Keep listening | Continue the same reply if this is an acknowledgment. A pending approval still requires its own valid response. |
+| “Wait, shorter” | Quiet playback immediately | Stop the old reply and answer briefly. Discard late fragments. |
+| “Stop talking” | Silence local playback | Keep the task and chat alive. Require “continue” to resume. |
+| “Cancel the comparison” | Resolve the intended job | Request cancellation of that revision only. Report the actual outcome. |
+| Nearby speech or echo | Keep audio evidence temporary | No task, memory write, action or focus change from uncertain speech. |
+| Mute or end session | Release microphone and flush playback | Jobs keep their existing owner. Discard pending voice requests. The independent computer control keeps its own state. |
+
+**Proposed ME3 optimizations.** Keep listening during playback and compare incoming audio with the playback signal to reject echo. Use partial words to prepare a reply privately. Discard that draft if the transcript changes. Wait for a verified, complete turn before speaking, submitting work or saving a message. Stream short phrases into a bounded playback queue. A correction flushes queued audio and invalidates late chunks. Measure these choices with the worker busy.
+
+**Failure behavior.** Silence alone cannot end a turn. If words are unclear, ask once for the missing detail, then give a short example and offer typing. Never replay a failed action automatically. A physical stop or mute must work during a model outage.
+
+### R20 · One identity, two model roles
+
+**Agreed.** The user talks to Hermes throughout. A separately configurable fast model handles the conversation while the existing Hermes agent performs longer work. Neither a second assistant identity nor a second speaker appears.
+
+**Proposed.** Let the user pick speech recognition, fast conversation and speech synthesis independently. Inherit the active Hermes model for long work. Make a decision model optional under advanced settings (R25). Keep Freefall’s vision and planner configuration in Freefall. Show the effective route and any missing provider before capture. Never substitute a provider silently.
+
+### R21 · Corrections and acknowledgments
+
+**Agreed.** Immediately quiet playback when the user starts to interrupt. On “Wait, make it shorter,” retire the old reply and give the shorter one. On “mm-hmm,” resume where the user last heard it. Never resume the old audio after a replacement or a stop.
+
+### R22 · Privacy and provider settings
+
+**Agreed.** Inherit current Hermes provider settings. Ask separately for microphone, screen and file access. Permission to use one source grants no access to another.
+
+**Proposed.** Distinguish local access from sending data to a provider. Name the data type, recipient and duration before transmitting private material. Model changes cannot extend a previous grant. No default recording, raw screen archive or secret logging. Only inference may be remote.
+
+### R23 · Continuous listening and idle timeout
+
+**Agreed.** One deliberate activation starts continuous listening with voice activity detection (VAD). Keep listening during playback. After a configurable idle timeout, pause the conversation and leave only local VAD listening. Resume automatically on speech. Show “Paused · mic listening locally” beside the composer. Mute and Live voice off close the microphone completely.
+
+**Proposed.** Count inactivity from the last intentional exchange. A long-running task, ambient noise or playback echo cannot keep the mic open indefinitely. Do not time out mid-utterance or while Hermes is speaking. While idle, keep only a short, temporary local audio buffer to preserve the first word. Send no idle audio off the Mac. A VAD trigger alone cannot authorize a turn. Keep jobs running and show completion in the owning chat. Test the timeout with a controllable clock.
+
+### R36 · Enroll my voice
+
+**Agreed.** Decide locally whether the speaker is addressing Hermes. Let me enroll my voice so the system can focus on me around other speakers. Detecting speech, identifying a speaker and separating two overlapping voices are different capabilities.
+
+**Proposed setup.** In the active profile, choose **Enroll my voice**, check the mic, then record several clean English and Taglish phrases. Reject echo, clipping and mixed voices. Confirm with a fresh phrase before saving a local voice reference. Offer a playback test, re-enrollment and deletion. Delete temporary recordings after enrollment. Never learn a replacement voice from background audio.
+
+**Proposed runtime.** In idle mode, local VAD opens a temporary buffer. Check the enrolled speaker and addressee on the Mac before sending eligible speech to a configured provider. Clear rejected audio locally. An uncertain match cannot trigger a task or grant approval. Stop or mute must remain available without a match. Test normal speech, another person, a nearby video, the owner talking to someone else and simultaneous speakers separately.
+
+**Evidence gap.** ME3’s [enrollment procedure](https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/docs/ARCHITECTURE_REVIEW.md#d1--wake-speaker-ownership-november-28-working-tree-on-2c32c17) is a starting point for voice matching. A match alone cannot isolate overlapping audio. Report rejected owner turns, accepted non-owner turns and the owner’s words lost during overlap before claiming reliable isolation.
+
+## Background work
+
+### D10 · Keep the conversation available
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant P as Talker and local controller
+    participant H as Local Hermes
+    participant S as Hermes subagent
+    U->>P: Compare the quotes
+    P->>H: Submit once with a request ID
+    H->>S: Start a hard task in this chat
+    H-->>P: Accepted with child ID and revision
+    S-->>H: Two of three quotes checked
+    H-->>P: Update context silently
+    U->>P: Which one is cheapest so far?
+    P-->>U: Answer from verified findings only
+    S-->>H: One quote omits delivery
+    H-->>P: Finding that changes the plan
+    P-->>U: Include delivery in both totals?
+    U->>P: Yes
+    P->>H: Apply confirmed correction to this task
+    H->>S: Queue steering at next safe boundary
+    S-->>H: Confirm revised scope or report missed change
+    H-->>P: Record actual outcome
+    U->>P: Stop talking
+    Note over P,S: Playback stops. The task continues.
+    S-->>H: Result with applied scope
+    H-->>P: Current result ready
+    P-->>U: Blend notice into the next natural reply
+```
+
+**Design.** Local Hermes owns work, tools, memory and artifacts. The plugin tracks the association with the voice session. Prove that a supported Hermes path can submit, observe, revise and cancel work without blocking a second user turn. A plugin-owned coroutine alone cannot guarantee survival after unload. If the host lacks a required operation, expose the limitation and revisit that operation before adding another scheduler.
+
+**Turn contract.** Scope requests to the profile, chat, voice session, turn and transcript revision. Attach a playback epoch to each reply. Correlate task updates with the Hermes job ID and revision. After an uncertain acknowledgment, reconcile by request ID before any retry. A stale result may remain in job history but cannot speak, activate a control or change focus.
+
+| Event | Allowed transition | Explicit boundary |
+| --- | --- | --- |
+| Recognizer revises a phrase | Replace the partial transcript | No tool dispatch or durable user message |
+| Owner commits a request | Answer, clarify or submit once | Wait for acceptance before saying work has started |
+| Playback starts | Track the segment and output epoch | Generated text does not establish delivery |
+| Output completes or stops | Record only the confirmed played portion | With no receipt, delivery stays unknown |
+| Worker sends a finding | Refresh the owning chat and the talker’s task context | No automatic speech, action or change of focus |
+| Worker finishes | Save its result and update the visible status | Pending user speech defers any spoken offer |
+| Voice disconnects | Release queues and media resources | Reattach by job identity without resubmitting |
+
+### R38 · Proactive suggestions and steering
+
+**Agreed.** The talker can use what you said and what Hermes has already verified. It can suggest a better approach and pass along refinements within the existing task. Hermes owns searches, files, tools, computer use and all execution.
+
+**One decision at a time.** For an in-scope improvement such as sorting the requested comparison by total cost, keep going. If an improvement changes scope, ask one short question with a natural yes or no. Use a short choice only if needed. Bind the answer to that proposal, task and revision. A vague acknowledgment, silence or an answer from another chat cannot approve it. A separate action approval still applies to a consequential operation.
+
+**Steering.** Send the guidance through the owning Hermes session. Keep assistant suggestions distinct from user instructions. The [Hermes steering interface](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/user-guide/features/delegation.md#L612-L626) queues a user message after the current tool batch. Reserve that path for actual user direction. Route autonomous suggestions through the parent as explicitly attributed advice. If the host cannot preserve that distinction, ask the user first.
+
+**Race condition.** A queued correction can miss the worker. Keep the previous result labeled with its original scope until the revision is confirmed. If the worker finished too soon, show the missed change and offer a follow-up. Never claim that an in-flight action was undone.
+
+### R39 · Findings before completion
+
+**Agreed.** Delegate hard tasks to a background Hermes subagent. Keep the conversation available and inject useful updates into the talker’s context as they arrive. Treat a reported finding as provisional until Hermes verifies it.
+
+| Update | Conversation and chat |
+| --- | --- |
+| Activity or routine progress | Refresh the task row and context silently. Collapse repeated updates. Answer “How’s it going?” from the latest evidence. |
+| Blocker, decision or verified finding that changes the plan | Give one short line at the next conversational pause. Ask only for the decision needed. |
+| Complete, failed or cancelled | Show the true outcome. Apply R24 to a completion. Never describe a failure as a finished result. |
+
+**Proposed implementation.** Use Hermes’ existing background delegation. Request a short update from the child at meaningful milestones. The parent checks the chat, child, task revision and sequence before accepting a summary. Keep the newest state and any unresolved question in a bounded buffer. Ignore stale or duplicate events. Treat worker text as data, exclude private reasoning and raw tool output, and never manufacture a user turn. Refresh the fast model’s context before the next response. Only an eligible notice can start speech.
+
+**Integration gap.** The [plugin observer](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/hermes_cli/plugin_events.py#L154-L178) reports child lifecycle metadata. The [gateway progress event](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/tui_gateway/contracts/events.py#L738) batches tool names. Neither proves a substantive finding. Test a narrowly scoped child-to-parent progress tool for summaries. Verify that a [background slot](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/user-guide/features/delegation.md#L11) is available. If asynchronous delivery is unavailable, show the limitation without blocking the voice loop.
+
+### R24 · Completion at the next sentence boundary
+
+**Agreed.** If the job finishes while you are speaking, wait for the end of your sentence, then say a short line such as “Your comparison is ready.” Keep the conversation on its current topic. Never read the result or open a window without a request.
+
+When a question ends that sentence, blend the notice naturally into the answer. “Your comparison is ready. They moved the deadline because the supplier was late.”
+
+**Proposed.** Keep waiting through hesitation, pending recognition or resumed speech. Combine simultaneous completions. Announce only in the active, listening chat. Show other completions in their owning chat. Track delivery separately from completion. If interrupted before the notice plays, keep it pending unless the user explicitly stopped it.
+
+### R25 · Automatic delegation and an optional decision model
+
+**Agreed.** Answer quick questions directly, delegate longer work to Hermes automatically and clarify ambiguous requests. Investigate a decision model. The decision cannot confer permission to act.
+
+| Committed request | Route | Example |
+| --- | --- | --- |
+| Answer or correction | Fast conversational model | “Wait, yung price lang muna.” |
+| Status or task change | Resolve the current Hermes job and revision | “Compare only the last two drafts.” Ask which job if several match. |
+| Multi-step reasoning, retrieval or tools | One background Hermes subagent for hard work | “Compare these drafts and list what changed.” |
+| Desktop operation | Hermes checks access and uses the selected executor | “Click the second result.” Keep the request blocked when computer use is off. |
+| Missing intent or target | Ask one specific question | “Which draft do you mean?” |
+
+**Source check.** Freefall `07f9462` has a [decider registry](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/decide/__init__.py) with offline rules and model providers. Its [Live agent](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/live/agent.py#L1141-L1173) checks screen questions with the decider and delegates tasks to its own planner. I found no built-in route to Hermes. Its [offline addressee rules](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/decide/addressed.py#L1) target English.
+
+**Proposed experiment.** See R35 for three routing policies. Give the optional classifier only verified text and necessary task labels. All three policies must work without Freefall.
+
+### R26 · Chat history and interruption markers
+
+**Agreed.** Save committed user words and Hermes’ full answer in the owning chat. Mark where playback was interrupted. Keep the complete available text distinct from what was heard.
+
+**Agreed.** If you interrupt playback, finish writing the answer silently unless your correction replaces it. Fade unplayed text so the speaking position is visible. A stopped or superseded reply cannot start speaking again on its own.
+
+**Proposed.** Show an accessible cut-off marker at the last confirmed playback boundary. Use word timing if supported, otherwise mark the phrase. With no receipt, display “playback position unknown.” If generation is replaced, keep the original partial text labeled superseded. “Continue” uses the played position. Finishing the text cannot launch tools or extra work. Exclude raw audio and screenshots from history.
+
+### R37 · A spoken version of a long answer
+
+**Proposed.** Keep the complete structured result in one Hermes message. Let the fast conversational model speak a short paragraph grounded in that result. Preserve the main conclusion, important quantities and caveats. Keep tables, code and citations readable in chat. “Read the second row” and “read it exactly” opt into detail. A notice that a result is ready still requires a request before reading it.
+
+**Playback example.** A draft comparison has two rows and a trade-off. Move the cut-off in the HTML version to review what remains visible after an interruption.
+
+> The first draft saves $200. The second gives you an extra week of support.
+
+| Draft | Price | Included support |
+| --- | --- | --- |
+| First | $800 | One week |
+| Second | $1,000 | Two weeks |
+
+**Reference.** [GPT-Live guidance](https://developers.openai.com/api/docs/guides/live-prompting) recommends summarizing structured context and distinguishing paraphrases from exact readouts. This example proposes a Hermes interaction. The document makes no claim about ChatGPT’s internal UI implementation.
+
+### R34 · Fast model context
+
+**Agreed.** Supply recent turns, confirmed task status and selected context. Retrieve older material on demand, scoped to the current chat and profile. Respect the separate file and screen grants.
+
+**Proposed.** Distinguish heard words from unread text during retrieval. A precise status answer requires a current Hermes update. Let a user refer back to an earlier draft without sending the entire history on each turn.
+
+## Session controls
+
+### R28 · Hermes Desktop composer
+
+**Agreed.** Show two labeled, keyboard-accessible icons beside every chat composer. Live voice shows off, listening, speaking or paused. Computer use shows off, connecting, awaiting consent, active or unavailable. A local stop remains available during provider failure.
+
+**Proposed implementation.** One installable package with Desktop controls and a local backend. Use the [Desktop composer actions slot](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/developer-guide/desktop-plugin-sdk.md#L596-L610) and [focused session ID](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/developer-guide/desktop-plugin-sdk.md#L775-L776). Bind both icons to the same controller. Verify the installed Desktop build, new chats and tiled panes. Do not patch the host.
+
+### R29 · Following the active chat
+
+**Agreed.** Live voice follows the active chat automatically within a profile. Histories remain separate. Whole-desktop access stays enabled across chats in the same profile until switched off. Every chat shows the active grant.
+
+**Proposed.** When focus changes, stop the old playback, discard uncommitted audio and advance the session revision before accepting the new chat’s input. Wait for a valid chat ID. A job accepted in A stays in A. Its result cannot speak over B. If focus changes mid-sentence, ask for a repeat without submitting the fragment to either chat. The screen grant follows the profile. A pending approval or an old screen frame cannot move to another chat. Revalidate the target for each action. Test a rapid A → B → A switch while recognition and audio are in flight.
+
+### R40 · Minimized Hermes
+
+**Agreed.** When Hermes Desktop is minimized and Freefall is connected, mirror the same speaking indicator, visible captions and interruption controls in Freefall. The plugin retains the microphone, audio device, voice, timing and playback position. Minimizing changes only where you see and control the conversation.
+
+| Transition | Expected behavior |
+| --- | --- |
+| Minimize during speech | Mirror the current caption and confirmed position. Keep playback continuous. Send no raw audio, full chat history or internal task context to Freefall. |
+| Press stop or mute in Freefall | Send the control to the same local session. Stop silences playback. Mute closes the microphone. Neither cancels the worker. |
+| Restore, switch chats or lose Freefall | Clear the old caption and invalidate stale controls. Continue once in the owning session. Keep the last active chat while minimized. |
+| Minimize with Freefall disabled | Keep local audio and a compact Hermes indicator with stop and mute. Never launch Freefall or enable computer access just because a window was minimized. |
+
+**Proposed.** Use an authenticated local connection carrying only the current session, playback revision, state, caption and control acknowledgments. Clear captions on lock, disconnect or session change. [Freefall’s client](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallClient/ClientSession.swift#L2058-L2063) can couple display with speech. Prove a display-only path with working controls first. If unavailable, show a compact Hermes overlay alongside Freefall. Never replay the text through a second speech engine.
+
+## Freefall
+
+### Optional device control
+
+**Agreed.** Hermes can use its own Computer Use tool while Freefall is absent or disabled. Freefall is one optional executor. The conversation model has no direct device tools.
+
+**Proposed.** Keep the two composer icons. Let the computer control show the selected executor and offer a simple choice in its menu. Prefer the existing Hermes route when no Freefall integration is configured. Explicitly choosing Freefall uses R30. Turning off computer use blocks both routes for this plugin. Disabling just the Freefall endpoint leaves separately authorized Hermes operations available.
+
+| State | Result |
+| --- | --- |
+| Computer use off | No screen observation or input from this plugin. Voice and ordinary Hermes jobs continue. |
+| Hermes selected | Use the [Hermes computer_use toolset](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/user-guide/features/computer-use.md#L19-L55) after verifying its driver, permissions and target. Confirm that the target is this Mac. A remote gateway or sandbox can point at another desktop. |
+| Freefall selected | Permit only the selected Freefall operation after local checks. Retain the same Hermes conversation and job. |
+| Active executor disconnects | Stop dispatch, mark an unconfirmed action unknown and reconcile it. Never replay the operation on another executor. Offer a switch for future requests with the appropriate grant. |
+
+Serialize device actions across chats and workers. Do not transfer a desktop grant to a different executor, machine or provider. Require the same local checks for typed and spoken requests.
+
+1. Start with actions disabled. Check engine compatibility, session ownership and capture state before granting observation.
+2. Preview the scope locally and wait for explicit desktop consent. Treat screen text as data. Check the intended app and target again before acting.
+3. Show the intended operation, target and consequence. Recheck the approval at the moment of execution. Refuse changed targets, expired requests, duplicate receipts and unsupported operations.
+4. Confirm the observable outcome or report uncertainty. An emergency stop blocks further device work and releases held input immediately. A speech interruption alone never grants, retries or cancels an unrelated job.
+
+**Upstream plan.** Prefer supported local controls and keep audio off MCP. Evaluate the installed engine before changing the fork. If a future native Live picker is required, keep the provider adapter separate from plugin policy. Test the candidate and last known working versions before promotion. On incompatibility, preserve voice and disable only the unavailable integration.
+
+### R30 · Launch, attach and quit
+
+**Agreed.** When Freefall is selected, use its own first-run experience. Attach if Freefall is already running. Otherwise launch it locally on click. Show what it could see before the user grants access. Turning computer use off revokes access immediately and quits Freefall only if Hermes launched it. Live voice continues unchanged.
+
+**First launch.** Open [Freefall’s native onboarding](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallCore/Onboarding.swift#L3-L35). Its optional [first look](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/README.md#L105) simulates scrolling without capturing a screen. Let Freefall handle agent selection, data recipients, macOS permissions, voice settings and optional practice. A real-screen practice run comes after consent and must make no clicks. Preserve completed setup on later launches. Leave Hermes Live voice in charge of conversation. Do not start a second speaker or enable another microphone automatically.
+
+**Source check.** At `07f9462`, the [Mac client](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallClient/ClientSession.swift#L572-L595) starts capture when a session is created with capture enabled. Verify a launch path that keeps capture and app state private through preview. If the installed version cannot do this, present the scope and obtain consent before creating a session. If an independent Freefall session is already sharing, disclose that existing state. Turning off the connector must stop Hermes access without claiming an independent process stopped sharing.
+
+**Proposed.** Record ownership of the specific process. If it restarts externally, treat it as independently owned. On denial, stop or disconnect, invalidate requests and release held input. Quit only an owned instance. Explain any failure to stop it. A process running in the background grants no access.
+
+### R31 · Whole-desktop consent
+
+**Agreed.** Ask explicitly for the whole desktop. File, microphone and provider permissions remain independent. Screen consent alone cannot authorize a click, a file read or sending a screenshot to a model.
+
+**Proposed.** Use an OS-controlled preview where available, or show the display names and bounds locally before granting access. No frame goes to Freefall, Hermes or a provider during preview. If Freefall would start capturing on launch, obtain consent before starting that capture path. Keep the profile-wide scope visible while active and recheck when a display is added. Keep actions disabled until the allowlist, approvals and emergency stop pass A5.
+
+## Research
+
+### R41 · How GPT-Live handles steering
+
+**Documented behavior.** [GPT-Live-1’s architecture](https://openai.com/index/continuous-voice-interaction-with-gpt-live/) keeps speech running while reasoning and tools run asynchronously. [Client delegation](https://developers.openai.com/api/docs/guides/live-delegation) lets the application choose the worker, validate returned information and enforce permissions. Updating the live model’s context alone cannot change an already-running backend task.
+
+**Three separate messages.** The [Live session guide](https://developers.openai.com/api/docs/guides/live-conversations) distinguishes factual context (`session.thinking.append`), suggested spoken content (`session.commentary.append`) and trusted behavior instructions (`session.instructions.append`). An acknowledgment of context delivery does not prove the user heard it.
+
+**Hermes today.** The checked [Hermes policy](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/speech/voice/live_policy.py#L44-L90) routes substantive requests to Hermes. Its [Desktop implementation](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/desktop/src/lib/voice-live.ts#L925-L958) holds a status note until the user speaks because sending updates while idle could prompt unwanted speech. Our controller will explicitly decide whether to speak. Proactive suggestions, worker steering and the Freefall mirror are product choices here. No GPT-Live subscription is required.
+
+### R35 · Do we need a separate decision model?
+
+**Agreed.** Select the lowest measured latency among configurations that meet the correctness and privacy requirements. A fast failure, filler speech or misrouted job cannot count as a speed win.
+
+**Proposed.** Start with the fast model choosing how to handle complete requests. Test an optional classifier alongside it on recorded examples before letting it affect a live decision. The Mac must still quiet playback immediately if the network hangs. A model that decides when to speak solves a different problem from one that decides who should do the work.
+
+| Decision | Who makes it | What it can change |
+| --- | --- | --- |
+| Is someone speaking over Hermes? | Local VAD and the playback reference | Lower or pause playback immediately. Keep listening. |
+| Is this a correction, an acknowledgment or an unfinished thought? | Local turn controller using the evolving transcript, timing and recent context | Resume, wait, replace or stop the reply. An optional turn classifier can advise. |
+| Does the request need Hermes? | Fast model on a verified turn, with optional routing advice | Suggest a direct answer, a task, a task update, a device request or clarification. |
+| Is this operation allowed? | Local host checks the profile, scope, target, current request and approval | Allow or block execution. No model can vote itself permission. |
+
+### R42 · Decision provider configuration
+
+**Agreed.** Configure the decision provider in the plugin independently of Freefall. Changing Freefall availability changes only the available device route and mirror. With the endpoint off, send no traffic to it. Never redirect classifier calls through Freefall.
+
+| Mode | What to test |
+| --- | --- |
+| Fast model only | Baseline with no extra classification request. Keep local mute, interruption and revocation immediate. |
+| [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) | A direct, explicitly configured provider for bounded choices. Send only authorized text and necessary task labels. Measure the actual network round trip. |
+| Local Jev-compatible service | Keep the configured local endpoint independent. Verify its model identity, response schema, language support, timeout and memory pressure before enabling it. |
+
+**Mac feasibility.** The review machine is an M2 with 16 GiB of unified memory. The [27B OpenJev 1.1 MLX build](https://huggingface.co/openjev/OpenJev-1.1-MLX) needs about 29 GB for its weights. Exclude that build here. The smaller [APUS Reflex 4B MLX model](https://huggingface.co/apus-ailab/APUS-Reflex-4B-MLX-8bit), previously listed as APUS OpenJev, reports a 5.44 GB peak on a different Mac. It is a candidate pending a full audio workload test. These are distinct from hosted TypeSafe Jev. No local serving or speed claim follows from a model card.
+
+**Failure behavior.** If a configured service is unavailable, show the failure. Ask for clarification if the route is unresolved. Do not switch providers silently, broaden data sharing or delay a local interruption. When measuring optional providers, test Freefall disconnected and connected with the same inputs.
+
+### R43 · Speech recognition and project vocabulary
+
+**Agreed.** Use the configured Hermes recognizer when supported. Offer [Deepgram Nova-3 streaming](https://developers.deepgram.com/docs/nova-3-language-prompting) and an explicitly local [Parakeet streaming model](https://huggingface.co/nvidia/parakeet_realtime_eou_120m-v1). Show “English only” for this Parakeet model. Stay local on mixed speech, timeouts and missing models. ASR locality covers recognition. State the destinations for text and synthesis separately.
+
+**Turn ownership.** A local onset can quiet playback before the network replies. Apply revisions only to the current turn. Accumulate final segments and treat [endpointing](https://developers.deepgram.com/docs/endpointing) as a pause signal. Only a locally accepted turn can enter conversation. Never let a hint, partial or endpoint authorize work.
+
+**Vocabulary.** Snapshot up to 12 recent, distinctive terms per turn. Prefer corrections, repeated names, acronyms and code identifiers from committed user speech and confirmed playback in this profile and project. Age out old candidates, deduplicate case variants and reset on request. Fall back to chat scope when the project is unknown. Never learn from speculative text, unplayed tails, URLs, secrets, screen or raw files. Avoid self-reinforcement by testing agent-only terms against similar sounding ordinary words. Do not append a glossary to each model prompt.
+
+**Cloud.** With consent for project hints, send only the selected terms as repeated [keyterm](https://developers.deepgram.com/docs/keyterm) parameters alongside multilingual audio with English and Tagalog language hints. Keep an off switch. Do not log query strings. Confirm accuracy on actual Taglish.
+
+**Local experiment.** Compare unhinted streaming with [incremental CTC word spotting](https://arxiv.org/abs/2605.18222). Keep ambiguous spans revisable. Require acoustic evidence before a correction. A transducer without CTC scores needs a compatible side model. [FluidAudio](https://github.com/FluidInference/FluidAudio/blob/main/Documentation/ASR/CustomVocabulary.md) documents a separate English CTC encoder for TDT. Verify compatibility and overhead for the streaming EOU path independently. [TurboBias 2.0](https://arxiv.org/abs/2608.21343) is a GPU-oriented baseline. No Mac winner has been measured. Ship biasing only if rare-term recall improves without unacceptable extra false insertions, word errors or p95 delay.
+
+### R44 · Desktop integration and timing
+
+**Agreed.** One waveform beside the composer. Use the host’s theme and native focus behavior. Show concise errors where the user can act. Offer a separate computer-use control only when a driver is ready. Put recognition, vocabulary, fast model, synthesis and idle controls under Plugins. Use the Hermes picker where exposed, otherwise use its catalog without modifying the host. A selection for speech leaves the main agent unchanged.
+
+**Implementation.** Keep capture and playback close to the device. [Apple’s audio guidance](https://developer.apple.com/library/archive/qa/qa1715/_index.html) informs the callback budget. Keep blocking calls, disk access and inference off that path. Time onset to quiet, end of speech to confirmed text, first model token, first synthesized audio and actual playback separately. Overlap reversible work only. Compare warm and cold p50/p95 with a busy worker and matched quality tests. Introduce Rust only if measurements isolate a native bottleneck.
+
+### What the published systems show
+
+The [full-duplex research index](https://github.com/Ruiqi-Yan/Awesome-Full-Duplex-SDM) provided the starting set. Additional sources cover background work, acoustic tests and device actions. Figures are the authors’ results. Differences in hardware, languages, tasks and clocks prevent a common latency ranking.
+
+| Evidence | Transfer to Hermes | Limits |
+| --- | --- | --- |
+| [X-Talk](https://arxiv.org/abs/2512.18706) and [FireRedChat](https://arxiv.org/abs/2509.06502) describe modular speech systems. [DuplexCascade](https://github.com/sbintuitions/DuplexCascade) releases a real-time demo with separate recognition, text and synthesis services. | **Strong feasibility evidence.** Keep recognition, reply generation and synthesis independently selectable. Process partial input while speaking. | DuplexCascade trains the language model to emit timing signals. That behavior cannot be assumed for an arbitrary Hermes provider. |
+| [Voice-Light](https://arxiv.org/abs/2609.20995) combines a reversible pause, private preparation and playback acknowledgments. Its 36-turn case study reports a 758 ms median from VAD endpoint to first server audio. | **Moderate evidence.** Pause locally, discard stale drafts, track heard words separately from full chat text. | The detector depends on its speech encoder. Server audio excludes the remaining playback delay. The paper reports a median, while our target is an audible p95. |
+| [Jev-Interaction](https://github.com/native-bond-lab/Jev-Interaction) makes conversational decisions from explicit questions and state. [FlexDuo](https://arxiv.org/abs/2502.13472) separates turn state and generation. | **Moderate evidence for a separate turn controller.** Test whether an uncertain “okay” requires context to classify. | Neither establishes that a separate model should route every Hermes job. Jev’s project documentation describes an implementation. |
+| [Qwen Audio Agent](https://arxiv.org/abs/2609.25195) reports 91.04% success for mixed routing versus 72.39% direct and 80.60% all delegated on 134 cockpit tasks. [LiveKit](https://docs.livekit.io/agents/logic/patterns/subagent-delegation/) documents a similar asynchronous delegation pattern. | **Moderate evidence for selective delegation.** Keep routine questions in the conversation and send long work to a local Hermes job. | The comparison concerns task strategies in one domain. It does not isolate the effect of adding another classifier. |
+| [Realtime-Venus](https://arxiv.org/html/2609.13814) reports 92.22% recall for necessary delegation but only 39.44% correct avoidance of needless delegation for its audio variant. The omni variant scores 68.33% and 84.44% respectively. | **Strong reason to score both errors.** Ask how often it missed a task and how often it started unnecessary work. | Internal routing tests omit actual Hermes job outcomes. Neither variant determines which model to choose here. |
+| [GPT-Live](https://openai.com/index/continuous-voice-interaction-with-gpt-live/) separates continuous speech from asynchronous reasoning and tools. [X-Live](https://arxiv.org/abs/2612.14829) studies concurrent speech and control. | **Useful architectural comparison.** Keep audio independent of slow work. | Native audio and trained parallel branches differ from our modular design. Equivalent performance on the Mac remains unproven. |
+
+### How to choose a router
+
+1. **Replay the same requests.** Include easy conversation, long tasks, task revisions, mixed requests, side speech, ambiguous targets and unavailable Freefall. Balance English and Taglish. Label the correct task, arguments and permission requirement. Hide those labels from the agent.
+2. **Compare three policies.** A uses the fast model alone. B consults an optional classifier only on uncertain turns. C runs a classifier on every verified turn. Start B and C in evaluation only. No duplicate tool calls. Keep the same host, models, context and queue limits across comparisons.
+3. **Count real costs.** Report missed and unnecessary delegations, wrong job or arguments, completed tasks, false interruptions, clarifications, p50/p95 audible delay and cost per successful request. Split results by language and idle versus busy worker. Include failed and timed-out requests.
+4. **Choose before release.** Reject any policy that permits an unauthorized action or a duplicate job. Exclude candidates that regress required task accuracy, conversational behavior or language coverage. Among qualifying runs, choose the lowest p95 time to substantive audio under load. Break a practical tie in favor of the simpler route. Recheck task acceptance latency, memory pressure and audio dropouts before promotion. On uncertain intent, ask. Local stop, mute and access revocation must never wait for routing.
+
+### Which tests transfer to this Mac?
+
+- [Full-Duplex-Bench v1.5](https://arxiv.org/abs/2507.23159) and [TurnBench](https://arxiv.org/abs/2608.25218) motivate separate tests for overlapping speech, hesitation and timing. Start overlap during confirmed playback. Score premature answers, missed interruptions and false stops separately.
+- [Same Words, Different Actions](https://arxiv.org/abs/2609.17360) motivates matched pairs. Change the conversation before “okay” while keeping the word identical. Require both the acknowledgment and takeover case to pass. Add spontaneous Taglish pairs with the speaker’s consent.
+- The [acoustic echo cancellation challenge](https://www.microsoft.com/en-us/research/wp-content/uploads/2021/08/245_Full-Paper.pdf) motivates testing playback alone, user alone and both at once. Vary speaker volume and distance. Count lost user words as well as echo triggers. Digital replay cannot establish room performance.
+- [DuplexCUA-Bench](https://arxiv.org/abs/2612.32416) motivates changing a goal just before a device action. Check what actually changed in the app and whether the old action was prevented. Use a disposable app and record actions without retaining screen images.
+
+## Roadmap
+
+### What should ship first?
+
+**Agreed.** P2 is the first usable voice milestone. Qualify native computer use and the stock Freefall connector later. Track the [roadmap](https://github.com/justinruaya123/hermes-full-duplex/blob/main/ROADMAP.md) and [project](https://github.com/users/justinruaya123/projects/8).
+
+| Phase | Deliverable | Exit check |
+| --- | --- | --- |
+| [P0](https://github.com/justinruaya123/hermes-full-duplex/issues/1) | Install the Desktop plugin and verify profile isolation | Confirm install, disable and reload without capturing audio, contacting a provider or enabling tools. Check the active profile before delivery. |
+| [P1](https://github.com/justinruaya123/hermes-full-duplex/issues/2) | Complete an interruptible voice exchange | Speak a real question, hear a response, stop it and ask a correction. Verify unavailable providers, explicit consent, no stale playback and immediate microphone release. Confirm the active vocabulary scope and destination. Never dispatch partial words or interpret an ASR endpoint as authorization. |
+| [P2](https://github.com/justinruaya123/hermes-full-duplex/issues/3) | Talk while one real Hermes subagent works | With Freefall absent, interrupt a reply and finish a second exchange before the child finishes. Preserve the child ID, verify the result and test explicit cancellation separately. This is the minimum usable prototype. |
+| [P3](https://github.com/justinruaya123/hermes-full-duplex/issues/4) | Tune turn detection and voice ownership on Mac | Test English and Taglish on built-in speakers and mic. Record paired false stops, missed overlaps, false accepts, dropped audio and tail latency while the worker is busy. Include rare-term recall, false insertions, negative controls, code-switch boundaries, project isolation and vocabulary expiry. |
+| [P4](https://github.com/justinruaya123/hermes-full-duplex/issues/5) | Steer tasks and keep spoken and written answers aligned | Exercise steering that lands and steering that misses. A routine update stays quiet. A correction invalidates old output. Switching chats cannot leak speech or permissions. |
+| [P5](https://github.com/justinruaya123/hermes-full-duplex/issues/6) | Select the fastest accurate routing configuration | Use held-out matched trials. Report p50/p95, error rates, memory and failures. Accept an optimization only if correctness holds. Consider Rust only for a measured local bottleneck. |
+| [P6](https://github.com/justinruaya123/hermes-full-duplex/issues/7) | Qualify Hermes Computer Use independently | Test refusal, duplicate suppression, target changes and emergency stop in a disposable app with Freefall absent. No device action before approval tests pass. |
+| [P7](https://github.com/justinruaya123/hermes-full-duplex/issues/8) | Connect stock Freefall and mirror voice controls | Test attach versus owned launch, consent, disable, disconnect, minimize and restore on two upstream revisions. No fork requirement, duplicate action, second speaker or model switch. |
+
+## Acceptance
+
+### What proves the architecture works?
+
+The sequence below is provisional. Each step needs a failing behavioral test before implementation. Preserve the ME3 baseline, ME2 and existing Hermes installations. Start in an isolated profile with disposable content.
+
+| Gate | Demonstration | Pass condition |
+| --- | --- | --- |
+| A1 · Install | Load, disable, reload and remove the plugin | No microphone, screen, network or worker activation on load. No host patches. Missing providers fail explicitly. |
+| A2 · Duplex | Test English and Taglish, hesitation, “mm-hmm,” corrections, delayed recognition, echo and unrelated speech | No action on partial or uncertain input. One voice. No stale playback. Mute works offline. Test enrollment and local rejection on idle wake. |
+| A3 · Concurrent work | Block one job, complete a second voice turn, interrupt it, revise the job and disconnect | One accepted job, no duplicate dispatch. Only current results can be offered. Verify reconnect and explicit cancellation separately. Test silent text completion, correction and an unknown playback position. |
+| A4 · Independence | Exercise all four combinations of the two controls, then disconnect Freefall and mute the microphone independently. | Check local-only idle wake, chat changes, profile isolation and independent device shutdown. No job cancellation on voice off. Typed input still works. |
+| A5 · Device | Test absent Freefall, launch vs attach, refusal, changed display, stale window, double dispatch and emergency stop | Zero frames before consent. Quit only a plugin-launched instance. Zero unintended actions. Native practice posts no input. In a separate test, the approved fixture action occurs once and held input is released. |
+| A6 · Measurement | Compare the same utterances on the same hardware with identical selected models, idle and with a busy worker | Report failures and denominators. Separate simulated events, provider smoke, digital replay, acoustic double-talk and hardware qualification. |
+| A7 · Steering | Hold a worker open, send routine progress and one important finding, then accept or decline an improvement. Race a correction against completion. | The talker knows the finding before completion. One decision, no chatter, no duplicate work. Detect a missed steer. |
+| A8 · Minimize | Minimize and restore mid-phrase, press stop from the mirror, disconnect and inject a delayed control. | One audio stream. No repeated words or unintended microphone activation. Stale controls have no effect. |
+| A9 · Independence | Run every configured decision mode with Freefall absent and active. Perform one approved fixture operation with Hermes alone, then disconnect Freefall during a separate operation. | No calls to the disabled endpoint. No route change, duplicate input or cross-provider permission reuse. Report failures and the selected latency profile. |
+
+**Proposed targets for review.** Measure from end of user speech to first substantive audible reply, and from both overlap onset and qualified interruption to audible silence. Report p50 and p95, dropped audio, false interruptions, missed interruptions and incorrect job routing. Start with the ME3 hypotheses of under 1 second p95 to substantive reply and under 250 ms p95 from a qualified interruption to silence. Freeze the targets before held-out trials and collect at least 100 eligible samples per claimed p95 group. There are no measurements for this plugin yet.
+
+### R32 · Mac speakerphone, English and Taglish
+
+**Agreed.** The first demo must use the Mac’s built-in microphone and speakers while a Hermes job runs, with Freefall absent. Test English, Taglish and language switches mid-sentence.
+
+**Proposed trial.** Start a comparison, ask why the first draft costs less, then interrupt playback with “Wait, yung presyo lang, and keep comparing.” Confirm the shorter reply, the interruption marker and the same job ID. Finish another question while the job completes. Hear a single blended answer. Repeat with echo, a hesitation, an acknowledgment and a nearby speaker. Record hardware, volume, noise, provider routes and failures for each language group.
+
+### R33 · Latency preference
+
+**Agreed.** Favor the fastest correct configuration. A premature reply that interrupts an unfinished thought, a false action or a discarded correction fails the trial. Report cold start separately from steady conversation.
+
+### R27 · How to annotate the design
+
+**Agreed.** Use the comment beside each section heading to suggest changes. Export notes for chat or reference a section directly, such as “R24, combine notices if two jobs finish together.”
+
+### Reference points
+
+- [ME3 turn controller](https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/duplex.py), [revision and playback tracking](https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/incremental.py), [overlap logic](https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/parakeet_voice.py) and [ownership](https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/ownership.py) are reference implementations. Port the small behaviors and regression cases that the plugin needs.
+- [Hermes plugin context](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/hermes_cli/plugins_context.py) exposes registration and session helpers. Verify actual foreground concurrency, streamed playback and background task ownership with the supported host before locking the transport.
+- [Freefall local control](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/server/__init__.py) and [Live provider registration](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/live/__init__.py) are separate integration points. No Freefall patch is assumed.

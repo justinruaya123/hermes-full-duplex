@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Hermes Full Duplex · Architecture review</title>
+<style>
+:root{--ink:#090f28;--blue:#103df5;--line:#cfd3dd;--muted:#515977;--rail:clamp(215px,20.6vw,310px);--top:64px;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;--mono:"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:calc(var(--top) + 18px)}body{margin:0;font:17px/1.58 var(--sans);color:var(--ink);background:white}
+header{position:fixed;inset:0 0 auto;height:var(--top);display:flex;align-items:center;gap:24px;border-bottom:1px solid #bcc1ce;background:#fff;padding:0 2.1vw;z-index:3}
+.brand{display:flex;align-items:center;gap:12px;font-size:clamp(18px,1.65vw,24px);font-weight:670;letter-spacing:-.04em;margin-right:auto}
+.brand svg{width:42px;color:var(--blue)}
+.draft,.label,figcaption,.code,small{font:14px/1.5 var(--mono)}.draft:before{content:"";width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--blue);margin-right:9px}
+button,textarea{font:inherit;color:inherit}button{cursor:pointer;background:white;border:1px solid;border-radius:6px;font-weight:560;padding:5px 16px;font-size:15px}
+button:hover,button:focus-visible{color:var(--blue);background:#f1f5ff}a{color:#123fc1;text-underline-offset:3px}button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #829bff;outline-offset:3px}
+aside{position:fixed;top:var(--top);left:0;bottom:0;width:var(--rail);background:#f7f7f8;border-right:1px solid #bcc1ce;padding:34px 15px;overflow:auto}
+aside .label{font-weight:700;letter-spacing:.1em;margin:0 12px 18px}
+nav a{display:flex;gap:clamp(12px,2vw,30px);padding:10px 15px;color:inherit;font-weight:535;font-size:clamp(15px,1.36vw,20px);border-radius:8px;margin-bottom:4px;text-decoration:none;line-height:1.5;align-items:center}
+nav a b{font:600 .9em var(--mono)}nav a:hover{background:#e8ebf5}nav a[aria-current]{color:#0735dd;background:#dce6ff;font-weight:650}
+aside section{margin:40px 11px 0;border-top:1px solid #a5aabc;padding-top:24px}aside strong{font-size:19px}aside p,small{font-size:14px;color:var(--muted)}#next{width:100%;padding:8px 5px;font-size:14px}#next:disabled{display:none}
+main{margin-top:var(--top);margin-left:var(--rail);padding:clamp(28px,3.1vw,48px) 5.2vw 120px 3.9vw;max-width:1220px}
+h1,h2,h3#try-a-conversation{font-family:Georgia,"Times New Roman",serif;letter-spacing:-.045em;line-height:1.12;margin:0}
+h1{font-size:clamp(46px,5.15vw,78px)}h1+p{font-size:clamp(19px,1.8vw,27px);margin:10px 0 30px;letter-spacing:-.014em;line-height:1.4}
+h2{font-size:clamp(38px,4.1vw,60px);padding-top:42px;border-top:1px solid #8f96a9;margin:50px 0 28px}
+h3{display:flex;align-items:baseline;gap:10px;font-size:clamp(20px,1.7vw,26px);line-height:1.28;letter-spacing:-.026em;margin:36px 0 12px}
+h3#try-a-conversation{font-size:clamp(31px,3.15vw,48px);margin:30px 0 12px}
+p{margin:12px 0}li{margin-bottom:8px}ul,ol{padding-left:1.3em}
+h3 .code{color:var(--blue);font-size:.72em;font-weight:600;flex:none}
+h3 .note{display:flex;align-items:center;gap:7px;margin-left:auto;color:var(--muted);font-size:14px;font-weight:500;border:0;letter-spacing:0;padding:6px 8px;white-space:nowrap}
+.note svg{width:18px;height:18px}.note[aria-expanded=true],.note.has{color:var(--blue);background:#eef2ff}
+textarea{width:100%;min-height:90px;resize:vertical;font-size:16px;padding:12px;border:1px solid #8fa0dd;border-radius:5px;background:#fff}
+.notes{padding:14px 16px;background:#f4f7ff;border-left:3px solid var(--blue);margin:10px 0 20px}.notes label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}.notes small{font:13px var(--sans)}.notes button{float:right;padding:1px 9px;font-size:13px}
+#notice{color:#903d14;font-size:14px}
+figure{margin:0}.diagram{background:radial-gradient(#c7cee3 .9px,transparent 1px) 4px 4px / 20px 20px;border:1px solid #8289a1}
+.diagram svg{display:block;width:100%;color:var(--ink);font-family:var(--sans)}figcaption{color:#343b59;display:flex;align-items:center;gap:8px;padding:8px 0}
+figcaption .note{margin-left:auto;border:0;display:flex;gap:6px;align-items:center}
+.tabs{display:flex;gap:clamp(14px,2.6vw,42px);border-bottom:1px solid #adb3c5;margin:6px 0 12px;flex-wrap:wrap}
+.tabs button{color:var(--ink);border-radius:0;background:none;border:0;border-bottom:3px solid transparent;padding:9px 12px;font-size:clamp(16px,1.32vw,19px);font-weight:500}
+.tabs [aria-pressed=true]{color:var(--blue);border-color:var(--blue);font-weight:660}
+.dialogue{margin:0 0 36px;padding:1px 2px 16px;border-bottom:1px solid var(--line)}
+.dialogue p{display:grid;grid-template-columns:105px 1fr;align-items:baseline;gap:10px;font-size:clamp(17px,1.35vw,20px);line-height:1.45;margin:13px 0}
+.dialogue b{font:700 14px var(--mono);letter-spacing:.05em;text-transform:uppercase}
+.dialogue p:last-child{color:var(--muted);font-size:16px}
+table{border-collapse:collapse;font-size:16px;line-height:1.5;width:100%;margin:20px 0 26px}th,td{padding:13px 14px;border-bottom:1px solid #d4d8e2;text-align:left;vertical-align:top}th{background:#f1f4fb;font-weight:630}td:first-child{font-weight:570;width:23%}
+.status{color:#046652}.open{color:#9b4b05}.proposed{color:#2145b0}
+code{font: .9em var(--mono);overflow-wrap:anywhere}details{margin:16px 0}summary{cursor:pointer;color:var(--muted);font-size:15px}pre{background:#f6f7fb;padding:15px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 var(--mono)}
+.flow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:18px 20px;border-left:3px solid var(--blue);background:#f5f7ff;font-weight:550}.flow i{color:var(--blue)}
+#overview{position:absolute;top:0;visibility:hidden;margin:0;padding:0}
+footer{border-top:1px solid var(--line);margin-top:36px;padding-top:18px;font-size:14px;color:var(--muted)}
+@media(max-width:850px){
+:root{--top:56px;--rail:0px}header{padding:0 16px}.brand{gap:8px}.brand svg{width:30px}.draft{display:none}aside{position:static;width:100%;padding:0 12px;margin-top:var(--top);border:0;border-bottom:1px solid var(--line)}aside .label,aside section{display:none}nav{display:flex;overflow:auto;gap:10px;padding:7px 0}nav a{flex:none;padding:7px 11px;margin:0;gap:6px}
+main{margin-top:0;padding:25px 5vw 60px}header button{padding:5px 10px}body{font-size:16px}.note span{display:none}h3{align-items:flex-start}h3 .note{flex:none}.dialogue p{grid-template-columns:75px 1fr;gap:6px}
+}
+@media(max-width:600px){
+header{gap:8px}.brand{font-size:17px}h1{font-size:39px}h1+p{font-size:18px;margin:10px 0 22px}
+.tabs{gap:12px}.tabs button{font-size:15px;padding:8px 1px}.dialogue p{display:block;font-size:16px}.dialogue b{display:block;font-size:12px;margin:0 0 4px}.dialogue p:last-child{font-size:15px}
+thead{display:none}table,tbody,tr,td{display:block;width:100%}tr{border-bottom:1px solid var(--line);padding:10px 0}td,td:first-child{padding:4px 0;border:none;width:100%}td:first-child{font-weight:700}td:not(:first-child)::before{content:attr(data-heading);display:block;font-size:12px;letter-spacing:.04em;color:var(--muted);font-weight:650}figcaption{font-size:12px}header button{font-size:13px}.diagram svg{min-height:142px}.flow{font-size:14px;padding:12px;gap:8px}
+}
+dialog{width:min(92%,530px);color:inherit;border:1px solid #8289a1;box-shadow:0 15px 70px #11193222;border-radius:10px;padding:24px}dialog::backdrop{background:#0e1a3e40}dialog strong{font-size:23px}dialog div{display:flex;justify-content:end;gap:9px;margin-top:9px}dialog button{padding:7px 12px;font-size:14px}#close{margin-right:auto}#copy{background:var(--blue);color:white;border-color:var(--blue)}.compact{display:none}.tabs{gap:clamp(12px,1.8vw,32px)}.tabs button{padding-inline:4px}
+@media(max-width:700px){
+.diagram svg{display:none}.compact{display:grid;gap:7px;padding:12px 4px;color:var(--muted);font-size:13px}.compact div{display:flex;align-items:center;justify-content:center;gap:10px}.compact span,.compact strong{border:1px solid var(--ink);border-radius:6px;padding:4px 10px;font-size:14px;background:white;color:var(--ink);font-weight:550}.compact strong{background:var(--blue);color:white;border-color:var(--blue)}
+.tabs{gap:6px;justify-content:space-between}.tabs button{font-size:14px;padding-inline:0}
+figcaption .note{padding:5px 3px;color:var(--blue);font-size:13px}figcaption .note span{display:block}
+nav{scrollbar-width:none}h3#try-a-conversation{margin-top:20px}td:first-child:before{content:attr(data-heading);display:block;font-size:12px;color:var(--muted)}
+}
+@media(min-width:601px){td:first-child:before{display:none}}
+@media(max-width:460px){.brand{font-size:15px}.brand svg{width:24px}header{padding:0 10px}header button{padding:5px 7px}.tabs{justify-content:start;column-gap:14px}figcaption .note span{display:none}dialog{padding:15px}dialog button{padding:6px}}
+@media(min-width:851px){
+h1{font-size:clamp(46px,4.65vw,70px);letter-spacing:-.035em}h3#try-a-conversation{font-size:clamp(31px,2.85vw,44px)}
+header button{font-size:17px;padding:6px 22px}.draft,figcaption,aside .label{font-size:16px}
+}
+@media(max-width:850px){
+aside{padding:0 5vw}nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 6px;padding:7px 0}
+nav a{white-space:normal;text-align:center;justify-content:center;line-height:1.22;font-size:13px;padding:5px 0;border-radius:4px}nav a b{display:none}
+}
+@media(max-width:480px){.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:0 5px}
+h1{font-size:9vw}h3#try-a-conversation{font-size:7vw}nav a{font-size:12px}
+figcaption .note{padding:5px 1px}figcaption .note span{display:block}figcaption{font-size:11px}
+.notes button{float:none;margin-right:8px}.notes small{font-size:12px}}
+@media(max-width:360px){nav a{font-size:11px}figcaption .note span{display:none}}
+blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);background:#f5f7ff}blockquote small{font-size:12px}blockquote p{font-size:21px;line-height:1.6;font-weight:530}.cut{display:inline-block;height:1.15em;width:3px;background:var(--blue);margin:0 .14em;vertical-align:-.2em}.cut[hidden]{display:none}.unheard{color:#656e89;font-weight:400}.scrub{display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:14px}.scrub input{flex:1;min-width:98px;max-width:100%;accent-color:var(--blue)}.scrub output{font:13px var(--mono);min-width:105px}
+@media(max-width:490px){.scrub input{order:3;min-width:100%}.scrub{justify-content:space-between}blockquote{padding:12px 15px}blockquote p{font-size:18px}}
+.steer{margin:16px 0 30px;padding:17px 19px;border-left:3px solid var(--blue);background:#f5f7ff}.steer div{display:flex;flex-wrap:wrap;gap:9px}.steer button{padding:5px 13px;font-size:14px}.steer button[aria-pressed=true]{background:var(--blue);color:white;border-color:var(--blue)}.steer output{display:block;margin-top:14px;color:#414a6a;font-size:15px}
+@media print{header,aside,.note,.tabs,.notes button,details{display:none!important}main{margin:0;padding:0}tr,figure,h3{break-inside:avoid}h3,h2{break-after:avoid}textarea{border:0}body{font-size:11pt}}
+</style></head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true"><path d="M3 14v5m9-11v15m9-20v26M30 8v15m9-10v6"/></svg>Hermes Full Duplex</div><div class="draft">Architecture v1</div><button id="export">Export notes</button></header>
+<aside><div class="label">CONTENTS</div><nav aria-label="Contents"></nav><section><strong>Review notes</strong><p>Add a comment beside any section. Notes stay in this browser. Export a copy to share in chat.</p><p id="count" aria-live="polite"></p><button id="next" disabled>Next comment ↓</button></section></aside>
+<main><div id="notice" role="status"></div>
+<h1 id="hermes-full-duplex--architecture-v1">Hermes Full Duplex · Architecture v1</h1>
+<p>Talk to Hermes while it works. Interrupt a reply without losing the task.</p>
+<h2 id="overview">Overview</h2>
+<h3 id="d8--one-hermes-two-independent-controls">D8 · One Hermes, two independent controls</h3>
+<pre class="mermaid"><code>flowchart LR
+    V[&quot;Live voice&quot;] &lt;--&gt; P[&quot;Duplex plugin · one speaker&quot;]
+    P &lt;--&gt;|Conversation| M[&quot;Fast talker&quot;]
+    P -.-&gt;|Optional advice| D[&quot;Decision model&quot;]
+    P &lt;--&gt;|Requests and findings| H[&quot;Local Hermes&quot;]
+    T[&quot;Typed requests&quot;] --&gt; H
+    H &lt;--&gt;|Steering and updates| S[&quot;Background subagent&quot;]
+    H --&gt; G{&quot;Computer use approved?&quot;}
+    G --&gt;|Hermes selected| A[&quot;Hermes Computer Use&quot;]
+    G --&gt;|Freefall selected| F[&quot;Freefall connector&quot;]
+    P &lt;-.-&gt;|Minimized · captions and controls only| F</code></pre>
+<h3 id="try-a-conversation">Try a conversation</h3>
+<table>
+<thead>
+<tr>
+<th>Example</th>
+<th>You say</th>
+<th>Expected response</th>
+<th>What must remain true</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Interrupt</td>
+<td>Wait, make it shorter.</td>
+<td><em>Goes quiet immediately.</em> “The first draft costs less.”</td>
+<td>The previous reply stays silent. Hermes keeps comparing the drafts.</td>
+</tr>
+<tr>
+<td>Taglish</td>
+<td>Wait, yung price lang muna.</td>
+<td><em>Pauses, then gives only the price.</em></td>
+<td>A language switch in the middle of a sentence must not split the turn or dispatch a new job.</td>
+</tr>
+<tr>
+<td>Stop</td>
+<td>Stop talking.</td>
+<td><em>Stops without saying “OK.”</em></td>
+<td>The comparison keeps running. Only an explicit task cancellation can stop it.</td>
+</tr>
+<tr>
+<td>Delegate</td>
+<td>Compare these two drafts. While you work, explain the first one.</td>
+<td>“I’ll compare them. The first draft starts with…”</td>
+<td>Hermes accepts one job. A second question can finish while that job is blocked.</td>
+</tr>
+<tr>
+<td>Completion</td>
+<td>Why did they change the deadline?</td>
+<td><em>Waits for you to finish.</em> “Your comparison is ready. They moved the deadline because the supplier was late.”</td>
+<td>Blend the notice into the answer. Keep the current topic in focus.</td>
+</tr>
+<tr>
+<td>Screen</td>
+<td>Click the second result.</td>
+<td>“Turn on computer use to share your desktop.”</td>
+<td>With computer use off, no click or screen capture is allowed. With Freefall off, Hermes can still use its own authorized driver.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="the-working-agreement">The working agreement</h3>
+<p><strong>Agreed.</strong> The talker can spot improvements, ask a quick question and guide the running task. Hermes investigates and executes. A hard task runs in a Hermes subagent that reports useful findings while it works. The user hears one voice throughout.</p>
+<p><strong>Example.</strong> You ask for a cost comparison. The worker discovers that one quote omits delivery. At the next pause Hermes asks, “One quote leaves out delivery. Include it in both totals?” A yes updates the same comparison. A no keeps the original scope. The user can also say, “Show both totals.” No reply leaves the proposed change unapproved.</p>
+<h3 id="scope-and-decision-record">Scope and decision record</h3>
+<p><strong>Agreed.</strong> Build one installable plugin in <a href="https://github.com/justinruaya123/hermes-full-duplex">hermes-full-duplex</a>. Adapt ME3’s duplex techniques. Keep model choices independent. Neither Gemini Live nor OpenAI Realtime is required.</p>
+<p><strong>Architecture v1.</strong> D8–D10 supersede the earlier Freefall-first plan. Agreed decisions define the product. Proposed methods and timing targets still require validation.</p>
+<p><strong>Current evidence.</strong> At <code>f221584</code> the plugin repository contains a README and an ignore file. The conversations are examples. No voice session, Hermes job or device action has been verified in this plugin.</p>
+<h3 id="r18--first-release">R18 · First release</h3>
+<p><strong>Agreed.</strong> Talk naturally with Hermes, interrupt it and ask a follow-up while a longer task runs. This must work with Freefall absent. Computer use can ship later without delaying the first voice release.</p>
+<h3 id="r19--two-controls-one-chat">R19 · Two controls, one chat</h3>
+<p><strong>Agreed.</strong> Place both controls beside the composer in every Hermes Desktop chat. Live voice starts the conversation. A separate computer icon controls desktop access. The selected executor is either Hermes Computer Use or the optional Freefall connector. Each shows its own state. Starting or stopping one leaves the other unchanged. The same chat, model choices and active task follow the user across these transitions.</p>
+<table>
+<thead>
+<tr>
+<th>Live voice</th>
+<th>Computer use</th>
+<th>What the user can do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Off</td>
+<td>Off</td>
+<td>Type in Hermes. No microphone or screen access through the plugin.</td>
+</tr>
+<tr>
+<td>On</td>
+<td>Off</td>
+<td>Talk, interrupt and delegate. A screen request explains how to enable computer use.</td>
+</tr>
+<tr>
+<td>Off</td>
+<td>On</td>
+<td>Ask by text for an authorized computer operation using the selected executor. The microphone stays closed.</td>
+</tr>
+<tr>
+<td>On</td>
+<td>On</td>
+<td>Move between voice, typed messages and approved screen operations in one conversation.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="voice-session">Voice session</h2>
+<h3 id="d9--listen-during-playback">D9 · Listen during playback</h3>
+<pre class="mermaid"><code>flowchart TD
+    Mic[&quot;Microphone with playback reference&quot;] --&gt; Local[&quot;Local VAD and echo handling&quot;]
+    Local --&gt; Verify{&quot;Local speaker and addressee check&quot;}
+    Verify --&gt;|Unknown| Hold
+    Verify --&gt;|Eligible| ASR[&quot;Hermes, Deepgram or local Parakeet&quot;]
+    Terms[&quot;Scoped project vocabulary&quot;] -.-&gt; ASR
+    ASR --&gt; Partial[&quot;Revisable transcript&quot;]
+    Partial --&gt; Gate{&quot;Owner, addressee and complete turn?&quot;}
+    Gate --&gt;|Uncertain| Hold[&quot;Wait or clarify without acting&quot;]
+    Gate --&gt;|Verified| Reply[&quot;Foreground reply or approved handoff&quot;]
+    Reply --&gt; Speech[&quot;One speech scheduler&quot;]
+    Speech --&gt; Device[&quot;Cancelable playback&quot;]
+    Device --&gt;|Played prefix only| History[&quot;Spoken history&quot;]
+    Local -.-&gt;|Quiet immediately on likely overlap| Speech</code></pre>
+<p><strong>Design.</strong> Keep one capture and playback loop per active voice session.</p>
+<p><strong>Session boundary.</strong> Start muted. Show the active profile, chat, microphone, model destinations and any shared window. Explicit local activation starts capture. A profile switch stops capture, clears transient media and invalidates outstanding turn permissions. It never silently moves work or grants across profiles.</p>
+<table>
+<thead>
+<tr>
+<th>Input during playback</th>
+<th>Immediate behavior</th>
+<th>After classification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>“Mm-hmm”</td>
+<td>Keep listening</td>
+<td>Continue the same reply if this is an acknowledgment. A pending approval still requires its own valid response.</td>
+</tr>
+<tr>
+<td>“Wait, shorter”</td>
+<td>Quiet playback immediately</td>
+<td>Stop the old reply and answer briefly. Discard late fragments.</td>
+</tr>
+<tr>
+<td>“Stop talking”</td>
+<td>Silence local playback</td>
+<td>Keep the task and chat alive. Require “continue” to resume.</td>
+</tr>
+<tr>
+<td>“Cancel the comparison”</td>
+<td>Resolve the intended job</td>
+<td>Request cancellation of that revision only. Report the actual outcome.</td>
+</tr>
+<tr>
+<td>Nearby speech or echo</td>
+<td>Keep audio evidence temporary</td>
+<td>No task, memory write, action or focus change from uncertain speech.</td>
+</tr>
+<tr>
+<td>Mute or end session</td>
+<td>Release microphone and flush playback</td>
+<td>Jobs keep their existing owner. Discard pending voice requests. The independent computer control keeps its own state.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Proposed ME3 optimizations.</strong> Keep listening during playback and compare incoming audio with the playback signal to reject echo. Use partial words to prepare a reply privately. Discard that draft if the transcript changes. Wait for a verified, complete turn before speaking, submitting work or saving a message. Stream short phrases into a bounded playback queue. A correction flushes queued audio and invalidates late chunks. Measure these choices with the worker busy.</p>
+<p><strong>Failure behavior.</strong> Silence alone cannot end a turn. If words are unclear, ask once for the missing detail, then give a short example and offer typing. Never replay a failed action automatically. A physical stop or mute must work during a model outage.</p>
+<h3 id="r20--one-identity-two-model-roles">R20 · One identity, two model roles</h3>
+<p><strong>Agreed.</strong> The user talks to Hermes throughout. A separately configurable fast model handles the conversation while the existing Hermes agent performs longer work. Neither a second assistant identity nor a second speaker appears.</p>
+<p><strong>Proposed.</strong> Let the user pick speech recognition, fast conversation and speech synthesis independently. Inherit the active Hermes model for long work. Make a decision model optional under advanced settings (R25). Keep Freefall’s vision and planner configuration in Freefall. Show the effective route and any missing provider before capture. Never substitute a provider silently.</p>
+<h3 id="r21--corrections-and-acknowledgments">R21 · Corrections and acknowledgments</h3>
+<p><strong>Agreed.</strong> Immediately quiet playback when the user starts to interrupt. On “Wait, make it shorter,” retire the old reply and give the shorter one. On “mm-hmm,” resume where the user last heard it. Never resume the old audio after a replacement or a stop.</p>
+<h3 id="r22--privacy-and-provider-settings">R22 · Privacy and provider settings</h3>
+<p><strong>Agreed.</strong> Inherit current Hermes provider settings. Ask separately for microphone, screen and file access. Permission to use one source grants no access to another.</p>
+<p><strong>Proposed.</strong> Distinguish local access from sending data to a provider. Name the data type, recipient and duration before transmitting private material. Model changes cannot extend a previous grant. No default recording, raw screen archive or secret logging. Only inference may be remote.</p>
+<h3 id="r23--continuous-listening-and-idle-timeout">R23 · Continuous listening and idle timeout</h3>
+<p><strong>Agreed.</strong> One deliberate activation starts continuous listening with voice activity detection (VAD). Keep listening during playback. After a configurable idle timeout, pause the conversation and leave only local VAD listening. Resume automatically on speech. Show “Paused · mic listening locally” beside the composer. Mute and Live voice off close the microphone completely.</p>
+<p><strong>Proposed.</strong> Count inactivity from the last intentional exchange. A long-running task, ambient noise or playback echo cannot keep the mic open indefinitely. Do not time out mid-utterance or while Hermes is speaking. While idle, keep only a short, temporary local audio buffer to preserve the first word. Send no idle audio off the Mac. A VAD trigger alone cannot authorize a turn. Keep jobs running and show completion in the owning chat. Test the timeout with a controllable clock.</p>
+<h3 id="r36--enroll-my-voice">R36 · Enroll my voice</h3>
+<p><strong>Agreed.</strong> Decide locally whether the speaker is addressing Hermes. Let me enroll my voice so the system can focus on me around other speakers. Detecting speech, identifying a speaker and separating two overlapping voices are different capabilities.</p>
+<p><strong>Proposed setup.</strong> In the active profile, choose <strong>Enroll my voice</strong>, check the mic, then record several clean English and Taglish phrases. Reject echo, clipping and mixed voices. Confirm with a fresh phrase before saving a local voice reference. Offer a playback test, re-enrollment and deletion. Delete temporary recordings after enrollment. Never learn a replacement voice from background audio.</p>
+<p><strong>Proposed runtime.</strong> In idle mode, local VAD opens a temporary buffer. Check the enrolled speaker and addressee on the Mac before sending eligible speech to a configured provider. Clear rejected audio locally. An uncertain match cannot trigger a task or grant approval. Stop or mute must remain available without a match. Test normal speech, another person, a nearby video, the owner talking to someone else and simultaneous speakers separately.</p>
+<p><strong>Evidence gap.</strong> ME3’s <a href="https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/docs/ARCHITECTURE_REVIEW.md#d1--wake-speaker-ownership-november-28-working-tree-on-2c32c17">enrollment procedure</a> is a starting point for voice matching. A match alone cannot isolate overlapping audio. Report rejected owner turns, accepted non-owner turns and the owner’s words lost during overlap before claiming reliable isolation.</p>
+<h2 id="background-work">Background work</h2>
+<h3 id="d10--keep-the-conversation-available">D10 · Keep the conversation available</h3>
+<pre class="mermaid"><code>sequenceDiagram
+    participant U as User
+    participant P as Talker and local controller
+    participant H as Local Hermes
+    participant S as Hermes subagent
+    U-&gt;&gt;P: Compare the quotes
+    P-&gt;&gt;H: Submit once with a request ID
+    H-&gt;&gt;S: Start a hard task in this chat
+    H--&gt;&gt;P: Accepted with child ID and revision
+    S--&gt;&gt;H: Two of three quotes checked
+    H--&gt;&gt;P: Update context silently
+    U-&gt;&gt;P: Which one is cheapest so far?
+    P--&gt;&gt;U: Answer from verified findings only
+    S--&gt;&gt;H: One quote omits delivery
+    H--&gt;&gt;P: Finding that changes the plan
+    P--&gt;&gt;U: Include delivery in both totals?
+    U-&gt;&gt;P: Yes
+    P-&gt;&gt;H: Apply confirmed correction to this task
+    H-&gt;&gt;S: Queue steering at next safe boundary
+    S--&gt;&gt;H: Confirm revised scope or report missed change
+    H--&gt;&gt;P: Record actual outcome
+    U-&gt;&gt;P: Stop talking
+    Note over P,S: Playback stops. The task continues.
+    S--&gt;&gt;H: Result with applied scope
+    H--&gt;&gt;P: Current result ready
+    P--&gt;&gt;U: Blend notice into the next natural reply</code></pre>
+<p><strong>Design.</strong> Local Hermes owns work, tools, memory and artifacts. The plugin tracks the association with the voice session. Prove that a supported Hermes path can submit, observe, revise and cancel work without blocking a second user turn. A plugin-owned coroutine alone cannot guarantee survival after unload. If the host lacks a required operation, expose the limitation and revisit that operation before adding another scheduler.</p>
+<p><strong>Turn contract.</strong> Scope requests to the profile, chat, voice session, turn and transcript revision. Attach a playback epoch to each reply. Correlate task updates with the Hermes job ID and revision. After an uncertain acknowledgment, reconcile by request ID before any retry. A stale result may remain in job history but cannot speak, activate a control or change focus.</p>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Allowed transition</th>
+<th>Explicit boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recognizer revises a phrase</td>
+<td>Replace the partial transcript</td>
+<td>No tool dispatch or durable user message</td>
+</tr>
+<tr>
+<td>Owner commits a request</td>
+<td>Answer, clarify or submit once</td>
+<td>Wait for acceptance before saying work has started</td>
+</tr>
+<tr>
+<td>Playback starts</td>
+<td>Track the segment and output epoch</td>
+<td>Generated text does not establish delivery</td>
+</tr>
+<tr>
+<td>Output completes or stops</td>
+<td>Record only the confirmed played portion</td>
+<td>With no receipt, delivery stays unknown</td>
+</tr>
+<tr>
+<td>Worker sends a finding</td>
+<td>Refresh the owning chat and the talker’s task context</td>
+<td>No automatic speech, action or change of focus</td>
+</tr>
+<tr>
+<td>Worker finishes</td>
+<td>Save its result and update the visible status</td>
+<td>Pending user speech defers any spoken offer</td>
+</tr>
+<tr>
+<td>Voice disconnects</td>
+<td>Release queues and media resources</td>
+<td>Reattach by job identity without resubmitting</td>
+</tr>
+</tbody>
+</table>
+<h3 id="r38--proactive-suggestions-and-steering">R38 · Proactive suggestions and steering</h3>
+<p><strong>Agreed.</strong> The talker can use what you said and what Hermes has already verified. It can suggest a better approach and pass along refinements within the existing task. Hermes owns searches, files, tools, computer use and all execution.</p>
+<p><strong>One decision at a time.</strong> For an in-scope improvement such as sorting the requested comparison by total cost, keep going. If an improvement changes scope, ask one short question with a natural yes or no. Use a short choice only if needed. Bind the answer to that proposal, task and revision. A vague acknowledgment, silence or an answer from another chat cannot approve it. A separate action approval still applies to a consequential operation.</p>
+<p><strong>Steering.</strong> Send the guidance through the owning Hermes session. Keep assistant suggestions distinct from user instructions. The <a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/user-guide/features/delegation.md#L612-L626">Hermes steering interface</a> queues a user message after the current tool batch. Reserve that path for actual user direction. Route autonomous suggestions through the parent as explicitly attributed advice. If the host cannot preserve that distinction, ask the user first.</p>
+<p><strong>Race condition.</strong> A queued correction can miss the worker. Keep the previous result labeled with its original scope until the revision is confirmed. If the worker finished too soon, show the missed change and offer a follow-up. Never claim that an in-flight action was undone.</p>
+<h3 id="r39--findings-before-completion">R39 · Findings before completion</h3>
+<p><strong>Agreed.</strong> Delegate hard tasks to a background Hermes subagent. Keep the conversation available and inject useful updates into the talker’s context as they arrive. Treat a reported finding as provisional until Hermes verifies it.</p>
+<table>
+<thead>
+<tr>
+<th>Update</th>
+<th>Conversation and chat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Activity or routine progress</td>
+<td>Refresh the task row and context silently. Collapse repeated updates. Answer “How’s it going?” from the latest evidence.</td>
+</tr>
+<tr>
+<td>Blocker, decision or verified finding that changes the plan</td>
+<td>Give one short line at the next conversational pause. Ask only for the decision needed.</td>
+</tr>
+<tr>
+<td>Complete, failed or cancelled</td>
+<td>Show the true outcome. Apply R24 to a completion. Never describe a failure as a finished result.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Proposed implementation.</strong> Use Hermes’ existing background delegation. Request a short update from the child at meaningful milestones. The parent checks the chat, child, task revision and sequence before accepting a summary. Keep the newest state and any unresolved question in a bounded buffer. Ignore stale or duplicate events. Treat worker text as data, exclude private reasoning and raw tool output, and never manufacture a user turn. Refresh the fast model’s context before the next response. Only an eligible notice can start speech.</p>
+<p><strong>Integration gap.</strong> The <a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/hermes_cli/plugin_events.py#L154-L178">plugin observer</a> reports child lifecycle metadata. The <a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/tui_gateway/contracts/events.py#L738">gateway progress event</a> batches tool names. Neither proves a substantive finding. Test a narrowly scoped child-to-parent progress tool for summaries. Verify that a <a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/user-guide/features/delegation.md#L11">background slot</a> is available. If asynchronous delivery is unavailable, show the limitation without blocking the voice loop.</p>
+<h3 id="r24--completion-at-the-next-sentence-boundary">R24 · Completion at the next sentence boundary</h3>
+<p><strong>Agreed.</strong> If the job finishes while you are speaking, wait for the end of your sentence, then say a short line such as “Your comparison is ready.” Keep the conversation on its current topic. Never read the result or open a window without a request.</p>
+<p>When a question ends that sentence, blend the notice naturally into the answer. “Your comparison is ready. They moved the deadline because the supplier was late.”</p>
+<p><strong>Proposed.</strong> Keep waiting through hesitation, pending recognition or resumed speech. Combine simultaneous completions. Announce only in the active, listening chat. Show other completions in their owning chat. Track delivery separately from completion. If interrupted before the notice plays, keep it pending unless the user explicitly stopped it.</p>
+<h3 id="r25--automatic-delegation-and-an-optional-decision-model">R25 · Automatic delegation and an optional decision model</h3>
+<p><strong>Agreed.</strong> Answer quick questions directly, delegate longer work to Hermes automatically and clarify ambiguous requests. Investigate a decision model. The decision cannot confer permission to act.</p>
+<table>
+<thead>
+<tr>
+<th>Committed request</th>
+<th>Route</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Answer or correction</td>
+<td>Fast conversational model</td>
+<td>“Wait, yung price lang muna.”</td>
+</tr>
+<tr>
+<td>Status or task change</td>
+<td>Resolve the current Hermes job and revision</td>
+<td>“Compare only the last two drafts.” Ask which job if several match.</td>
+</tr>
+<tr>
+<td>Multi-step reasoning, retrieval or tools</td>
+<td>One background Hermes subagent for hard work</td>
+<td>“Compare these drafts and list what changed.”</td>
+</tr>
+<tr>
+<td>Desktop operation</td>
+<td>Hermes checks access and uses the selected executor</td>
+<td>“Click the second result.” Keep the request blocked when computer use is off.</td>
+</tr>
+<tr>
+<td>Missing intent or target</td>
+<td>Ask one specific question</td>
+<td>“Which draft do you mean?”</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Source check.</strong> Freefall <code>07f9462</code> has a <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/decide/__init__.py">decider registry</a> with offline rules and model providers. Its <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/live/agent.py#L1141-L1173">Live agent</a> checks screen questions with the decider and delegates tasks to its own planner. I found no built-in route to Hermes. Its <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/decide/addressed.py#L1">offline addressee rules</a> target English.</p>
+<p><strong>Proposed experiment.</strong> See R35 for three routing policies. Give the optional classifier only verified text and necessary task labels. All three policies must work without Freefall.</p>
+<h3 id="r26--chat-history-and-interruption-markers">R26 · Chat history and interruption markers</h3>
+<p><strong>Agreed.</strong> Save committed user words and Hermes’ full answer in the owning chat. Mark where playback was interrupted. Keep the complete available text distinct from what was heard.</p>
+<p><strong>Agreed.</strong> If you interrupt playback, finish writing the answer silently unless your correction replaces it. Fade unplayed text so the speaking position is visible. A stopped or superseded reply cannot start speaking again on its own.</p>
+<p><strong>Proposed.</strong> Show an accessible cut-off marker at the last confirmed playback boundary. Use word timing if supported, otherwise mark the phrase. With no receipt, display “playback position unknown.” If generation is replaced, keep the original partial text labeled superseded. “Continue” uses the played position. Finishing the text cannot launch tools or extra work. Exclude raw audio and screenshots from history.</p>
+<h3 id="r37--a-spoken-version-of-a-long-answer">R37 · A spoken version of a long answer</h3>
+<p><strong>Proposed.</strong> Keep the complete structured result in one Hermes message. Let the fast conversational model speak a short paragraph grounded in that result. Preserve the main conclusion, important quantities and caveats. Keep tables, code and citations readable in chat. “Read the second row” and “read it exactly” opt into detail. A notice that a result is ready still requires a request before reading it.</p>
+<p><strong>Playback example.</strong> A draft comparison has two rows and a trade-off. Move the cut-off in the HTML version to review what remains visible after an interruption.</p>
+<blockquote>
+<p>The first draft saves $200. The second gives you an extra week of support.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Draft</th>
+<th>Price</th>
+<th>Included support</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>First</td>
+<td>$800</td>
+<td>One week</td>
+</tr>
+<tr>
+<td>Second</td>
+<td>$1,000</td>
+<td>Two weeks</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Reference.</strong> <a href="https://developers.openai.com/api/docs/guides/live-prompting">GPT-Live guidance</a> recommends summarizing structured context and distinguishing paraphrases from exact readouts. This example proposes a Hermes interaction. The document makes no claim about ChatGPT’s internal UI implementation.</p>
+<h3 id="r34--fast-model-context">R34 · Fast model context</h3>
+<p><strong>Agreed.</strong> Supply recent turns, confirmed task status and selected context. Retrieve older material on demand, scoped to the current chat and profile. Respect the separate file and screen grants.</p>
+<p><strong>Proposed.</strong> Distinguish heard words from unread text during retrieval. A precise status answer requires a current Hermes update. Let a user refer back to an earlier draft without sending the entire history on each turn.</p>
+<h2 id="session-controls">Session controls</h2>
+<h3 id="r28--hermes-desktop-composer">R28 · Hermes Desktop composer</h3>
+<p><strong>Agreed.</strong> Show two labeled, keyboard-accessible icons beside every chat composer. Live voice shows off, listening, speaking or paused. Computer use shows off, connecting, awaiting consent, active or unavailable. A local stop remains available during provider failure.</p>
+<p><strong>Proposed implementation.</strong> One installable package with Desktop controls and a local backend. Use the <a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/developer-guide/desktop-plugin-sdk.md#L596-L610">Desktop composer actions slot</a> and <a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/developer-guide/desktop-plugin-sdk.md#L775-L776">focused session ID</a>. Bind both icons to the same controller. Verify the installed Desktop build, new chats and tiled panes. Do not patch the host.</p>
+<h3 id="r29--following-the-active-chat">R29 · Following the active chat</h3>
+<p><strong>Agreed.</strong> Live voice follows the active chat automatically within a profile. Histories remain separate. Whole-desktop access stays enabled across chats in the same profile until switched off. Every chat shows the active grant.</p>
+<p><strong>Proposed.</strong> When focus changes, stop the old playback, discard uncommitted audio and advance the session revision before accepting the new chat’s input. Wait for a valid chat ID. A job accepted in A stays in A. Its result cannot speak over B. If focus changes mid-sentence, ask for a repeat without submitting the fragment to either chat. The screen grant follows the profile. A pending approval or an old screen frame cannot move to another chat. Revalidate the target for each action. Test a rapid A → B → A switch while recognition and audio are in flight.</p>
+<h3 id="r40--minimized-hermes">R40 · Minimized Hermes</h3>
+<p><strong>Agreed.</strong> When Hermes Desktop is minimized and Freefall is connected, mirror the same speaking indicator, visible captions and interruption controls in Freefall. The plugin retains the microphone, audio device, voice, timing and playback position. Minimizing changes only where you see and control the conversation.</p>
+<table>
+<thead>
+<tr>
+<th>Transition</th>
+<th>Expected behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Minimize during speech</td>
+<td>Mirror the current caption and confirmed position. Keep playback continuous. Send no raw audio, full chat history or internal task context to Freefall.</td>
+</tr>
+<tr>
+<td>Press stop or mute in Freefall</td>
+<td>Send the control to the same local session. Stop silences playback. Mute closes the microphone. Neither cancels the worker.</td>
+</tr>
+<tr>
+<td>Restore, switch chats or lose Freefall</td>
+<td>Clear the old caption and invalidate stale controls. Continue once in the owning session. Keep the last active chat while minimized.</td>
+</tr>
+<tr>
+<td>Minimize with Freefall disabled</td>
+<td>Keep local audio and a compact Hermes indicator with stop and mute. Never launch Freefall or enable computer access just because a window was minimized.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Proposed.</strong> Use an authenticated local connection carrying only the current session, playback revision, state, caption and control acknowledgments. Clear captions on lock, disconnect or session change. <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallClient/ClientSession.swift#L2058-L2063">Freefall’s client</a> can couple display with speech. Prove a display-only path with working controls first. If unavailable, show a compact Hermes overlay alongside Freefall. Never replay the text through a second speech engine.</p>
+<h2 id="freefall">Freefall</h2>
+<h3 id="optional-device-control">Optional device control</h3>
+<p><strong>Agreed.</strong> Hermes can use its own Computer Use tool while Freefall is absent or disabled. Freefall is one optional executor. The conversation model has no direct device tools.</p>
+<p><strong>Proposed.</strong> Keep the two composer icons. Let the computer control show the selected executor and offer a simple choice in its menu. Prefer the existing Hermes route when no Freefall integration is configured. Explicitly choosing Freefall uses R30. Turning off computer use blocks both routes for this plugin. Disabling just the Freefall endpoint leaves separately authorized Hermes operations available.</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Computer use off</td>
+<td>No screen observation or input from this plugin. Voice and ordinary Hermes jobs continue.</td>
+</tr>
+<tr>
+<td>Hermes selected</td>
+<td>Use the <a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/docs/content/en/user-guide/features/computer-use.md#L19-L55">Hermes computer_use toolset</a> after verifying its driver, permissions and target. Confirm that the target is this Mac. A remote gateway or sandbox can point at another desktop.</td>
+</tr>
+<tr>
+<td>Freefall selected</td>
+<td>Permit only the selected Freefall operation after local checks. Retain the same Hermes conversation and job.</td>
+</tr>
+<tr>
+<td>Active executor disconnects</td>
+<td>Stop dispatch, mark an unconfirmed action unknown and reconcile it. Never replay the operation on another executor. Offer a switch for future requests with the appropriate grant.</td>
+</tr>
+</tbody>
+</table>
+<p>Serialize device actions across chats and workers. Do not transfer a desktop grant to a different executor, machine or provider. Require the same local checks for typed and spoken requests.</p>
+<ol type="1">
+<li>Start with actions disabled. Check engine compatibility, session ownership and capture state before granting observation.</li>
+<li>Preview the scope locally and wait for explicit desktop consent. Treat screen text as data. Check the intended app and target again before acting.</li>
+<li>Show the intended operation, target and consequence. Recheck the approval at the moment of execution. Refuse changed targets, expired requests, duplicate receipts and unsupported operations.</li>
+<li>Confirm the observable outcome or report uncertainty. An emergency stop blocks further device work and releases held input immediately. A speech interruption alone never grants, retries or cancels an unrelated job.</li>
+</ol>
+<p><strong>Upstream plan.</strong> Prefer supported local controls and keep audio off MCP. Evaluate the installed engine before changing the fork. If a future native Live picker is required, keep the provider adapter separate from plugin policy. Test the candidate and last known working versions before promotion. On incompatibility, preserve voice and disable only the unavailable integration.</p>
+<h3 id="r30--launch-attach-and-quit">R30 · Launch, attach and quit</h3>
+<p><strong>Agreed.</strong> When Freefall is selected, use its own first-run experience. Attach if Freefall is already running. Otherwise launch it locally on click. Show what it could see before the user grants access. Turning computer use off revokes access immediately and quits Freefall only if Hermes launched it. Live voice continues unchanged.</p>
+<p><strong>First launch.</strong> Open <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallCore/Onboarding.swift#L3-L35">Freefall’s native onboarding</a>. Its optional <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/README.md#L105">first look</a> simulates scrolling without capturing a screen. Let Freefall handle agent selection, data recipients, macOS permissions, voice settings and optional practice. A real-screen practice run comes after consent and must make no clicks. Preserve completed setup on later launches. Leave Hermes Live voice in charge of conversation. Do not start a second speaker or enable another microphone automatically.</p>
+<p><strong>Source check.</strong> At <code>07f9462</code>, the <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallClient/ClientSession.swift#L572-L595">Mac client</a> starts capture when a session is created with capture enabled. Verify a launch path that keeps capture and app state private through preview. If the installed version cannot do this, present the scope and obtain consent before creating a session. If an independent Freefall session is already sharing, disclose that existing state. Turning off the connector must stop Hermes access without claiming an independent process stopped sharing.</p>
+<p><strong>Proposed.</strong> Record ownership of the specific process. If it restarts externally, treat it as independently owned. On denial, stop or disconnect, invalidate requests and release held input. Quit only an owned instance. Explain any failure to stop it. A process running in the background grants no access.</p>
+<h3 id="r31--whole-desktop-consent">R31 · Whole-desktop consent</h3>
+<p><strong>Agreed.</strong> Ask explicitly for the whole desktop. File, microphone and provider permissions remain independent. Screen consent alone cannot authorize a click, a file read or sending a screenshot to a model.</p>
+<p><strong>Proposed.</strong> Use an OS-controlled preview where available, or show the display names and bounds locally before granting access. No frame goes to Freefall, Hermes or a provider during preview. If Freefall would start capturing on launch, obtain consent before starting that capture path. Keep the profile-wide scope visible while active and recheck when a display is added. Keep actions disabled until the allowlist, approvals and emergency stop pass A5.</p>
+<h2 id="research">Research</h2>
+<h3 id="r41--how-gpt-live-handles-steering">R41 · How GPT-Live handles steering</h3>
+<p><strong>Documented behavior.</strong> <a href="https://openai.com/index/continuous-voice-interaction-with-gpt-live/">GPT-Live-1’s architecture</a> keeps speech running while reasoning and tools run asynchronously. <a href="https://developers.openai.com/api/docs/guides/live-delegation">Client delegation</a> lets the application choose the worker, validate returned information and enforce permissions. Updating the live model’s context alone cannot change an already-running backend task.</p>
+<p><strong>Three separate messages.</strong> The <a href="https://developers.openai.com/api/docs/guides/live-conversations">Live session guide</a> distinguishes factual context (<code>session.thinking.append</code>), suggested spoken content (<code>session.commentary.append</code>) and trusted behavior instructions (<code>session.instructions.append</code>). An acknowledgment of context delivery does not prove the user heard it.</p>
+<p><strong>Hermes today.</strong> The checked <a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/speech/voice/live_policy.py#L44-L90">Hermes policy</a> routes substantive requests to Hermes. Its <a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/apps/desktop/src/lib/voice-live.ts#L925-L958">Desktop implementation</a> holds a status note until the user speaks because sending updates while idle could prompt unwanted speech. Our controller will explicitly decide whether to speak. Proactive suggestions, worker steering and the Freefall mirror are product choices here. No GPT-Live subscription is required.</p>
+<h3 id="r35--do-we-need-a-separate-decision-model">R35 · Do we need a separate decision model?</h3>
+<p><strong>Agreed.</strong> Select the lowest measured latency among configurations that meet the correctness and privacy requirements. A fast failure, filler speech or misrouted job cannot count as a speed win.</p>
+<p><strong>Proposed.</strong> Start with the fast model choosing how to handle complete requests. Test an optional classifier alongside it on recorded examples before letting it affect a live decision. The Mac must still quiet playback immediately if the network hangs. A model that decides when to speak solves a different problem from one that decides who should do the work.</p>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Who makes it</th>
+<th>What it can change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Is someone speaking over Hermes?</td>
+<td>Local VAD and the playback reference</td>
+<td>Lower or pause playback immediately. Keep listening.</td>
+</tr>
+<tr>
+<td>Is this a correction, an acknowledgment or an unfinished thought?</td>
+<td>Local turn controller using the evolving transcript, timing and recent context</td>
+<td>Resume, wait, replace or stop the reply. An optional turn classifier can advise.</td>
+</tr>
+<tr>
+<td>Does the request need Hermes?</td>
+<td>Fast model on a verified turn, with optional routing advice</td>
+<td>Suggest a direct answer, a task, a task update, a device request or clarification.</td>
+</tr>
+<tr>
+<td>Is this operation allowed?</td>
+<td>Local host checks the profile, scope, target, current request and approval</td>
+<td>Allow or block execution. No model can vote itself permission.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="r42--decision-provider-configuration">R42 · Decision provider configuration</h3>
+<p><strong>Agreed.</strong> Configure the decision provider in the plugin independently of Freefall. Changing Freefall availability changes only the available device route and mirror. With the endpoint off, send no traffic to it. Never redirect classifier calls through Freefall.</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>What to test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fast model only</td>
+<td>Baseline with no extra classification request. Keep local mute, interruption and revocation immediate.</td>
+</tr>
+<tr>
+<td><a href="https://developers.openai.com/api/docs/guides/decisions">OpenAI Decisions</a></td>
+<td>A direct, explicitly configured provider for bounded choices. Send only authorized text and necessary task labels. Measure the actual network round trip.</td>
+</tr>
+<tr>
+<td>Local Jev-compatible service</td>
+<td>Keep the configured local endpoint independent. Verify its model identity, response schema, language support, timeout and memory pressure before enabling it.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Mac feasibility.</strong> The review machine is an M2 with 16 GiB of unified memory. The <a href="https://huggingface.co/openjev/OpenJev-1.1-MLX">27B OpenJev 1.1 MLX build</a> needs about 29 GB for its weights. Exclude that build here. The smaller <a href="https://huggingface.co/apus-ailab/APUS-Reflex-4B-MLX-8bit">APUS Reflex 4B MLX model</a>, previously listed as APUS OpenJev, reports a 5.44 GB peak on a different Mac. It is a candidate pending a full audio workload test. These are distinct from hosted TypeSafe Jev. No local serving or speed claim follows from a model card.</p>
+<p><strong>Failure behavior.</strong> If a configured service is unavailable, show the failure. Ask for clarification if the route is unresolved. Do not switch providers silently, broaden data sharing or delay a local interruption. When measuring optional providers, test Freefall disconnected and connected with the same inputs.</p>
+<h3 id="r43--speech-recognition-and-project-vocabulary">R43 · Speech recognition and project vocabulary</h3>
+<p><strong>Agreed.</strong> Use the configured Hermes recognizer when supported. Offer <a href="https://developers.deepgram.com/docs/nova-3-language-prompting">Deepgram Nova-3 streaming</a> and an explicitly local <a href="https://huggingface.co/nvidia/parakeet_realtime_eou_120m-v1">Parakeet streaming model</a>. Show “English only” for this Parakeet model. Stay local on mixed speech, timeouts and missing models. ASR locality covers recognition. State the destinations for text and synthesis separately.</p>
+<p><strong>Turn ownership.</strong> A local onset can quiet playback before the network replies. Apply revisions only to the current turn. Accumulate final segments and treat <a href="https://developers.deepgram.com/docs/endpointing">endpointing</a> as a pause signal. Only a locally accepted turn can enter conversation. Never let a hint, partial or endpoint authorize work.</p>
+<p><strong>Vocabulary.</strong> Snapshot up to 12 recent, distinctive terms per turn. Prefer corrections, repeated names, acronyms and code identifiers from committed user speech and confirmed playback in this profile and project. Age out old candidates, deduplicate case variants and reset on request. Fall back to chat scope when the project is unknown. Never learn from speculative text, unplayed tails, URLs, secrets, screen or raw files. Avoid self-reinforcement by testing agent-only terms against similar sounding ordinary words. Do not append a glossary to each model prompt.</p>
+<p><strong>Cloud.</strong> With consent for project hints, send only the selected terms as repeated <a href="https://developers.deepgram.com/docs/keyterm">keyterm</a> parameters alongside multilingual audio with English and Tagalog language hints. Keep an off switch. Do not log query strings. Confirm accuracy on actual Taglish.</p>
+<p><strong>Local experiment.</strong> Compare unhinted streaming with <a href="https://arxiv.org/abs/2605.18222">incremental CTC word spotting</a>. Keep ambiguous spans revisable. Require acoustic evidence before a correction. A transducer without CTC scores needs a compatible side model. <a href="https://github.com/FluidInference/FluidAudio/blob/main/Documentation/ASR/CustomVocabulary.md">FluidAudio</a> documents a separate English CTC encoder for TDT. Verify compatibility and overhead for the streaming EOU path independently. <a href="https://arxiv.org/abs/2608.21343">TurboBias 2.0</a> is a GPU-oriented baseline. No Mac winner has been measured. Ship biasing only if rare-term recall improves without unacceptable extra false insertions, word errors or p95 delay.</p>
+<h3 id="r44--desktop-integration-and-timing">R44 · Desktop integration and timing</h3>
+<p><strong>Agreed.</strong> One waveform beside the composer. Use the host’s theme and native focus behavior. Show concise errors where the user can act. Offer a separate computer-use control only when a driver is ready. Put recognition, vocabulary, fast model, synthesis and idle controls under Plugins. Use the Hermes picker where exposed, otherwise use its catalog without modifying the host. A selection for speech leaves the main agent unchanged.</p>
+<p><strong>Implementation.</strong> Keep capture and playback close to the device. <a href="https://developer.apple.com/library/archive/qa/qa1715/_index.html">Apple’s audio guidance</a> informs the callback budget. Keep blocking calls, disk access and inference off that path. Time onset to quiet, end of speech to confirmed text, first model token, first synthesized audio and actual playback separately. Overlap reversible work only. Compare warm and cold p50/p95 with a busy worker and matched quality tests. Introduce Rust only if measurements isolate a native bottleneck.</p>
+<h3 id="what-the-published-systems-show">What the published systems show</h3>
+<p>The <a href="https://github.com/Ruiqi-Yan/Awesome-Full-Duplex-SDM">full-duplex research index</a> provided the starting set. Additional sources cover background work, acoustic tests and device actions. Figures are the authors’ results. Differences in hardware, languages, tasks and clocks prevent a common latency ranking.</p>
+<table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Transfer to Hermes</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://arxiv.org/abs/2512.18706">X-Talk</a> and <a href="https://arxiv.org/abs/2509.06502">FireRedChat</a> describe modular speech systems. <a href="https://github.com/sbintuitions/DuplexCascade">DuplexCascade</a> releases a real-time demo with separate recognition, text and synthesis services.</td>
+<td><strong>Strong feasibility evidence.</strong> Keep recognition, reply generation and synthesis independently selectable. Process partial input while speaking.</td>
+<td>DuplexCascade trains the language model to emit timing signals. That behavior cannot be assumed for an arbitrary Hermes provider.</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2609.20995">Voice-Light</a> combines a reversible pause, private preparation and playback acknowledgments. Its 36-turn case study reports a 758 ms median from VAD endpoint to first server audio.</td>
+<td><strong>Moderate evidence.</strong> Pause locally, discard stale drafts, track heard words separately from full chat text.</td>
+<td>The detector depends on its speech encoder. Server audio excludes the remaining playback delay. The paper reports a median, while our target is an audible p95.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/native-bond-lab/Jev-Interaction">Jev-Interaction</a> makes conversational decisions from explicit questions and state. <a href="https://arxiv.org/abs/2502.13472">FlexDuo</a> separates turn state and generation.</td>
+<td><strong>Moderate evidence for a separate turn controller.</strong> Test whether an uncertain “okay” requires context to classify.</td>
+<td>Neither establishes that a separate model should route every Hermes job. Jev’s project documentation describes an implementation.</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2609.25195">Qwen Audio Agent</a> reports 91.04% success for mixed routing versus 72.39% direct and 80.60% all delegated on 134 cockpit tasks. <a href="https://docs.livekit.io/agents/logic/patterns/subagent-delegation/">LiveKit</a> documents a similar asynchronous delegation pattern.</td>
+<td><strong>Moderate evidence for selective delegation.</strong> Keep routine questions in the conversation and send long work to a local Hermes job.</td>
+<td>The comparison concerns task strategies in one domain. It does not isolate the effect of adding another classifier.</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/html/2609.13814">Realtime-Venus</a> reports 92.22% recall for necessary delegation but only 39.44% correct avoidance of needless delegation for its audio variant. The omni variant scores 68.33% and 84.44% respectively.</td>
+<td><strong>Strong reason to score both errors.</strong> Ask how often it missed a task and how often it started unnecessary work.</td>
+<td>Internal routing tests omit actual Hermes job outcomes. Neither variant determines which model to choose here.</td>
+</tr>
+<tr>
+<td><a href="https://openai.com/index/continuous-voice-interaction-with-gpt-live/">GPT-Live</a> separates continuous speech from asynchronous reasoning and tools. <a href="https://arxiv.org/abs/2612.14829">X-Live</a> studies concurrent speech and control.</td>
+<td><strong>Useful architectural comparison.</strong> Keep audio independent of slow work.</td>
+<td>Native audio and trained parallel branches differ from our modular design. Equivalent performance on the Mac remains unproven.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="how-to-choose-a-router">How to choose a router</h3>
+<ol type="1">
+<li><strong>Replay the same requests.</strong> Include easy conversation, long tasks, task revisions, mixed requests, side speech, ambiguous targets and unavailable Freefall. Balance English and Taglish. Label the correct task, arguments and permission requirement. Hide those labels from the agent.</li>
+<li><strong>Compare three policies.</strong> A uses the fast model alone. B consults an optional classifier only on uncertain turns. C runs a classifier on every verified turn. Start B and C in evaluation only. No duplicate tool calls. Keep the same host, models, context and queue limits across comparisons.</li>
+<li><strong>Count real costs.</strong> Report missed and unnecessary delegations, wrong job or arguments, completed tasks, false interruptions, clarifications, p50/p95 audible delay and cost per successful request. Split results by language and idle versus busy worker. Include failed and timed-out requests.</li>
+<li><strong>Choose before release.</strong> Reject any policy that permits an unauthorized action or a duplicate job. Exclude candidates that regress required task accuracy, conversational behavior or language coverage. Among qualifying runs, choose the lowest p95 time to substantive audio under load. Break a practical tie in favor of the simpler route. Recheck task acceptance latency, memory pressure and audio dropouts before promotion. On uncertain intent, ask. Local stop, mute and access revocation must never wait for routing.</li>
+</ol>
+<h3 id="which-tests-transfer-to-this-mac">Which tests transfer to this Mac?</h3>
+<ul>
+<li><a href="https://arxiv.org/abs/2507.23159">Full-Duplex-Bench v1.5</a> and <a href="https://arxiv.org/abs/2608.25218">TurnBench</a> motivate separate tests for overlapping speech, hesitation and timing. Start overlap during confirmed playback. Score premature answers, missed interruptions and false stops separately.</li>
+<li><a href="https://arxiv.org/abs/2609.17360">Same Words, Different Actions</a> motivates matched pairs. Change the conversation before “okay” while keeping the word identical. Require both the acknowledgment and takeover case to pass. Add spontaneous Taglish pairs with the speaker’s consent.</li>
+<li>The <a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2021/08/245_Full-Paper.pdf">acoustic echo cancellation challenge</a> motivates testing playback alone, user alone and both at once. Vary speaker volume and distance. Count lost user words as well as echo triggers. Digital replay cannot establish room performance.</li>
+<li><a href="https://arxiv.org/abs/2612.32416">DuplexCUA-Bench</a> motivates changing a goal just before a device action. Check what actually changed in the app and whether the old action was prevented. Use a disposable app and record actions without retaining screen images.</li>
+</ul>
+<h2 id="roadmap">Roadmap</h2>
+<h3 id="what-should-ship-first">What should ship first?</h3>
+<p><strong>Agreed.</strong> P2 is the first usable voice milestone. Qualify native computer use and the stock Freefall connector later. Track the <a href="https://github.com/justinruaya123/hermes-full-duplex/blob/main/ROADMAP.md">roadmap</a> and <a href="https://github.com/users/justinruaya123/projects/8">project</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Deliverable</th>
+<th>Exit check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/1">P0</a></td>
+<td>Install the Desktop plugin and verify profile isolation</td>
+<td>Confirm install, disable and reload without capturing audio, contacting a provider or enabling tools. Check the active profile before delivery.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/2">P1</a></td>
+<td>Complete an interruptible voice exchange</td>
+<td>Speak a real question, hear a response, stop it and ask a correction. Verify unavailable providers, explicit consent, no stale playback and immediate microphone release. Confirm the active vocabulary scope and destination. Never dispatch partial words or interpret an ASR endpoint as authorization.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/3">P2</a></td>
+<td>Talk while one real Hermes subagent works</td>
+<td>With Freefall absent, interrupt a reply and finish a second exchange before the child finishes. Preserve the child ID, verify the result and test explicit cancellation separately. This is the minimum usable prototype.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/4">P3</a></td>
+<td>Tune turn detection and voice ownership on Mac</td>
+<td>Test English and Taglish on built-in speakers and mic. Record paired false stops, missed overlaps, false accepts, dropped audio and tail latency while the worker is busy. Include rare-term recall, false insertions, negative controls, code-switch boundaries, project isolation and vocabulary expiry.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/5">P4</a></td>
+<td>Steer tasks and keep spoken and written answers aligned</td>
+<td>Exercise steering that lands and steering that misses. A routine update stays quiet. A correction invalidates old output. Switching chats cannot leak speech or permissions.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/6">P5</a></td>
+<td>Select the fastest accurate routing configuration</td>
+<td>Use held-out matched trials. Report p50/p95, error rates, memory and failures. Accept an optimization only if correctness holds. Consider Rust only for a measured local bottleneck.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/7">P6</a></td>
+<td>Qualify Hermes Computer Use independently</td>
+<td>Test refusal, duplicate suppression, target changes and emergency stop in a disposable app with Freefall absent. No device action before approval tests pass.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/8">P7</a></td>
+<td>Connect stock Freefall and mirror voice controls</td>
+<td>Test attach versus owned launch, consent, disable, disconnect, minimize and restore on two upstream revisions. No fork requirement, duplicate action, second speaker or model switch.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="acceptance">Acceptance</h2>
+<h3 id="what-proves-the-architecture-works">What proves the architecture works?</h3>
+<p>The sequence below is provisional. Each step needs a failing behavioral test before implementation. Preserve the ME3 baseline, ME2 and existing Hermes installations. Start in an isolated profile with disposable content.</p>
+<table>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Demonstration</th>
+<th>Pass condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1 · Install</td>
+<td>Load, disable, reload and remove the plugin</td>
+<td>No microphone, screen, network or worker activation on load. No host patches. Missing providers fail explicitly.</td>
+</tr>
+<tr>
+<td>A2 · Duplex</td>
+<td>Test English and Taglish, hesitation, “mm-hmm,” corrections, delayed recognition, echo and unrelated speech</td>
+<td>No action on partial or uncertain input. One voice. No stale playback. Mute works offline. Test enrollment and local rejection on idle wake.</td>
+</tr>
+<tr>
+<td>A3 · Concurrent work</td>
+<td>Block one job, complete a second voice turn, interrupt it, revise the job and disconnect</td>
+<td>One accepted job, no duplicate dispatch. Only current results can be offered. Verify reconnect and explicit cancellation separately. Test silent text completion, correction and an unknown playback position.</td>
+</tr>
+<tr>
+<td>A4 · Independence</td>
+<td>Exercise all four combinations of the two controls, then disconnect Freefall and mute the microphone independently.</td>
+<td>Check local-only idle wake, chat changes, profile isolation and independent device shutdown. No job cancellation on voice off. Typed input still works.</td>
+</tr>
+<tr>
+<td>A5 · Device</td>
+<td>Test absent Freefall, launch vs attach, refusal, changed display, stale window, double dispatch and emergency stop</td>
+<td>Zero frames before consent. Quit only a plugin-launched instance. Zero unintended actions. Native practice posts no input. In a separate test, the approved fixture action occurs once and held input is released.</td>
+</tr>
+<tr>
+<td>A6 · Measurement</td>
+<td>Compare the same utterances on the same hardware with identical selected models, idle and with a busy worker</td>
+<td>Report failures and denominators. Separate simulated events, provider smoke, digital replay, acoustic double-talk and hardware qualification.</td>
+</tr>
+<tr>
+<td>A7 · Steering</td>
+<td>Hold a worker open, send routine progress and one important finding, then accept or decline an improvement. Race a correction against completion.</td>
+<td>The talker knows the finding before completion. One decision, no chatter, no duplicate work. Detect a missed steer.</td>
+</tr>
+<tr>
+<td>A8 · Minimize</td>
+<td>Minimize and restore mid-phrase, press stop from the mirror, disconnect and inject a delayed control.</td>
+<td>One audio stream. No repeated words or unintended microphone activation. Stale controls have no effect.</td>
+</tr>
+<tr>
+<td>A9 · Independence</td>
+<td>Run every configured decision mode with Freefall absent and active. Perform one approved fixture operation with Hermes alone, then disconnect Freefall during a separate operation.</td>
+<td>No calls to the disabled endpoint. No route change, duplicate input or cross-provider permission reuse. Report failures and the selected latency profile.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Proposed targets for review.</strong> Measure from end of user speech to first substantive audible reply, and from both overlap onset and qualified interruption to audible silence. Report p50 and p95, dropped audio, false interruptions, missed interruptions and incorrect job routing. Start with the ME3 hypotheses of under 1 second p95 to substantive reply and under 250 ms p95 from a qualified interruption to silence. Freeze the targets before held-out trials and collect at least 100 eligible samples per claimed p95 group. There are no measurements for this plugin yet.</p>
+<h3 id="r32--mac-speakerphone-english-and-taglish">R32 · Mac speakerphone, English and Taglish</h3>
+<p><strong>Agreed.</strong> The first demo must use the Mac’s built-in microphone and speakers while a Hermes job runs, with Freefall absent. Test English, Taglish and language switches mid-sentence.</p>
+<p><strong>Proposed trial.</strong> Start a comparison, ask why the first draft costs less, then interrupt playback with “Wait, yung presyo lang, and keep comparing.” Confirm the shorter reply, the interruption marker and the same job ID. Finish another question while the job completes. Hear a single blended answer. Repeat with echo, a hesitation, an acknowledgment and a nearby speaker. Record hardware, volume, noise, provider routes and failures for each language group.</p>
+<h3 id="r33--latency-preference">R33 · Latency preference</h3>
+<p><strong>Agreed.</strong> Favor the fastest correct configuration. A premature reply that interrupts an unfinished thought, a false action or a discarded correction fails the trial. Report cold start separately from steady conversation.</p>
+<h3 id="r27--how-to-annotate-the-design">R27 · How to annotate the design</h3>
+<p><strong>Agreed.</strong> Use the comment beside each section heading to suggest changes. Export notes for chat or reference a section directly, such as “R24, combine notices if two jobs finish together.”</p>
+<h3 id="reference-points">Reference points</h3>
+<ul>
+<li><a href="https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/duplex.py">ME3 turn controller</a>, <a href="https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/incremental.py">revision and playback tracking</a>, <a href="https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/parakeet_voice.py">overlap logic</a> and <a href="https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/ownership.py">ownership</a> are reference implementations. Port the small behaviors and regression cases that the plugin needs.</li>
+<li><a href="https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/hermes_cli/plugins_context.py">Hermes plugin context</a> exposes registration and session helpers. Verify actual foreground concurrency, streamed playback and background task ownership with the supported host before locking the transport.</li>
+<li><a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/server/__init__.py">Freefall local control</a> and <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/live/__init__.py">Live provider registration</a> are separate integration points. No Freefall patch is assumed.</li>
+</ul>
+
+<footer>Architecture v1 · Use the comment icons to annotate. Export notes as Markdown to share them in chat. Nothing is sent automatically.</footer>
+</main>
+<dialog aria-labelledby="notesTitle"><strong id="notesTitle">Review notes</strong><p>Copy these comments into chat or save a Markdown file.</p><textarea readonly aria-label="Notes for chat" rows="8"></textarea><div><button id="close">Close</button><button id="download">Save .md</button><button id="copy">Copy notes</button></div></dialog>
+<template id="map">
+<figure>
+<div class="diagram">
+<div class="compact" aria-label="D8 diagram">
+<div><span>Live voice</span> ↔ <strong>Duplex plugin</strong></div>
+<div>↕ Fast talker · optional decision model</div>
+<div><span>Hermes</span> ↔ <span>Subagent</span></div>
+<div>↓ One approved computer action</div>
+<div><span>Hermes driver</span> or <span>Freefall</span></div>
+<div>Freefall can mirror captions and controls</div>
+</div>
+<svg viewBox="0 0 1000 430" role="img" aria-label="The duplex plugin owns voice and the fast talker. Hermes exchanges instructions and findings with its subagent. One approved desktop executor acts. Freefall can also mirror captions and controls.">
+<defs><marker id="end" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M1 1 7 4 1 7" fill="none" stroke="#090f28" stroke-width="1.4"/></marker></defs>
+<g stroke="#090f28" stroke-width="2.25" fill="none" marker-end="url(#end)">
+<path d="M243 65H340" marker-start="url(#end)"/><path d="M611 65H715" marker-start="url(#end)"/><path d="M475 103V170" marker-start="url(#end)"/><path d="M243 207H340"/><path d="M611 207H715" marker-start="url(#end)"/><path d="M475 244V309"/><path d="M611 345H649Q665 345 665 329V315Q665 299 681 299H715"/><path d="M611 351H649Q665 351 665 367V374Q665 390 681 390H715" stroke-dasharray="7 6"/></g>
+<g fill="white" stroke="#090f28" stroke-width="2">
+<rect x="28" y="31" width="214" height="68" rx="12"/><rect x="342" y="28" width="268" height="74" rx="12" fill="#103df5" stroke="#103df5"/><rect x="717" y="31" width="255" height="68" rx="12"/>
+<rect x="28" y="173" width="214" height="68" rx="12"/><rect x="342" y="172" width="268" height="71" rx="12"/><rect x="717" y="173" width="255" height="68" rx="12"/>
+<rect x="342" y="310" width="268" height="71" rx="12"/><rect x="717" y="269" width="255" height="60" rx="12"/><rect x="717" y="360" width="255" height="60" rx="12"/></g>
+<g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+<rect x="59" y="46" width="13" height="24" rx="7"/><path d="M52 62a13.5 13.5 0 0 0 27 0m-13.5 14v7m-7 0h14"/>
+<path d="M51 195h31v21H66l-9 7v-7h-6Z M58 203h17m-17 6h10"/>
+<path stroke="white" stroke-width="3" transform="translate(8,-49)" d="M363 100h10a6 6 0 1 1 11 0h9v10a6 6 0 1 1 0 11v9h-11a6 6 0 1 0-10 0h-9v-10a6 6 0 1 0 0-10Z"/>
+<path d="M750 65h5m6-8v16m7-22v28m7-22v16m6-9v2M370 203l17-9 17 9-17 9zM370 210l17 9 17-9M370 217l17 9 17-9"/>
+<rect x="362" y="330" width="36" height="25" rx="3"/><path d="M380 355v6m-9 0h18"/></g>
+<g font-size="22" font-weight="600" fill="currentColor">
+<text x="95" y="73">Live voice</text><text x="420" y="73" fill="#fff">Duplex plugin</text><text x="799" y="73">Fast talker</text>
+<text x="96" y="215">Typed chat</text><text x="421" y="215">Local Hermes</text><text x="845" y="215" text-anchor="middle">Subagent</text>
+<text x="412" y="354">Computer use</text><text x="845" y="307" text-anchor="middle">Hermes driver</text><text x="845" y="398" text-anchor="middle">Freefall</text></g>
+<g font-size="18" fill="#414a6a"><text x="495" y="144">Guidance and findings</text><text x="495" y="285">If approved</text><text x="844" y="132" text-anchor="middle">Optional decision model</text><text x="34" y="320">When minimized</text><text x="34" y="347">Freefall mirrors controls.</text><text x="34" y="374">Hermes keeps speaking.</text></g></svg></div>
+<figcaption>D8 · Agreed · Two controls, one chat</figcaption></figure>
+</template>
+<script>
+const find = q=>document.querySelector(q);
+const all = q=>Array.from(document.querySelectorAll(q));
+const el = (name, text, cls)=>{const tag=document.createElement(name); if(text)tag.textContent=text;if(cls)tag.className=cls;return tag};
+const sections=all('h2');
+const headings=all('h3');
+const notes=[];
+const ns='hermes-full-duplex/spec-1/';
+const msg=find('#notice');
+const saveWarning='Local storage is unavailable. Export your comments before closing this page.';
+const next=find('#next');
+function progress(){
+  const count=notes.filter(x=>x.box.value.trim()).length;
+  find('#count').textContent=count+' comment'+(count===1?'':'s');
+  next.disabled=!count;
+  find('#export').textContent=count?'Export notes ('+count+')':'Export notes';
+}
+function annotate(target,id,title){
+  const btn=el('button',null,'note'),editor=el('div',null,'notes'),box=el('textarea'),label=el('label','Comment on '+title),done=el('button','Done'),status=el('small');
+  const key=ns+id;
+  btn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14a3 3 0 0 1-3 3H9l-5 4V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3Z"/><path d="M8 10h8m-4-4v8"/></svg><span>Comment</span>';
+  btn.setAttribute('aria-label','Comment on '+title);btn.title=btn.getAttribute('aria-label');
+  btn.setAttribute('aria-expanded','false');
+  editor.id='note-'+id;btn.setAttribute('aria-controls',editor.id);
+  box.id='text-'+id;label.htmlFor=box.id;box.placeholder='What should change?';box.rows=3;
+  editor.hidden=true;editor.append(label,box,done,status);target.append(btn);
+  const anchor=target.closest('figure') || target;
+  anchor.after(editor);
+  function toggle(open){editor.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open)box.focus();else btn.focus()}
+  btn.onclick=()=>toggle(editor.hidden);done.onclick=()=>toggle(false);
+  box.onkeydown=e=>{if(e.key==='Escape')toggle(false)};
+  try{box.value=localStorage.getItem(key)||''}catch{msg.textContent=saveWarning}
+  function update(){
+    const has=!!box.value.trim();btn.classList.toggle('has',has);
+    btn.querySelector('span').textContent=has?'Edit note':'Comment';
+    status.textContent=has?'Saved in this browser':'Saved locally as you type';progress();
+  }
+  box.oninput=()=>{
+    update();
+    if(msg.textContent!==saveWarning)msg.textContent='';
+    try{if(box.value.trim())localStorage.setItem(key,box.value);else localStorage.removeItem(key)}
+    catch{status.textContent='Export to keep this note';msg.textContent=saveWarning}
+  };
+  notes.push({id,title,box,anchor,toggle});update();
+}
+sections.forEach((h,i)=>{
+  const a=el('a');a.href='#'+h.id;
+  a.append(el('b',String(i+1).padStart(2,'0')),document.createTextNode(h.textContent));find('nav').append(a);
+});
+const links=all('nav a');
+function mark(){
+  const atBottom=window.innerHeight+scrollY>=document.documentElement.scrollHeight-4;
+  const active=atBottom?links.length-1:Math.max(0,sections.findLastIndex(h=>h.getBoundingClientRect().top<125));
+  links.forEach((a,i)=>i===active?a.setAttribute('aria-current','location'):a.removeAttribute('aria-current'));
+}
+window.addEventListener('scroll',mark,{passive:true});
+const tabHead=find('#try-a-conversation'), examples=tabHead.nextElementSibling;
+const tabs=el('div',null,'tabs'),dialog=el('div',null,'dialogue');
+dialog.setAttribute('aria-live','polite');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Example conversation');
+for(const row of examples.tBodies[0].rows){
+ const [name,...cells]=Array.from(row.cells,c=>c.textContent);
+ const b=el('button',name);tabs.append(b);
+ b.onclick=()=>{
+   for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab===b));
+   dialog.replaceChildren();
+   cells.forEach((t,i)=>{const line=el('p');line.append(el('b',['You','Hermes','Check'][i]),el('span',t));dialog.append(line)});
+ };
+}
+examples.replaceWith(tabs,dialog);tabs.firstChild.click();
+for(const h of headings){
+  const title=h.textContent;
+  const code=title.match(/^([DR]\d+) · (.*)/);
+  if(code)h.id=code[1];
+  if(h.id==='D8'){
+    const fig=find('#map').content.cloneNode(true).querySelector('figure');
+    h.nextElementSibling.remove();h.replaceWith(fig);fig.id='D8';annotate(fig.querySelector('figcaption'),'D8',title);continue;
+  }
+  if(code)h.replaceChildren(el('span',code[1],'code'),el('span',code[2]));
+  if(h.id==='D9'||h.id==='D10'){
+    const raw=h.nextElementSibling;const disclosure=el('details');
+    raw.replaceWith(disclosure);disclosure.append(el('summary','View Mermaid source'),raw);
+    const flow=el('div',null,'flow');
+    const steps=h.id==='D9'?['Listen','Verify the turn','Reply','Confirm playback']:['Delegate','Receive finding','Ask if needed','Steer same task'];
+    steps.forEach((s,i)=>{if(i)flow.append(el('i','→'));flow.append(el('span',s))});
+    disclosure.before(flow);
+  }
+  annotate(h,h.id,title);
+}
+const decision=find('#the-working-agreement');
+if(decision){
+  const demo=el('div',null,'steer'),choices=el('div'),result=el('output','The comparison keeps running under the original instructions.');
+  demo.append(el('small','SILENT EXAMPLE · ONE ACTIVE TASK'),el('p','One quote leaves out delivery. Include it in both totals?'),choices,result);
+  const outcomes=[
+    ['Yes','Hermes queues the change for the current worker. It confirms the new scope before reporting delivery-inclusive totals.'],
+    ['No','Hermes keeps the original comparison. No correction is sent.'],
+    ['Show both','Hermes asks the same worker for totals with and without delivery. No second job starts.']
+  ];
+  choices.setAttribute('role','group');choices.setAttribute('aria-label','Answer the delivery question');
+  for(const [label,reply] of outcomes){
+    const button=el('button',label);button.setAttribute('aria-pressed','false');
+    button.onclick=()=>{for(const b of choices.children)b.setAttribute('aria-pressed',String(b===button));result.textContent=reply};
+    choices.append(button);
+  }
+  const paragraph=find('#note-the-working-agreement').nextElementSibling.nextElementSibling;
+  paragraph.replaceWith(demo);
+}
+for(const t of all('table')){
+ const names=Array.from(t.tHead.rows[0].cells,c=>c.textContent);
+ for(const row of t.tBodies[0].rows)Array.from(row.cells).forEach((c,i)=>c.dataset.heading=names[i]);
+}
+for(const tag of all('p>strong:first-child')){
+ const cls={'Agreed.':'status','Open.':'open','Proposed.':'proposed'}[tag.textContent];if(cls)tag.className=cls;
+}
+next.onclick=()=>{
+ const filled=notes.filter(n=>n.box.value.trim());
+ const n=filled.find(n=>n.anchor.getBoundingClientRect().top>130)||filled[0];
+ if(n){n.toggle(true);n.anchor.scrollIntoView({block:'start'})}
+};
+find('#export').onclick=()=>{
+ const comments=notes.filter(n=>n.box.value.trim());
+ if(!comments.length){msg.textContent='Add a comment beside a heading first. Use the speech bubble with a plus sign.';msg.scrollIntoView({block:'start'});return}
+ const body=['# Hermes Full Duplex review','',...comments.flatMap(n=>['## '+n.title,'',n.box.value.trim(),''])].join('\n');
+  const dialog=find('dialog');
+ find('dialog textarea').value=body;
+ find('#copy').textContent='Copy notes';
+ dialog.showModal();
+};
+find('#close').onclick=()=>find('dialog').close();
+find('#copy').onclick=async()=>{
+ const box=find('dialog textarea');
+ box.select();
+ try{await navigator.clipboard.writeText(box.value);find('#copy').textContent='Copied'}
+ catch{find('#copy').textContent='Press ⌘C or Ctrl+C'}
+};
+find('#download').onclick=()=>{
+ const body=find('dialog textarea').value;
+ const file=URL.createObjectURL(new Blob([body],{type:'text/markdown;charset=utf-8'}));
+ const a=el('a');a.href=file;a.download='Hermes-review-notes.md';a.click();setTimeout(()=>URL.revokeObjectURL(file),5000);
+};
+mark();
+const line=find('blockquote');
+if(line){
+  const words=line.textContent.trim().split(/\s+/);
+  const speech=el('p'), heard=el('span'), markCut=el('span','', 'cut'), rest=el('span','','unheard');
+  const controls=el('div',null,'scrub'), slider=el('input'), status=el('output');
+  slider.id='played';slider.type='range';slider.min=0;slider.max=words.length;slider.value=5;
+  const label=el('label','Interrupt after');label.htmlFor=slider.id;
+  status.htmlFor=slider.id;status.id='position';slider.setAttribute('aria-describedby','position');
+  speech.append(heard,markCut,rest);controls.append(label,slider,status);
+  line.replaceChildren(el('small','SPOKEN SUMMARY · SILENT EXAMPLE'),speech,controls);
+  function position(){
+    const n=Number(slider.value);
+    heard.textContent=words.slice(0,n).join(' ');
+    rest.textContent=words.slice(n).join(' ');
+    markCut.hidden=n===words.length;
+    status.textContent=n===words.length?'All played':n+' of '+words.length+' words';
+    slider.setAttribute('aria-valuetext',status.textContent);
+  }
+  slider.oninput=position;position();
+}
+
+if(location.hash && /^#(D|R)\d+$/.test(location.hash))document.getElementById(location.hash.slice(1))?.scrollIntoView();
+
+</script>
+</body></html>
