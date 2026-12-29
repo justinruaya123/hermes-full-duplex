@@ -122,9 +122,9 @@ function prepare(info, prefs) {
 }
 
 function encode(frames) {
-  let binary = ''
-  for (const frame of frames) binary += String.fromCharCode(...new Uint8Array(frame.buffer))
-  return btoa(binary)
+  const pcm = new Int16Array(frames.length * 512)
+  frames.forEach((frame,i) => pcm.set(frame,i*512))
+  return new Uint8Array(pcm.buffer).toBase64()
 }
 
 class Voice {
