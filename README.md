@@ -12,7 +12,7 @@ Download [the standalone HTML](https://raw.githubusercontent.com/justinruaya123/
 
 ## Voice and background analysis · 0.2.3
 
-Open a local chat and select the waveform beside the composer. If the default Apple speech workers are missing and both offline alternatives are available, choose **Use once** for English Whisper and the macOS voice. This leaves your saved settings unchanged. The waveform requests microphone access after validating the configured routes. No additional Start button is needed. Check **Settings → Plugins → Full Duplex** for model and audio destinations before enabling the microphone. Speak, listen and interrupt. Choose the square to end capture. The first build stops when you change chat, profile or project. This P3 build offers optional speaker matching with Nemotron. Idle pause remains experimental. Use it in a quiet room and stop it when you finish.
+Open a local chat and select **Live** beside the composer. The adjacent circular waveform opens Hermes Desktop’s separate Talk mode. If the default Apple speech workers are missing and both offline alternatives are available, choose **Use once** for English Whisper and the macOS voice. This leaves your saved settings unchanged. The waveform requests microphone access after validating the configured routes. No additional Start button is needed. Check **Settings → Plugins → Full Duplex** for model and audio destinations before enabling the microphone. Speak, listen and interrupt. Choose the square to end capture. The first build stops when you change chat, profile or project. This P3 build offers optional speaker matching with Nemotron. Idle pause remains experimental. Use it in a quiet room and stop it when you finish.
 
 ### Try a background task
 

@@ -768,12 +768,14 @@ function Controls({app}) {
   const title = active ? 'End Live voice' : 'Live voice'
   return h('button',{type:'button','aria-label':title,'aria-pressed':active,title,
     onClick:()=>active ? app.stop() : app.check(),
-    style:{display:'inline-grid',placeItems:'center',width:30,height:30,borderRadius:'50%',
-      border:'none',cursor:'pointer',background:active?'var(--ui-text, #666)':'transparent',
+    style:{display:'inline-flex',alignItems:'center',justifyContent:'center',gap:4,
+      padding:active?0:'0 9px',minWidth:30,height:30,borderRadius:15,flexShrink:0,
+      font:'inherit',fontSize:13,fontWeight:500,whiteSpace:'nowrap',
+      border:'none',cursor:'pointer',background:active?'var(--ui-text, #666)':'var(--ui-bg-secondary, rgba(128,128,128,.12))',
       color:active?'var(--ui-bg, white)':'inherit'}},
     h('svg',{width:18,height:18,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',
       strokeWidth:2,strokeLinecap:'round','aria-hidden':true},
-      h('path',{d:active?'M6 6H18V18H6Z':'M3 10v4m4.5-8v12M12 3v18m4.5-13v8M21 10v4'})))
+      h('path',{d:active?'M6 6H18V18H6Z':'M3 10v4m4.5-8v12M12 3v18m4.5-13v8M21 10v4'})),active?null:'Live')
 }
 
 function Strip({app}) {
