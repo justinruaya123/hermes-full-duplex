@@ -74,7 +74,9 @@ flowchart TD
     Verify -->|Unknown| Hold
     Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
     Terms["Scoped project vocabulary"] -.-> ASR
-    ASR --> Partial["Revisable transcript"]
+    ASR --> Partial["Show first words on verified audio"]
+    Partial -.-> Pause["Optional pause adjustment"]
+    Pause -.-> Gate
     Partial --> Gate{"Owner, addressee and complete turn?"}
     Gate -->|Uncertain| Hold["Wait or clarify without acting"]
     Gate -->|Verified| Reply["Foreground reply or approved handoff"]
@@ -129,6 +131,8 @@ flowchart TD
 
 **Agreed.** One deliberate activation starts continuous listening with voice activity detection (VAD). Keep listening during playback. After a configurable idle timeout, pause the conversation and leave only local VAD listening. Resume automatically on speech. Show “Paused · mic listening locally” beside the composer. Mute and Live voice off close the microphone completely.
 
+Local build · Idle pause is off by default. With Voice ID and Nemotron, choose 30 seconds, 2 minutes or 5 minutes. The mic stays active on the Mac. After a local speech and speaker match, the local recognizer checks for “Hermes” or “Hey Hermes” at the start of the turn. Only the addressed request proceeds. This explicit cue is a temporary approximation of addressee detection. Stop Live to close capture.
+
 **Proposed.** Count inactivity from the last intentional exchange. A long-running task, ambient noise or playback echo cannot keep the mic open indefinitely. Do not time out mid-utterance or while Hermes is speaking. While idle, keep only a short, temporary local audio buffer to preserve the first word. Send no idle audio off the Mac. A VAD trigger alone cannot authorize a turn. Keep jobs running and show completion in the owning chat. Test the timeout with a controllable clock.
 
 ### R36 · Enroll my voice
@@ -156,7 +160,9 @@ sequenceDiagram
     U->>P: Compare the quotes in the background
     P->>C: Submit those words unchanged
     C-->>P: Composer accepted
-    P-->>U: I’ll get back to you on that.
+    opt No answer yet after 400 ms and user is quiet
+        P-->>U: I’ll get back to you on that.
+    end
     opt Hermes chooses to delegate
         C->>S: Investigate
     end

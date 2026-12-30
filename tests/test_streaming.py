@@ -64,3 +64,21 @@ class StreamingTests(unittest.IsolatedAsyncioTestCase):
             proc.stdin.drain = AsyncMock()
             self.assertEqual(await api.Nemotron().decode(bytes(1024), True), "shorter")
             spawn.assert_awaited_once()
+
+    async def test_idle_timer_only_counts_time_between_packets(self):
+        stream = AsyncMock()
+
+        async def slow_decode(data, end):
+            self.assertTrue(turn.timer.cancelled(), "in-flight audio is not idle")
+            return "hello"
+
+        stream.feed.side_effect = slow_decode
+        with patch.object(api, "Nemotron", return_value=stream):
+            key = (await api.start(api.Start(asr="nemotron")))["id"]
+            turn = api.lookup(key)
+            packet = api.Packet(id=key, sequence=0, audio="AAA=")
+            self.assertEqual(await api.chunk(packet), {"partial": "hello"})
+            self.assertFalse(turn.timer.cancelled())
+            await api.cancel(packet)
+            self.assertTrue(turn.timer.cancelled())
+            stream.close.assert_awaited_once()

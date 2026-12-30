@@ -204,7 +204,9 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
     Verify --&gt;|Unknown| Hold
     Verify --&gt;|Eligible| ASR[&quot;Hermes, Deepgram, local Whisper or Parakeet&quot;]
     Terms[&quot;Scoped project vocabulary&quot;] -.-&gt; ASR
-    ASR --&gt; Partial[&quot;Revisable transcript&quot;]
+    ASR --&gt; Partial[&quot;Show first words on verified audio&quot;]
+    Partial -.-&gt; Pause[&quot;Optional pause adjustment&quot;]
+    Pause -.-&gt; Gate
     Partial --&gt; Gate{&quot;Owner, addressee and complete turn?&quot;}
     Gate --&gt;|Uncertain| Hold[&quot;Wait or clarify without acting&quot;]
     Gate --&gt;|Verified| Reply[&quot;Foreground reply or approved handoff&quot;]
@@ -270,6 +272,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 <p><strong>Proposed.</strong> Distinguish local access from sending data to a provider. Name the data type, recipient and duration before transmitting private material. Model changes cannot extend a previous grant. No default recording, raw screen archive or secret logging. Only inference may be remote.</p>
 <h3 id="r23--continuous-listening-and-idle-timeout">R23 · Continuous listening and idle timeout</h3>
 <p><strong>Agreed.</strong> One deliberate activation starts continuous listening with voice activity detection (VAD). Keep listening during playback. After a configurable idle timeout, pause the conversation and leave only local VAD listening. Resume automatically on speech. Show “Paused · mic listening locally” beside the composer. Mute and Live voice off close the microphone completely.</p>
+<p>Local build · Idle pause is off by default. With Voice ID and Nemotron, choose 30 seconds, 2 minutes or 5 minutes. The mic stays active on the Mac. After a local speech and speaker match, the local recognizer checks for “Hermes” or “Hey Hermes” at the start of the turn. Only the addressed request proceeds. This explicit cue is a temporary approximation of addressee detection. Stop Live to close capture.</p>
 <p><strong>Proposed.</strong> Count inactivity from the last intentional exchange. A long-running task, ambient noise or playback echo cannot keep the mic open indefinitely. Do not time out mid-utterance or while Hermes is speaking. While idle, keep only a short, temporary local audio buffer to preserve the first word. Send no idle audio off the Mac. A VAD trigger alone cannot authorize a turn. Keep jobs running and show completion in the owning chat. Test the timeout with a controllable clock.</p>
 <h3 id="r36--enroll-my-voice">R36 · Enroll my voice</h3>
 <p><strong>Agreed.</strong> Decide locally whether the speaker is addressing Hermes. Let me enroll my voice so the system can focus on me around other speakers. Detecting speech, identifying a speaker and separating two overlapping voices are different capabilities.</p>
@@ -287,7 +290,9 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
     U-&gt;&gt;P: Compare the quotes in the background
     P-&gt;&gt;C: Submit those words unchanged
     C--&gt;&gt;P: Composer accepted
-    P--&gt;&gt;U: I’ll get back to you on that.
+    opt No answer yet after 400 ms and user is quiet
+        P--&gt;&gt;U: I’ll get back to you on that.
+    end
     opt Hermes chooses to delegate
         C-&gt;&gt;S: Investigate
     end

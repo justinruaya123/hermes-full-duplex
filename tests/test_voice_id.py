@@ -40,7 +40,7 @@ class SpeakerGate(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(engine.started)
             decode.assert_not_called()
 
-    async def test_recognized_voice_can_interrupt_before_decode(self):
+    async def test_recognized_voice_decodes_verified_prefix_once(self):
         engine = api.Nemotron()
         engine.reference = [1., 0.]
         with patch.object(api, 'voiced_segment', return_value=bytes(25600)), patch.object(
@@ -49,9 +49,10 @@ class SpeakerGate(unittest.IsolatedAsyncioTestCase):
             first = bytes(32000)
             await engine.feed(first, False)
             self.assertTrue(engine.started)
-            decode.assert_not_called()
+            decode.assert_awaited_once_with(first, False)
             await engine.feed(b'xx', True)
-            decode.assert_awaited_once_with(first + b'xx', True)
+            self.assertEqual(decode.await_count, 2)
+            decode.assert_awaited_with(b'xx', True)
 
     async def test_incompatible_reference_cannot_pass_as_current(self):
         with tempfile.TemporaryDirectory() as d, patch.object(api, 'owner', return_value=Path(d)):
@@ -80,4 +81,19 @@ class SpeakerGate(unittest.IsolatedAsyncioTestCase):
                 api, 'matches', return_value=True), patch.object(engine, 'decode') as decode:
             await engine.feed(bytes(20480), False)
             self.assertTrue(engine.started)
-            decode.assert_not_called()
+            decode.assert_awaited_once_with(bytes(20480), False)
+
+    async def test_matched_speech_reaches_decoder_in_the_same_packet(self):
+        engine = api.Nemotron()
+        engine.reference = [1., 0.]
+        with patch.object(api, 'voiced_segment', return_value=bytes(20480)), patch.object(
+                api, 'voice_vector', return_value=[1., 0.]), patch.object(
+                api, 'matches', return_value=True), patch.object(engine, 'decode', return_value="Wait") as decode:
+            self.assertEqual(await engine.feed(bytes(20480), False), "Wait")
+            decode.assert_awaited_once_with(bytes(20480), False)
+
+    async def test_missing_enrollment_cannot_silently_disable_identity_check(self):
+        with patch.object(api, 'load_voice', return_value=None), patch.object(
+                api, 'nemotron_ready', return_value=True):
+            with self.assertRaises(api.HTTPException):
+                await api.start(api.Start(asr='nemotron', require_voice=True))

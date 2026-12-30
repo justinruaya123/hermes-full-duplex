@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hermes · Live voice rehearsal</title>
+<style>
+:root{color-scheme:light dark;--bg:#faf9f5;--ink:#20221f;--muted:#595f58;--line:#d8d9d1;--accent:#08654e}
+@media(prefers-color-scheme:dark){:root{--bg:#17181c;--ink:#f3f1e9;--muted:#b9babc;--line:#393a40;--accent:#8bdaba}}
+*{box-sizing:border-box}
+body{margin:auto;padding:32px 5vw 80px;max-width:840px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui}
+header,footer,article{border-bottom:1px solid var(--line);padding:20px 0}
+h1,blockquote{font:normal clamp(24px,3.1vw,31px)/1.24 Georgia,serif;letter-spacing:-.02em;margin:10px 0}
+h1{font-size:clamp(36px,6vw,54px)}
+h2,small{font:600 13px/1.5 system-ui;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+p{color:var(--muted);margin:10px 0}
+button,select,textarea{font:inherit;border:1px solid var(--line);border-radius:7px;color:inherit;background:var(--bg);padding:7px 10px}
+select,button{cursor:pointer;font-size:14px}
+textarea{display:block;width:100%;margin-top:10px}
+button{color:var(--bg);background:var(--accent);padding:10px 16px}
+summary{cursor:pointer;margin:18px 0}
+#progress{float:right;font-size:14px;color:var(--muted)}
+@media print{button,select,footer{display:none}article{break-inside:avoid}}
+</style>
+<header>
+<output id="progress"></output><small>Hermes / Live voice</small>
+<h1>One conversation, one job</h1>
+<p>Use a local test chat and the built-in speakers. Click <b>Live</b> once. Read the large lines aloud. Skip a step if the task finishes too early. This sheet never uses your microphone. Notes stay on this page until you close or reload it.</p>
+</header>
+<main></main>
+<footer>
+<p>End Live with the square. In the same window open Settings → Plugins → Full Duplex → Voice timings. First words measures a streaming caption from detected speech. Endpoint measures the quiet wait. ASR tail measures the remaining recognition time. To speech includes the wait for a quick spoken answer.</p>
+<textarea id="notes" rows="3" aria-label="Session notes" placeholder="First words, endpoint, ASR tail, to speech. What sounded awkward? What would you have preferred?"></textarea>
+<details><summary>Optional second pass</summary>
+<p>Try “Adjust pause length to the sentence” in Full Duplex settings. Say “I’m trying to decide if I should go with…” Pause for just under a second, then add “the train or the bus.” Watch for a single answer. The longer pause depends on an early caption ending in “with”.</p>
+<p>With Voice ID and a 30-second idle pause, wait until Paused appears. Say “I was talking to Sam.” It should stay quiet. Then say “Hey Hermes, how many days are in a week?” Expect seven. The mic is still active locally while paused.</p>
+<p>Compare the same questions with your usual Live setup. Judge who spoke at the right time, whether you repeated yourself and whether the answer was useful. The installed Nemotron worker is English only. Save Taglish for a supported recognizer.</p>
+</details>
+<button id="copy">Copy feedback</button>
+<textarea id="fallback" aria-label="Feedback to copy" hidden style="display:none" readonly></textarea>
+</footer>
+<script>
+const cases=[
+ ['First words','What color is a ripe banana? Just the color.','Look for words while you speak, then a short answer. Repeat once to compare startup with a warm turn.'],
+ ['Keep talking while Hermes works','In the background, use one subagent to draft a seven-day Tokyo food itinerary with three stops a day. Keep it in this chat. No files or external tools.','Check the native task in chat. A quick answer should replace filler. For a longer wait, listen for one brief acknowledgment.'],
+ ['Steer the same task','Update the task. Make day three vegetarian. Keep the other days as they are.','Say this while the job is active. Check the same task and its actual result. Acknowledging a change does not prove it landed.'],
+ ['Give a listening cue','Why does the Moon look different each night? Give me two detailed sentences.','During the answer, tap once and say “Mm-hmm.” The reply should continue.'],
+ ['Cut in during the answer','Wait, make it shorter.','Listen for a short replacement without a fresh introduction. Only the spoken reply should stop. Check the interruption marker.'],
+ ['Follow the thread','So what would I see tonight if the whole sunlit side faced me?','Expect a full moon. A follow-up should use the conversation without starting another task.'],
+ ['Check on the job','How’s the itinerary coming along?','Expect only confirmed progress. Check that the result stays in its original chat and a useful update comes once at a pause.'],
+ ['Switch to another chat in this profile','What is twelve times eight?','Expect ninety-six. If the first chat finishes, look for its glow and listen for a discreet notice without bringing its details into this chat.'],
+ ['Explain a technical result','What does it mean if the median is under a second but the ninety-fifth percentile is three seconds?','Listen for the implication in everyday words. A few people still wait much longer.'],
+ ['Leave room for a pause','Explain how tides work in two sentences.','While Hermes speaks, say “Hold on.” Wait two seconds. Then say “Go on, just the main idea.” Listen for silence followed by one useful thought.']
+]
+const root=document.querySelector('main'),progress=document.querySelector('#progress')
+const choices=cases.map(([title,line,expect],i)=>{
+  const article=document.createElement('article')
+  const heading=document.createElement('h2'),quote=document.createElement('blockquote'),hint=document.createElement('p'),pick=document.createElement('select')
+  heading.textContent=String(i+1).padStart(2,'0')+' / '+title
+  quote.textContent='“'+line+'”'
+  hint.textContent=expect
+  pick.setAttribute('aria-label',title)
+  for(const label of ['Rate this turn','Natural','Too slow','Cut me off','Missed speech','Wrong task or context','Awkward wording','Skipped']) pick.add(new Option(label))
+  pick.onchange=refresh
+  article.append(heading,quote,hint,pick)
+  root.append(article)
+  return pick
+})
+function refresh(){progress.textContent=choices.filter(c=>c.selectedIndex).length+' / '+cases.length+' rated'}
+refresh()
+document.querySelector('#copy').onclick=async function(){
+ const rows=choices.flatMap((c,i)=>c.selectedIndex?[cases[i][0]+' — '+c.value]:[])
+ const text=['Hermes Live voice',...rows,document.querySelector('#notes').value].join('\n')
+ try{await navigator.clipboard.writeText(text);this.textContent='Copied'}
+ catch{const box=document.querySelector('#fallback');box.hidden=false;box.style.display='block';box.value=text;box.select()}
+}
+</script>
+</html>

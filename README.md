@@ -29,6 +29,15 @@ The plugin uses the addressed Desktop composer. Hermes can steer or queue a mess
 
 ### Corrections and timing
 
+[Try the ten spoken prompts and rate each turn](docs/live-check.html). The sheet runs locally in a browser.
+
+Nemotron processes a packet every 160 ms during steady speech and decodes the verified opening immediately. Provisional words can change. Only a final turn can reach Hermes. In **Settings → Plugins → Full Duplex**, two optional controls leave the composer unchanged.
+
+- **Adjust pause length to the sentence** allows 448 ms after a clear question or short correction, 1,280 ms after a trailing connector and 704 ms otherwise. The default is a fixed 704 ms.
+- **Pause after inactivity** requires Voice ID. The mic and local speech checks stay active. Say “Hey Hermes” followed by your request to resume. End Live to close the mic.
+
+**First words** in Voice timings measures detected onset to the first streaming caption for routed turns that have one. A final-only transcript has no first-words sample. Endpoint and ASR tail measure the quiet wait and final decoding separately.
+
 Say “Include delivery” while a comparison runs. Hermes receives those exact words. If the child finishes before the change can be verified, check the original chat. After a spoken question from that thread finishes, a short “yes” or “no” can answer it for 30 seconds. Switching chats clears the question. Approvals stay in native Hermes controls.
 
 The additional build, review and test shortcuts in **Settings → Plugins → Full Duplex** are off by default. Enabling them lets clear commands skip the Qwen routing call and reach the same Hermes composer. After using Live, expand **Voice timings** in that window for local medians. The window retains up to 256 timing records in memory without prompts or recordings. See the [P4 and P5 verification notes](docs/VOICE_TRIALS.md#p4-and-p5-on-mac).

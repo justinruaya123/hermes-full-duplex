@@ -3,6 +3,14 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
 const source=readFileSync('desktop/plugin.js','utf8').replace(/^import .*$/gm,'').replace('export default','const plugin =')
+async function afterAck(voice) {
+  const now=Date.now
+  const elapsed=now()+450
+  Date.now=()=>elapsed
+  try {voice.notice()} finally {Date.now=now}
+  await new Promise(r=>setImmediate(r))
+}
+
 function fixture() {
   const state={focusedSessionId:'live-a',focusedStoredSessionId:'a',profile:'local',connectionId:'mac',cwd:'/A'}
   const sent=[],calls=[]
@@ -212,6 +220,7 @@ test('an accepted handoff gets a short spoken acknowledgment but mm-hmm never be
   const lines=[]
   voice.speak=async(text,rev,note)=>{lines.push(note?.line || text);note?.delivered?.()}
   await voice.answer('What is this project?',0)
+  await afterAck(voice)
   assert.equal(lines.length,1)
   assert.match(lines[0],/check/i)
   await voice.answer('Mm-hmm.',0)
@@ -387,6 +396,7 @@ test('a fast reply saves its full text and the reported cut without saving an ac
   assert.equal(saved[0].chat,'a')
   assert.equal(voice.cut.boundary,10)
   await voice.answer('In the background, make a list.',voice.revision)
+  await afterAck(voice)
   voice.player.onended()
   assert.equal(saved.length,1)
   assert.equal(sent.length,1)
@@ -499,7 +509,7 @@ test('P5 timestamps the first actual substantive start and excludes an acknowled
   assert.ok(app.timings.rows[0].playback>=50)
   voice.player.onended()
   await voice.answer('What is this project?',0,performance.now()-10)
-  await new Promise(r=>setImmediate(r))
+  await afterAck(voice)
   voice.player.onplaying()
   voice.player.onended()
   assert.equal(app.timings.rows.filter(r=>r.playback!=null).length,1)
@@ -614,5 +624,127 @@ test('an explicit update to the running task is still steering during a spoken a
   await voice.answer('Update the task, include delivery.',0)
   assert.deepEqual(sent,[['a','Update the task, include delivery.']])
   assert.deepEqual(calls,[])
+  app.stop()
+})
+
+test('P3 idle wake keeps unaddressed speech on the Mac and resumes on the first addressed turn',async()=>{
+  const {app,voice,calls,sent}=fixture()
+  voice.prefs.enrolled=true
+  voice.prefs.idle='30'
+  voice.lastActivity=performance.now()-31000
+  voice.frame(new Int16Array(512))
+  assert.equal(voice.idle,true)
+  await voice.answer('I was just talking to Sam.',0)
+  assert.equal(calls.length,0)
+  assert.equal(sent.length,0)
+  assert.equal(voice.idle,true)
+  voice.speak=async()=>{}
+  await voice.answer('Hey Hermes, what is two plus two?',0)
+  assert.equal(voice.idle,false)
+  assert.equal(calls[0][1].messages.at(-1).content,'what is two plus two?')
+  app.stop()
+})
+
+test('P3 idle survives chat changes, stops announcements and ignores a nearby conversation',async()=>{
+  const {app,voice,event,change,calls}=fixture()
+  Object.assign(voice.prefs,{enrolled:true,idle:'30'})
+  voice.lastActivity=performance.now()-31000
+  voice.frame(new Int16Array(512))
+  change()
+  event('message.complete',{text:'The report is ready.'})
+  assert.ok(app.voice.idle)
+  assert.deepEqual(calls,[])
+  await app.voice.answer('She told Hermes to call later.',0)
+  assert.ok(app.voice.idle)
+  assert.deepEqual(calls,[])
+  app.stop()
+})
+
+test('P4 a quick parent answer wins over a pending acknowledgment',async()=>{
+  const {app,voice,event}=fixture()
+  const lines=[]
+  voice.speak=(_,r,n)=>{lines.push(n.line);n.delivered()}
+  await voice.answer('What did we decide in this chat?',0)
+  event('message.complete',{text:'We chose the first option.'})
+  assert.deepEqual(lines,['We chose the first option.'])
+  app.stop()
+})
+
+test('P4 wait holds speech without sending a task or model request',async()=>{
+  const {app,voice,calls,sent}=fixture()
+  voice.interrupted='The answer starts here.'
+  await voice.answer('Hold on.',0)
+  assert.ok(voice.holdNotices)
+  assert.deepEqual(sent,[])
+  assert.deepEqual(calls,[])
+  app.stop()
+})
+
+test('P5 the adaptive pause gives an unfinished sentence time but never executes partial words',()=>{
+  const {Detector,quietFrames}=Function(source+'\nreturn {Detector,quietFrames}')()
+  assert.equal(quietFrames('What is the capital of Japan?'),14)
+  assert.equal(quietFrames('I want to compare the cost of'),40)
+  assert.equal(quietFrames('Compare the two cities and...'),40)
+  assert.equal(quietFrames('Wait, make it shorter.'),14)
+  assert.equal(quietFrames(''),22)
+  const d=new Detector()
+  d.frame(.2);d.frame(.2)
+  for(let i=0;i<25;i++) assert.notEqual(d.frame(0,40),'end')
+  d.frame(.2)
+  for(let i=0;i<13;i++) assert.notEqual(d.frame(0,14),'end')
+  assert.equal(d.frame(0,14),'end')
+})
+
+test('P4 later speech prevents playback even when the synthesizer was already working',async t=>{
+  const {app,voice,ctx}=fixture()
+  const before=globalThis.Audio
+  let play=0,resolve
+  globalThis.Audio=class {play(){play++} pause(){} removeAttribute(){}}
+  t.after(()=>{app.stop();globalThis.Audio=before})
+  ctx.rest=()=>new Promise(r=>resolve=r)
+  const pending=voice.speak('The old answer.',0)
+  voice.turn={candidate:true}
+  resolve({audio:'ok'})
+  await new Promise(r=>setImmediate(r))
+  assert.equal(play,0)
+  voice.accept(voice.turn)
+  await pending
+  assert.equal(play,0)
+})
+
+test('a technical update removes indented media paths before the talker sees them',()=>{
+  const clean=Function(source+'\nreturn publicUpdate')()
+  assert.equal(clean('Finished.\n   MEDIA:internal-build.zip'),'Finished.')
+})
+
+test('first caption is measured once, independently of the silence and final decode',async t=>{
+  const {app,voice,ctx}=fixture()
+  t.after(()=>app.stop())
+  if (!Uint8Array.prototype.toBase64) {
+    Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
+    t.after(()=>delete Uint8Array.prototype.toBase64)
+  }
+  voice.prefs.hints=false
+  let packets=0
+  ctx.rest=async(path,{body})=>path==='/start'?{id:'local'}:
+    body.end ? {text:'What is this project?'} : {partial:++packets===1?'What':'What is this'}
+  const feed=async level=>{voice.frame(new Int16Array(512).fill(level));await voice.chain}
+  for(let i=0;i<10;i++) await feed(2400)
+  assert.equal(app.timings.rows.length,0)
+  assert.equal(voice.turn.caption,'What is this')
+  for(let i=0;i<22;i++) await feed(0)
+  assert.match(app.timings.report()[0],/First words [0-9]+ ms \(1\).*Endpoint.*ASR tail/)
+})
+
+test('a final packet awaiting verification keeps a pending announcement quiet',()=>{
+  const {app,voice,event}=fixture()
+  const lines=[]
+  voice.speak=(_,r,n)=>lines.push(n.line)
+  voice.queued=1
+  event('message.complete',{text:'The guide is ready.'})
+  assert.deepEqual(lines,[])
+  voice.queued=0
+  voice.notice()
+  assert.deepEqual(lines,['The guide is ready.'])
   app.stop()
 })

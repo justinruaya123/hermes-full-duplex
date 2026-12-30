@@ -551,13 +551,8 @@ class Nemotron:
             elif not await asyncio.to_thread(speech_present, bytes(self.pending)):
                 return "" if end else None
             self.started = True
-            # Notify the renderer before loading or waiting for the decoder.
-            if self.reference and not end:
-                return None
+            # Decode the verified prefix immediately, including the onset.
             data = bytes(self.pending)
-            self.pending.clear()
-        elif self.pending:
-            data = bytes(self.pending) + data
             self.pending.clear()
         return await self.decode(data, end)
 
@@ -580,6 +575,7 @@ async def warm():
 
 
 class Start(BaseModel):
+    require_voice: bool = False
     asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron"]
     terms: list[str] = Field(default_factory=list, max_length=12)
 
@@ -638,6 +634,8 @@ async def start(request: Start):
     turns[turn.id] = turn
     try:
         await turn.engine.open()
+        if request.require_voice and not getattr(turn.engine, "reference", None):
+            raise HTTPException(409, "Voice ID changed. Reopen Live voice.")
         turn.touch()
         return {"id": turn.id}
     except (Exception, asyncio.CancelledError) as exc:
@@ -677,11 +675,14 @@ async def chunk(packet: Packet):
             ):
                 raise HTTPException(400, "Invalid speech sequence or duration.")
             turn.sequence += 1
-            turn.touch()
+            # A cold decoder may spend longer than the idle limit on one packet.
+            # Count only time waiting for the next packet from Desktop.
+            turn.timer.cancel()
             text = await turn.engine.feed(data, packet.end)
             if packet.end:
                 await turn.close()
                 return {"text": text}
+            turn.touch()
             result = {"partial": text} if text else {}
             if getattr(turn.engine, "started", None) is True and turn.engine.reference:
                 result["verified"] = True
@@ -743,7 +744,10 @@ def reply(question: Question):
         if question.native or question.brief:
             system["content"] = (
                 "You are Hermes, speaking with a colleague. Use one or two short, natural "
-                "sentences in their language. Use first person. Never narrate routing, "
+                "sentences in their language. Start with the answer. Use everyday words, "
+                "contractions and a specific detail when helpful. For a correction, give "
+                "the revised answer directly. Skip greetings, praise, repeated questions "
+                "and generic follow-up offers. Use first person. Never narrate routing, "
                 "agents or internal mechanics. Speak plain words, without Markdown. "
                 "Explain LaTeX in words and give the meaning of logs, not raw output. "
                 "Preserve names, numbers, uncertainty and blockers. Never invent progress. "
@@ -759,6 +763,8 @@ def reply(question: Question):
                 )
             else:
                 system["content"] += (
+                    "Answer short factual and explanatory questions directly, including "
+                    "general questions about software. Use recent turns for follow-ups. "
                     "Answer immediately when a brief answer is reliable, including status "
                     "from the supplied chat update. Otherwise return exactly [[CHAT]]. "
                     "Use [[CHAT]] for actions, changes to ongoing work, deliverables, "

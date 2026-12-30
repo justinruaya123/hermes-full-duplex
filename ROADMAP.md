@@ -24,13 +24,13 @@ Use one talker for fast answers and asynchronous spoken summaries. Pass committe
 
 ## [P3 · Tune turn detection and voice ownership on Mac](https://github.com/justinruaya123/hermes-full-duplex/issues/4)
 
-Add local speaker enrollment, addressee checks, echo handling, idle resume and acknowledgment recovery. Derive a small project vocabulary from committed speech and played replies. Compare unhinted recognition, Nova-3 keyterms and local acoustic rescoring.
+**Local candidate.** Enrollment, playback checks, local vocabulary, acknowledgment recovery and optional addressed idle resume are in the plugin. The idle cue is explicit. Check real speech with the [rehearsal sheet](docs/live-check.html). Compare unhinted recognition, Nova-3 keyterms and local acoustic rescoring.
 
 **Exit check.** Test English and Taglish on built-in speakers and mic. Record paired false stops, missed overlaps, false accepts, dropped audio and tail latency while the worker is busy. Include rare-term recall, false insertions, negative controls, code-switch boundaries, project isolation and vocabulary expiry.
 
 ## [P4 · Keep voice replies, corrections and native chat in sync](https://github.com/justinruaya123/hermes-full-duplex/issues/5)
 
-**In progress.** P2 already provides verbatim chat handoff, native subagents and asynchronous summaries. P4 saves quick voice exchanges through the Hermes message store. Display playback boundaries when available, keep routine interim messages quiet, bind a short answer to a recent spoken question, and surface uncertainty when a correction races a child completion.
+**Local candidate.** A quick answer replaces a pending acknowledgment. Playback waits for unresolved speech. P2 already provides verbatim chat handoff, native subagents and asynchronous summaries. P4 saves quick voice exchanges through the Hermes message store. Display playback boundaries when available, keep routine interim messages quiet, bind a short answer to a recent spoken question, and surface uncertainty when a correction races a child completion.
 
 **Exit check.** Test a correction that lands and one that arrives late. Check the parent’s actual result, a quiet progress update, an interrupted reply, one saved exchange and a decision across a chat switch.
 
@@ -38,7 +38,7 @@ Add local speaker enrollment, addressee checks, echo handling, idle resume and a
 
 ## [P5 · Measure and improve one talker’s routing and response time](https://github.com/justinruaya123/hermes-full-duplex/issues/6)
 
-**In progress.** Keep one configured talker. Compare its own routing with an optional local shortcut for explicit work. Measure endpoint delay, final recognition, routing and audio startup separately. Never count acknowledgments as a useful reply. See [measurements](docs/VOICE_TRIALS.md#p4-and-p5-on-mac).
+**Local candidate.** The verified prefix goes straight to the streaming decoder. First words, the quiet wait and the final decode are measured independently. Sentence-dependent pauses remain opt-in. Keep one configured talker. Compare its own routing with an optional local shortcut for explicit work. Measure endpoint delay, final recognition, routing and audio startup separately. Never count acknowledgments as a useful reply. See [measurements](docs/VOICE_TRIALS.md#p4-and-p5-on-mac).
 
 **Exit check.** Compare matched English and Taglish turns with cold and warm starts, idle and busy chats. Require preserved correct cases, no failed or unsafe routes and lower p95 to useful playback before changing defaults.
 

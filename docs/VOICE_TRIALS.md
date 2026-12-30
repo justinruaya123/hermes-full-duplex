@@ -71,7 +71,7 @@ Using the plugin’s Hermes recognizer on generated test audio, silence, broadba
 
 The test Mac used a dedicated Python 3.14 environment at `~/.hermes/voice/nemotron/env` with `mlx-speech==0.6.0`, `mlx==0.32.4` and `mlx-metal==0.32.4`. To replicate, create that environment, install the three packages with dependencies, and place the complete [community int8 conversion](https://huggingface.co/appautomaton/nemotron-3.5-asr-streaming-0.6b-int8-mlx/tree/de9c8563472a2459054fb931b9d9e73affb601a9) directly in `~/.hermes/voice/nemotron/model/`. Verify the model.safetensors SHA-256 against the published file. The gateway needs NumPy, faster-whisper with its Silero ONNX asset, and ONNX Runtime. Restart the gateway after installing the plugin backend, reload the Desktop plugin, then select **Nemotron streaming · English only** in Full Duplex settings. This choice leaves the global Hermes speech provider alone.
 
-Desktop sends 320 ms packets of 16 kHz mono PCM. A rolling second of audio is checked locally for four of five 32 ms frames scoring at least 0.7 for speech. After detection, buffered audio and new packets enter one streaming session. The worker discards the session after finalization and can reuse the loaded model for 120 seconds. Cancellation discards the worker. A sound can still quiet playback before the speech check. This gate cannot identify the speaker.
+This early build sent 320 ms packets of 16 kHz mono PCM. A rolling second of audio is checked locally for four of five 32 ms frames scoring at least 0.7 for speech. After detection, buffered audio and new packets enter one streaming session. The worker discards the session after finalization and can reuse the loaded model for 120 seconds. Cancellation discards the worker. A sound can still quiet playback before the speech check. This gate cannot identify the speaker.
 
 On a generated 3.76 s background request, unpaced decoder compute took 12.04, 5.23, 4.20 and 2.88 s at 160, 320, 560 and 1,120 ms respectively in an initial sweep. All four got the final sentence right. The prototype uses 1,120 ms for throughput. In the paced 560 ms trial, first words appeared at 1.39–1.45 s, with final text 2.61–2.71 s after the input ended.
 
@@ -161,4 +161,34 @@ python -m experiments.route_probe "$PROVIDER" "$MODEL" --setup mac1 > /tmp/duple
 python -m experiments.routes < /tmp/duplex-routing.jsonl
 ```
 
-**Next controlled run.** Use new held-out prompts in both languages, paired by case, startup and worker load. Compare current defaults against the opt-in switch directly. Test ASR and playback on built-in speakers and mic. Record a genuine correction, an unrelated backchannel, a lost steering race and an approval. The local detector presently waits for 22 quiet frames of 512 samples at 16 kHz, nominally 704 ms. Trial a shorter wait against hesitation and false endpoint rates before changing it. The settings report measures the last loud frame to the first quick playback callback, excluding acknowledgment and mixed notices. It cannot prove audible playback or a native task’s end-to-end delay.
+**Next controlled run.** Use new held-out prompts in both languages, paired by case, startup and worker load. Compare current defaults against the opt-in switch directly. Test ASR and playback on built-in speakers and mic. Record a genuine correction, an unrelated backchannel, a lost steering race and an approval. The default local detector waits for 22 quiet frames of 512 samples at 16 kHz, nominally 704 ms. Compare the optional adaptive wait against hesitation and false endpoint rates before changing the default. The settings report measures the last loud frame to the first quick playback callback, excluding acknowledgment and mixed notices. It cannot prove audible playback or a native task’s end-to-end delay.
+
+## P3–P5 · First words on Apple Silicon
+
+[Run the spoken rehearsal](live-check.html) in a local test chat. Compare the first turn with a repeat. Record the actual words that arrived late or disappeared. Check interruption separately from first caption speed.
+
+### What changed
+
+Use five 32 ms frames per steady packet instead of ten. Initial audio includes pre-roll. As soon as Silero and the local speaker check pass, the accumulated prefix enters the same streaming decoder as later packets. Previously a positive match returned before decoding and needed another packet. The installed model supports several right contexts. The two warm direct-handler trials with context (56, 6) had medians of 741 and 733 ms. The intervening (56, 3) trial had a median of 841 ms. Each used the same five clips. The build uses (56, 6). No additional recognizer or decision model runs.
+
+### Desktop code and local handler replay
+
+Replay generated 16 kHz mono English samples through the actual Desktop frame handler in Node at 512 samples per 32 ms, with local IPC to the Python start and chunk handlers. Use a disposable synthetic speaker reference and the real Silero, CAM++ and Nemotron models. Replace the host state and the final answer callback. This measures elapsed time from clip start to the first nonempty caption callback. It excludes the Desktop network bridge, UI paint, microphone, speaker path and answer generation. The in-app First words metric instead starts when the detector declares speech. It excludes turns with no early caption. Neither metric measures audible latency.
+
+| Clip | Prior build fc66646 | Revised build |
+| --- | ---: | ---: |
+| First turn after worker launch, days in a week | 1,510 ms | 1,524 ms |
+| Wait, make it shorter | 1,400 ms | 1,343 ms |
+| Banana | 1,397 ms | 723 ms |
+| Days in a week | 1,380 ms | 740 ms |
+| Vegetable guide | 1,377 ms | 726 ms |
+| Moon explanation | 1,793 ms | 726 ms |
+| Median of five warm turns | 1,397 ms | 726 ms |
+
+Final words matched the previous build on all six turns after ignoring case and punctuation. This comparison used a single synthetic voice and reused some enrollment material. It cannot establish word error rate, speaker accuracy or GPT-Live parity. The warm median quiet wait was 704 ms in both runs. Median final decode after the wait was 104 ms before and 87 ms after. The short interruption and initial model load need more work.
+
+A repeat with the installed files during gateway startup measured 737 ms warm median and a 3,109 ms worst warm caption. Additional high-load attempts included a 503 and an expired turn. In the latter, a decoder response arrived after 18 seconds. The 15-second idle timer ran during decoding. The fix disarms it during processing and rearms it after each nonfinal packet. A regression test checks both states and cleanup. A separate run of the installed handlers with an artificial 16-second first decode accepted the final packet and released the turn after 16.06 seconds. The worker read timeout is still 20 seconds. A busy Mac can still miss turns. One failure remains unexplained. Do not infer a reliable p95 from these runs.
+
+### Acceptance
+
+Run the same prompts once with default settings and once with only sentence-dependent pauses enabled. Compare the caption, silence, recognition tail, routing and first useful playback in the same window. Keep the full native result and task history for inspecting steering. Record false interruptions, ignored corrections and duplicate or missed notices. Real built-in audio, a concurrent native child, non-owner speech and Taglish remain separate checks. Nemotron in this build uses English. A bilingual acoustic comparison needs a supported recognizer.

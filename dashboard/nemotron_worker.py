@@ -19,7 +19,7 @@ def main():
             break
         packet = json.loads(line)
         if session is None:
-            session = model.stream_session(language="en-US", att_context_size=(56, 13))
+            session = model.stream_session(language="en-US", att_context_size=(56, 6))
         pcm = base64.b64decode(packet["audio"], validate=True)
         if pcm:
             session.feed(np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768)

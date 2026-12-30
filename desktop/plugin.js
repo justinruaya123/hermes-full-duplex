@@ -68,7 +68,7 @@ class Detector {
   constructor(onset=2, scale=1) { this.onset = onset; this.scale = scale }
   loud = 0
   quiet = 0
-  frame(level) {
+  frame(level, pause=22) {
     if (level > this.scale * (this.loud >= this.onset ? 0.012 : 0.022)) {
       this.quiet = 0
       if (++this.loud === this.onset-1) return 'duck'
@@ -77,11 +77,21 @@ class Detector {
       const ducked = this.loud === this.onset-1
       this.loud = 0
       if (ducked) return 'resume'
-    } else if (this.loud && ++this.quiet >= 22) {
+    } else if (this.loud && ++this.quiet >= pause) {
       this.loud = 0
       return 'end'
     }
   }
+}
+
+// Partials can adjust the pause, never submit work. Each frame is 32 ms.
+const STREAM_FRAMES=5
+function quietFrames(caption='') {
+  const words=caption.trim()
+  if (!words) return 22
+  if (/\b(and|or|but|because|if|with|about|of|the|to|uh|um|yung|kasi|pero|at)[,.… ]*$/i.test(words)) return 40
+  if (/[?]$/.test(words) || /^(?:(?:wait|please)[, ]+)?(?:hold on|stop talking|make it shorter|one second)[.!]*$/i.test(words)) return 14
+  return 22
 }
 
 const worklet = `
@@ -116,7 +126,7 @@ function snapshot() {
 }
 
 function preferences(ctx, profile) {
-  return {asr:'hermes', voice:'hermes', hints:true, talker:'', ...ctx.storage.get('voice.' + profile, {}), native:true}
+  return {asr:'hermes', voice:'hermes', hints:true, talker:'',idle:'0', ...ctx.storage.get('voice.' + profile, {}), native:true}
 }
 
 async function inspect(ctx, owner) {
@@ -220,6 +230,8 @@ function encode(frames) {
 }
 
 class Voice {
+  idle = false
+  lastActivity = performance.now()
   pre = []
   history = []
   revision = 0
@@ -229,7 +241,7 @@ class Voice {
     Object.assign(this, {ctx, owner, prefs, vocabulary})
     this.show = value => { this.phase = value.state; show(value) }
     this.meter = value => show({state:this.phase,level:value,
-      caption:this.turn?.caption || (Date.now()<this.hintUntil ? this.hint : undefined)})
+      caption:this.idle ? 'Paused · say “Hermes”' : this.turn?.caption || (Date.now()<this.hintUntil ? this.hint : undefined)})
     this.meterTick = 0
     this.gated = prefs.asr === 'nemotron'
     this.mlx = prefs.asr === 'hermes' && prefs.recognition === 'mlx_stt'
@@ -253,14 +265,13 @@ class Voice {
   }
   async listen() {
     try {
+      // Load the offline model in parallel with opening the mic.
+      if (this.gated) this.post('/warm',{}).catch(()=>{})
       const stream = await navigator.mediaDevices.getUserMedia({
         audio:{echoCancellation:true, noiseSuppression:true, channelCount:1}
       })
       if (!this.current()) return stream.getTracks().forEach(t=>t.stop())
       this.stream = stream
-      // Like Desktop Live prewarm, keep startup off the first sentence.
-      // Normal decoder admission still reports any missing provider.
-      if (this.gated) this.post('/warm',{}).catch(()=>{})
       this.loadTerms()
       if (this.prefs.voice === 'mac') globalThis.speechSynthesis?.getVoices?.()
       stream.getAudioTracks()[0].onended = () => this.stop('Microphone disconnected.')
@@ -334,7 +345,10 @@ class Voice {
     let power = 0
     for (const sample of frame) power += sample * sample
     const level = Math.sqrt(power/frame.length)/32768
-    const event = this.detector.frame(level)
+    if (this.gated && this.prefs.enrolled && this.prefs.idle>0 && !this.idle &&
+        !this.turn && !this.queued && !this.detector.loud && this.phase==='Listening' &&
+        performance.now()-this.lastActivity>=this.prefs.idle*1000) this.idle=true
+    const event = this.detector.frame(level,this.gated && this.prefs.adaptive ? quietFrames(this.turn?.caption) : 22)
     if (this.detector.loud && !this.detector.quiet) this.lastVoiced=performance.now()
     if (this.phase === 'Listening' && this.meterTick++ % 3 === 0) {
       if (!this.turn && !this.detector.loud && this.desk) this.notice()
@@ -350,7 +364,7 @@ class Voice {
       if (this.pre.length > (this.gated ? 10 : 8)) this.pre.shift()
       if (event !== 'start') return
       this.hintUntil = 0
-      this.turn = {frames:this.pre, n:0, rev:this.revision, sequence:0}
+      this.turn = {frames:this.pre, onset:performance.now(), n:0, rev:this.revision, sequence:0}
       if (this.gated) {
         this.turn.candidate = true
         this.turn.echo = (this.player && this.lastSpeech) || this.draft || (Date.now() < this.echoUntil ? this.lastSpeech : '')
@@ -361,7 +375,7 @@ class Voice {
     const turn = this.turn
     if (++turn.n > 930) return this.stop('That turn was too long. Try a shorter question.')
     const end = event === 'end'
-    if (end) turn.endpoint={at:performance.now(),lastVoiced:this.lastVoiced}
+    if (end) turn.endpoint={at:performance.now(),lastVoiced:this.lastVoiced,first:turn.first}
     if (this.mlx) {
       // Whisper takes complete snapshots. Never queue multiple speculative decodes.
       if (end) {
@@ -389,7 +403,7 @@ class Voice {
         this.turn = null
         if (!turn.candidate) this.show({state:'Transcribing…',caption:turn.caption})
       }
-      if (!turn.sending && (end || turn.frames.length - turn.offset >= 10)) {
+      if (!turn.sending && (end || turn.frames.length - turn.offset >= STREAM_FRAMES)) {
         turn.sending = true
         this.enqueue(turn, () => this.drain(turn))
       }
@@ -411,7 +425,7 @@ class Voice {
     // Earlier verified speech may have advanced the revision while this waited.
     if (turn.candidate && !turn.sequence) turn.rev = this.revision
     try {
-      while (this.current(turn.rev) && (turn.ended || turn.frames.length - turn.offset >= 10)) {
+      while (this.current(turn.rev) && (turn.ended || turn.frames.length - turn.offset >= STREAM_FRAMES)) {
         // Keep verification windows small. Catch up in larger blocks once accepted.
         const next = Math.min(turn.frames.length, turn.offset + (turn.candidate ? 20 : 40))
         const final = turn.ended && next === turn.frames.length
@@ -460,7 +474,9 @@ class Voice {
     this.chain = this.chain.then(run).catch(() => {
       this.cancel()
       if (this.current(turn.rev)) this.stop('Recognition failed. Check your speech provider.')
-    }).finally(() => { this.queued-- })
+    }).finally(() => {
+      if (!--this.queued) this.notice()
+    })
   }
   async send(turn, frames, end) {
     if (!this.current()) return
@@ -471,7 +487,7 @@ class Voice {
       for (let attempt = 0; ; attempt++) {
         if (!this.current(turn.rev)) return
         try {
-          const {id} = await this.post('/start', {asr:this.prefs.asr, terms})
+          const {id} = await this.post('/start', {asr:this.prefs.asr, terms, ...(this.prefs.enrolled ? {require_voice:true} : {})})
           turn.id = this.id = id
           break
         } catch (error) {
@@ -488,6 +504,7 @@ class Voice {
     if (this.gated && data[key] && this.prefs.hints !== false) {
       data[key] = this.vocabulary.correct(this.owner.scope, data[key], this.localTerms)
     }
+    if (this.idle && !end) return
     if (turn.candidate) {
       if (!this.current(turn.rev)) return
       const words = (end ? data.text : data.partial)?.trim()
@@ -516,6 +533,7 @@ class Voice {
     }
     if (!end) {
       if (data.partial && this.current(turn.rev)) {
+        if (!turn.endpoint) turn.first ??= performance.now()-turn.onset
         turn.caption = data.partial
         this.show({state:this.phase,caption:turn.caption})
       }
@@ -535,10 +553,19 @@ class Voice {
   }
   async answer(text, revision, endpoint) {
     if (!this.current(revision)) return
+    if (this.idle) {
+      const addressed=text.match(/^(?:(?:hey|hi|okay|ok)[, ]+)?hermes\b[,.:!? -]*(.*)$/i)
+      if (!addressed) { this.show({state:'Listening',caption:'Paused · say “Hermes”'}); return }
+      this.idle=false
+      text=addressed[1].trim()
+    }
+    this.lastActivity=performance.now()
+    if (!text) { this.show({state:'Listening'});this.notice();return }
     const {provider,model} = this.prefs
     const interrupted = this.interrupted
     this.interrupted = null
-    if (/^(?:please )?stop (?:talking|speaking)[.!?]*$/i.test(text)) {
+    if (/^(?:please )?stop (?:talking|speaking)[.!?]*$/i.test(text) ||
+        (interrupted && /^(?:wait|hold on|one second|hang on)[.!?]*$/i.test(text))) {
       this.holdNotices = true
       this.silence()
       this.show({state:'Listening'})
@@ -621,7 +648,7 @@ class Voice {
     return job?.state === 'completed' && !job.announced ? job : null
   }
   notice() {
-    if (!this.current() || !this.stream || this.turn || this.detector.loud ||
+    if (!this.current() || !this.stream || this.idle || this.queued || this.turn || this.detector.loud ||
         this.player || this.phase !== 'Listening') return
     const job = this.pendingNotice()
     if (job) this.speak('', this.revision, job)
@@ -643,6 +670,11 @@ class Voice {
         if (!this.current(revision)) return
         player = new Audio(result.audio)
       }
+      // Don't start a reply over a possible follow-up while ASR checks ownership.
+      while (this.desk && this.current(revision) && (this.turn || this.detector.loud || this.queued)) {
+        await new Promise(resolve=>setTimeout(resolve,32))
+      }
+      if (!this.current(revision)) return
       if (notice?.valid && !notice.valid()) {
         this.receipt=this.draft=null
         this.show({state:'Listening'})
@@ -666,6 +698,7 @@ class Voice {
       }
       player.onended = () => {
         if (!current()) return
+        this.lastActivity=performance.now()
         this.finishSpeech(false)
         this.draft = null
         this.playingNotice = null
@@ -738,11 +771,11 @@ class Timings {
   rows=[]
   begin(endpoint,busy) {
     const now=performance.now()
-    return {now,endpoint:endpoint?.at ?? endpoint ?? now,lastVoiced:endpoint?.lastVoiced,busy}
+    return {now,endpoint:endpoint?.at ?? endpoint ?? now,lastVoiced:endpoint?.lastVoiced,first:endpoint?.first,busy}
   }
   record(start,route) {
     const now=performance.now()
-    const row={busy:start.busy,route,asr:start.now-start.endpoint,decision:now-start.now}
+    const row={busy:start.busy,route,first:start.first,asr:start.now-start.endpoint,decision:now-start.now}
     if (start.lastVoiced!=null) row.endpoint=start.endpoint-start.lastVoiced
     this.rows.push(row)
     if (this.rows.length>256) this.rows.shift()
@@ -760,7 +793,7 @@ class Timings {
         const rows=this.rows.filter(r=>r.busy===busy && r.route===route)
         if (!rows.length) continue
         const values=[]
-        for (const [field,label] of [['endpoint','Endpoint'],['asr','ASR tail'],['decision','Decision'],['output','Audio startup'],['playback','To speech']]) {
+        for (const [field,label] of [['first','First words'],['endpoint','Endpoint'],['asr','ASR tail'],['decision','Decision'],['output','Audio startup'],['playback','To speech']]) {
           const times=rows.map(r=>r[field]).filter(Number.isFinite).sort((a,b)=>a-b)
           if (!times.length) continue
           const at=q=>Math.round(times[Math.ceil(q*times.length)-1])
@@ -1000,6 +1033,11 @@ function Settings({ctx, app}) {
     prefs.asr === 'nemotron' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.hints,onChange:e=>save('hints',e.target.checked)}),
       ' Correct project terms locally from this chat and recent speech'),
+    prefs.asr==='nemotron' && info?.status.enrolled && select('Pause after inactivity · say “Hermes” to resume','idle',
+      [['0','Never'],['30','30 seconds'],['120','2 minutes'],['300','5 minutes']]),
+    prefs.asr==='nemotron' && h('label',null,h('input',{type:'checkbox',
+      checked:!!prefs.adaptive,onChange:e=>save('adaptive',e.target.checked)}),
+      ' Adjust pause length to the sentence'),
     select('Playback','voice',[
       ['hermes','Hermes' + (info?.status.tts ? ' · ' + info.status.tts : '')],
       ['mac','macOS system voice']]),
@@ -1143,7 +1181,8 @@ function nativeDesk(app) {
       item.token=item.update=null
       item.result=''
     }
-    item.ack={kind:'ack',text:line}
+    // Let a fast answer replace the filler. The mic loop revisits pending notices.
+    item.ack={kind:'ack',text:line,revision:app.voice.revision,after:Date.now()+(correcting ? 0 : 400)}
     item.updating=true
     repaint()
     app.voice.notice()
@@ -1324,6 +1363,10 @@ function nativeDesk(app) {
       for (const item of chats.values()) {
         const note = item[key]
         if (!note) continue
+        if (key==='ack') {
+          if (note.revision!==app.voice.revision || Date.now()>note.after+1800) {item.ack=null;continue}
+          if (Date.now()<note.after) continue
+        }
         const here = item.owner.key===owner.key
         const place = here ? 'this chat' : item.label || item.owner.label || 'another chat'
         const line = here && note.text ? note.text :
@@ -1379,7 +1422,7 @@ function importantUpdate(text) {
 
 function publicUpdate(raw) {
   if (typeof raw!=='string') return ''
-  return raw.replace(/^s*MEDIA:.*$/gim,' ').replace(/```[\s\S]*?(?:```|$)/g,' ')
+  return raw.replace(/^\s*MEDIA:.*$/gim,' ').replace(/```[\s\S]*?(?:```|$)/g,' ')
     .replace(/https?:\/\/\S+|\/(?:Users|home|var|tmp)\/\S+/g,' ')
     .replace(/(?:bearer\s+|(?:token|api[_-]?key|secret|password)\s*[:=]\s*)\S+/gi,'[redacted]')
     .replace(/\s+/g,' ').trim().slice(0,3000)
@@ -1438,7 +1481,7 @@ function session(ctx) {
       old.stop()
       app.owner = next
       const voice = app.voice = new Voice(ctx,next,old.prefs,app.vocabulary,value=>app.show(value))
-      Object.assign(voice,capture,{desk:app.desk})
+      Object.assign(voice,capture,{desk:app.desk,idle:old.idle,lastActivity:old.lastActivity})
       app.desk.watch(next)
       if (voice.node) voice.node.port.onmessage=e=>voice.frame(e.data)
       const track=voice.stream.getAudioTracks?.()[0]
