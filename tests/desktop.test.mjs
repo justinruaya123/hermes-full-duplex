@@ -343,3 +343,61 @@ test('preflight distinguishes backend failure from model catalog failure without
     })
   }
 })
+
+test('the model picker uses the exact local route even if the foreground socket is elsewhere',async()=>{
+  const route={profile:'one',targetProfile:'one',mode:'local',connectionId:'this-device'}
+  const calls=[]
+  const routed={state:{...host.state,connectionId:{get:()=>route.connectionId}},
+    profileRoutes:async connection=>{calls.push(connection);return [route]},
+    request:async()=>assert.fail('must not ask an ambient gateway'),
+    requestProfile:async (owner,method,params)=>{
+      calls.push([owner,method,params])
+      return {provider:'local',model:'test'}
+    }}
+  const {inspect,snapshot}=Function('host',source.replace('export default','const plugin =')+
+    '\nreturn {inspect,snapshot}')(routed)
+  const info=await inspect({rest:async()=>({profile:'one',missing:[]})},snapshot())
+  assert.equal(info.model,'test')
+  assert.deepEqual(calls,[route.connectionId,[route,'model.options',{explicit_only:true,session_id:'chat'}]])
+})
+
+test('a local chat stays pinned to its connection when the active gateway belongs elsewhere',()=>{
+  let owner={profile:'one',connectionId:'local'}
+  const local=loadVoice({state:{...host.state,focusedSessionOwner:{get:()=>owner},
+    connectionId:{get:()=>'elsewhere'}}})
+  const current=local.snapshot()
+  assert.equal(current.connection,'local')
+  const voice=new local.Voice({},current,{},new Vocabulary(),()=>{})
+  owner=null
+  assert.ok(!voice.current())
+  assert.ok(!local.snapshot().chat)
+})
+
+test('only a missing live chat can offer the same profile’s model for review',async()=>{
+  const route={profile:'one',targetProfile:'one',mode:'local',connectionId:'local'}
+  for (const reason of ['not_found','permission_denied','profile_mismatch','invalid_params']) {
+    const calls=[]
+    const local={state:{...host.state,connectionId:{get:()=>'local'}},
+      profileRoutes:async()=>[route],requestProfile:async (owner,method,params)=>{
+        assert.equal(owner,route)
+        calls.push(params)
+        if(params.session_id) throw Object.assign(Error(reason),{code:4001})
+        return {provider:'configured',model:'from-profile'}
+      }}
+    const {session}=Function('host',source.replace('export default','const plugin =')+
+      '\nreturn {session}')(local)
+    const app=session({storage:{get:(k,d)=>d},
+      rest:async()=>({profile:'one',missing:[],stt:'configured',tts:'configured'})})
+    await app.check()
+    if (reason==='not_found') {
+      assert.equal(app.state.offer.profileModel,true)
+      assert.equal(app.state.offer.workerModel,'from-profile')
+      assert.equal(app.voice,null)
+      assert.equal(calls.length,2)
+    } else {
+      assert.ok(app.state.error)
+      assert.equal(app.state.offer,undefined)
+      assert.equal(calls.length,1)
+    }
+  }
+})

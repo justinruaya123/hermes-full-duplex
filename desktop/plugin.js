@@ -72,13 +72,15 @@ class Frames extends AudioWorkletProcessor {
 registerProcessor('voice-frames', Frames)`
 
 function snapshot() {
-  const {profile, focusedSessionId, cwd, connectionId} = host.state
-  const chat = focusedSessionId.get()
-  const name = profile.get()
+  const {profile, focusedSessionId, focusedSessionOwner, cwd, connectionId} = host.state
+  const owner = focusedSessionOwner?.get()
+  const chat = focusedSessionOwner && !owner ? null : focusedSessionId.get()
+  const name = owner?.profile ?? profile.get()
+  const connection = owner?.connectionId ?? connectionId?.get()
   const folder = cwd.get()
   const project = folder && !/^\/(?:Users\/[^/]+)?\/?$/.test(folder) ? folder : chat
-  const scope = JSON.stringify([connectionId?.get(), name, project])
-  return {name, chat, scope, connection:connectionId?.get(), key: JSON.stringify([scope,chat])}
+  const scope = JSON.stringify([connection, name, project])
+  return {name, chat, scope, connection, key: JSON.stringify([scope,chat])}
 }
 
 function preferences(ctx, profile) {
@@ -86,21 +88,36 @@ function preferences(ctx, profile) {
 }
 
 async function inspect(ctx, owner) {
-  const routes = await host.profileRoutes()
+  const routes = await host.profileRoutes(owner.connection || undefined)
   const route = routes.find(r => r.profile === owner.name &&
     (!owner.connection || r.connectionId === owner.connection))
   if (!route || route.mode !== 'local') throw Error('Open a local Hermes profile to use Live voice.')
+  const query = params => route.connectionId
+    ? host.requestProfile(route, 'model.options', params, 30000, {spawnPriority:'foreground'})
+    : host.request('model.options', params)
+  let profileModel = !owner.chat
+  const params = {explicit_only:true}
+  const models = owner.chat ? query({...params,session_id:owner.chat}).catch(error => {
+    // A restored tab can outlive the gateway's live session. Only ask its own
+    // route for a profile model, and identify that choice before consent.
+    const missing = (error?.data?.reason ?? error?.message) === 'not_found'
+    if (!route.connectionId || error?.code !== 4001 || !missing || snapshot().key !== owner.key) throw error
+    profileModel = true
+    return query(params)
+  }) : query(params)
   const [status, catalog] = await Promise.all([
     ctx.rest('/status').catch(() => {
       throw Error('Full Duplex backend unavailable. Check that the plugin is enabled in this local profile.')
     }),
-    host.request('model.options', {explicit_only:true, ...(owner.chat ? {session_id:owner.chat} : {})})
-      .catch(error => {
-        if (error?.code === 5098 || /5098|version mismatch|code skew/i.test(error?.message)) {
-          throw Error('Hermes needs a gateway restart before it can load the model catalog.')
-        }
-        throw Error('The model catalog is unavailable. Check this chat’s Hermes connection and try again.')
-      })
+    models.catch(error => {
+      if (error?.code === 5098 || /5098|version mismatch|code skew|restart|out of date/i.test(error?.message)) {
+        throw Error('Hermes needs a gateway restart before it can load the model catalog.')
+      }
+      if (/timed out|timeout|reconnecting|disconnected/i.test(error?.message)) {
+        throw Error('Hermes lost the connection to the model catalog. Retry when this chat reconnects.')
+      }
+      throw Error('The model catalog is unavailable. Check this chat’s Hermes connection and try again.')
+    })
   ])
   if (status.profile !== (route.targetProfile || owner.name)) {
     throw Error('The voice backend belongs to another profile.')
@@ -115,7 +132,7 @@ async function inspect(ctx, owner) {
       if (p.slug && id) options.set(JSON.stringify([p.slug,id]), (p.name || p.slug) + ' · ' + id)
     }
   }
-  return {status, options, provider:catalog.provider, model:catalog.model}
+  return {status, options, provider:catalog.provider, model:catalog.model, profileModel}
 }
 
 function prepare(info, prefs) {
@@ -138,7 +155,7 @@ function prepare(info, prefs) {
   const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', parakeet:'Local Parakeet · English only'}[prefs.asr]
   const hints = prefs.asr === 'deepgram' && prefs.hints
   return {...prefs, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
-    workerProvider:info.provider,workerModel:info.model}
+    workerProvider:info.provider,workerModel:info.model,profileModel:info.profileModel}
 }
 
 function speechChoice(info, prefs) {
@@ -482,7 +499,8 @@ function Settings({ctx, app}) {
   if (info) try { prepare(info,prefs) } catch (e) { warning = e.message }
   return h('section',{style:{display:'grid',gap:18,maxWidth:520,padding:16,fontSize:14}},
     select('Conversation model','talker',[
-      ['', 'Use chat model' + (info?.model ? ' · ' + info.model : '')], ...(info?.options ?? [])]),
+      ['', (info?.profileModel ? 'Use profile model' : 'Use chat model') +
+        (info?.model ? ' · ' + info.model : '')], ...(info?.options ?? [])]),
     select('Recognition','asr',[
       ['hermes','Hermes' + (info?.status.stt ? ' · ' + info.status.stt : '')],
       ['whisper','Local Whisper · English'],
@@ -524,7 +542,8 @@ function Strip({app}) {
   if (!offer && !error && !state && !checking) return null
   return h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',fontSize:13}},
     h('span',{role:error?'alert':'status',style:{flex:1,overflowWrap:'anywhere'}},
-      offer ? 'Use your microphone until stopped? Audio goes to ' + offer.recognition +
+      offer ? (offer.profileModel ? 'Chat model unavailable. Profile model is ' + offer.workerModel + '. ' : '') +
+        'Use your microphone until stopped? Audio goes to ' + offer.recognition +
         (offer.hints ? ' with up to 12 project terms' : '') +
         '. Text goes to ' + offer.model + ' (' + offer.provider + ') and ' + offer.tts + '.'
       : error || caption || state || 'Checking voice settings…'),
@@ -584,7 +603,8 @@ export default {
       if (app.owner && snapshot().key !== app.owner.key) app.stop()
       app.work.refresh()
     }
-    const atoms = [host.state.profile,host.state.focusedSessionId,host.state.cwd,host.state.connectionId]
+    const atoms = [host.state.profile,host.state.focusedSessionId,host.state.cwd,
+      host.state.focusedSessionOwner,host.state.connectionId]
     const off = atoms.filter(Boolean).map(atom=>atom.subscribe(changed))
     ctx.onDispose(()=>{ app.work.dispose(); app.stop(); off.forEach(fn=>fn()) })
     ctx.register({id:'voice',area:COMPOSER_AREAS.actions,render:()=>h(Controls,{app})})

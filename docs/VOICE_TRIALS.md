@@ -38,3 +38,9 @@ A third digital trial used the default provider settings with the Apple speech w
 The child started at 22.20 seconds and reported its first finding at 24.47 seconds. The injected correction paused browser playback in 78.1 ms. The shorter answer finished at 46.01 seconds with the original child still running. At 56.22 seconds the child returned a 6,873-character guide. The player completed one notice. Timing starts at harness launch. The 78.1 ms observation measures browser pause only.
 
 The automated suite also exercises two temporary Hermes profile homes, a mismatched route, a chat switch during synthesis, cancellation during an in-flight progress check, and the case where a completion joins an answer. A spoken stop holds announcements until the next question. A reply at the host's length limit leaves the announcement for a separate quiet gap. The last two conditions were tested separately after the digital trial. The installed multi-profile Desktop check and live acoustic trial remain open.
+
+## 0.2.3 · Restored Desktop chat
+
+Desktop returned a missing-session error for a restored tab after a gateway change. The plugin now asks for the catalog through the focused chat’s exact local connection. Only a missing session permits a second catalog request to the same profile. A profile mismatch, invalid parameters and a permission refusal each stop the check. The alternative model is identified before Start.
+
+On the Mac, the installed composer reached **Use once**, then displayed the profile model, text destination, local English recognition and macOS synthesis choices. Cancel returned Live voice to off. This check ended before capture. The digital voice and child measurements above used a different model and do not qualify the profile model or live audio.

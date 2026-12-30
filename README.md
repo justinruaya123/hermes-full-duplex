@@ -10,7 +10,7 @@ This is a Hermes Desktop plugin for Mac. Hermes owns tasks and playback. A separ
 
 Download [the standalone HTML](https://raw.githubusercontent.com/justinruaya123/hermes-full-duplex/main/docs/index.html) and open it locally. Use the comment controls beside each section, then **Export notes** to share Markdown. Notes stay in the browser until you export them. The Markdown file is the source of the architecture decisions.
 
-## Voice and background analysis · 0.2.2
+## Voice and background analysis · 0.2.3
 
 Open a local chat and select the waveform beside the composer. If the default Apple speech workers are missing and both offline alternatives are available, choose **Use once** for English Whisper and the macOS voice. This leaves your saved settings unchanged. Check where your audio and text will go, then choose **Start**. Speak, listen and interrupt. Choose the square to end capture. The first build stops when you change chat, profile or project. It has no speaker verification or idle pause yet. Use it in a quiet room and stop it when you finish.
 
@@ -21,7 +21,7 @@ Open a local chat and select the waveform beside the composer. If the default Ap
 3. While it works, ask a question. Speak over the reply with “Wait, make it shorter.”
 4. Use **View result** to read the worker’s response. **Cancel task** stops the job separately. Ending Live voice releases the microphone and leaves the job running.
 
-The worker uses the owning chat’s selected model through a dedicated, tool-free Hermes parent. It can analyze what you supply in the request. It cannot open files, browse, operate devices or inspect your full chat. The foreground model gets recent voice turns, the interrupted draft for a correction, and bounded task status. The first marked finding appears quietly. Say “Stop talking” to quiet a reply without sending another question. If a task finishes during your question, Hermes can include the notice in the next spoken answer. Otherwise it waits for a quiet gap.
+The worker uses the owning chat’s selected model through a dedicated, tool-free Hermes parent. A restored tab can outlive its gateway session. If Hermes reports that session missing, review the same local profile’s model before choosing **Start**. The prompt identifies the proposed model, and **Run** confirms the worker separately. Permission errors and profile mismatches block startup. It can analyze what you supply in the request. It cannot open files, browse, operate devices or inspect your full chat. The foreground model gets recent voice turns, the interrupted draft for a correction, and bounded task status. The first marked finding appears quietly. Say “Stop talking” to quiet a reply without sending another question. If a task finishes during your question, Hermes can include the notice in the next spoken answer. Otherwise it waits for a quiet gap.
 
 The task card is scoped to the current chat in this Desktop window. Returning to the chat resumes polling. It is not a durable message or a cross-restart task inbox. Save the result before dismissing the card or reloading the plugin. Up to 32 jobs are retained in memory by the backend, with completed entries eligible for expiry after an hour. The preview does not verify who is speaking. A sustained loud sound may cut off a reply.
 
