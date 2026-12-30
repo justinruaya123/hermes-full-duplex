@@ -131,6 +131,43 @@ In the preceding Desktop window, three idle quick turns had a median ASR tail of
 
 **Installed helper replay.** Simulated a native child completing in Garden after focus moved, with foreground speech active. The installed Qwen and Heart pipeline waited for quiet and produced one WAV naming Garden and describing the change in vegetable order. The duplicate event produced no second WAV. Foreground history stayed empty and the activity indicator cleared. Cold warm-up took 7,404 ms. The first summary and 7,865 ms of audio took 5,473 ms to prepare. Playback was intercepted and the gateway events were simulated. A real native job, mic and speaker check remains separate.
 
+### P5.1l · Nemotron finalization and switching chats
+
+**Timing definitions.** In Full Duplex → Voice timings, ASR tail runs from the Desktop endpoint decision until the final transcript reaches the talker. Queue runs from that endpoint to dispatch of the final packet and includes earlier work still in flight. Final decode measures the final worker request in the helper, including worker acquisition and pipe time. Verification, transport and renderer scheduling can account for additional delay. These are overlapping measurements. Compare individual counts before drawing conclusions from medians. The old 4,682 ms median came from just three turns and had no such breakdown.
+
+**M2 Air, 16 GB, English, fixed input.** The two worker runs used the same local Nemotron 3.5 checkpoint, attention context (56, 3), signed PCM16 at 16 kHz, 160 ms packets and 448 ms trailing silence. One warm-up was excluded. The 24 scored clips produced identical text in both runs with 12 errors over 182 normalized reference words (6.59% WER). The microbenchmark sends the same audio as fast as the worker accepts it. A separate cancellation test sent a partial clip, abandoned it, then decoded the same different short clip with fresh state three times.
+
+| Worker measurement | Previous | Updated |
+|---|---:|---:|
+| Last packet median, 24 clips | 79.4 ms | 82.0 ms |
+| Last packet p95, 24 clips | 92.1 ms | 93.9 ms |
+| Cancel through next short result, median of three | 495 ms | 180 ms |
+
+**Paced pipeline.** Six turns per run with three synthetic speech clips, temporary synthetic Voice ID, Smart Turn, predictive listening, the socket and concurrent Heart cue preparation. No model generation or physical playback. The old tail was 42–85 ms, the new tail 44–108 ms. The first caption on the first turn moved from 1,864 to 1,076 ms in a single cold pair. Both runs returned the same six transcripts. The weight reuse gain concerns switching during speech. Ordinary warm decode showed no improvement. The historical observation has no component trace. The new counters reproduced a similar delay under load.
+
+#### Native task, focus changes and load
+
+One real Hermes background subagent in **Check voice latency** worked from 03:49:48 to 03:50:14 local time. The native roster showed one running child across a switch to **Voice test setup** and back. The parent posted its public result at 03:50:42, 28 seconds after the child ended. During the job a separate paced audio replay on the same Mac recorded six ASR tails of 80, 74, 95, 99, 86 and 97 ms. The active job and Desktop switches were real. Recognition used the isolated socket, synthetic speech and temporary synthetic enrollment. Talk to Hermes was off in Desktop.
+
+The first silent replay of the parent's 4,321-character public report through the installed talker attributed nine missing riddles to the author because it saw a prefix only. After keeping the beginning and end, the installed helper returned one summary with the correct count of 36 and the final animal, blue whale. No text entered the destination history. One cold Heart cue failed under load. Its successful retry took 11.67 seconds to prepare with the recognizer, followed by 6.87 seconds to summarize and synthesize. This is separate from live microphone, physical playback and real event delivery.
+
+#### Reproducing a slow endpoint
+
+The Mac reached a one-minute load average of 58.3 during a subsequent resource spike. Desktop rendering, Spotlight workers and Metal compilation were active in different samples. No single process was isolated as the cause. One 3,298 ms tail split into 1,114 ms waiting for earlier work and 2,179 ms in the final decoder call. After serializing duplicate model initialization, another run still produced a 4,561 ms tail. It included 1,392 ms of queued work and 3,167 ms for the last 1,184 ms of audio. Incoming audio accumulated because packet processing could take longer than the audio itself. The final call also had to decode this backlog. Removing concurrent Heart initialization alone left a 2,842 ms median tail across six turns.
+
+#### Adaptive decoding under load
+
+The worker can choose a larger window between turns when it falls behind. The comparison used the same six paced utterances in the same order. The two stress runs excluded concurrent Heart warm-up. Machine load varied between runs, so the 60% median reduction is an observation on this Mac, not a guaranteed speedup.
+
+| ASR tail under load | Median | Range |
+|---|---:|---:|
+| Fixed 320 ms | 2,842 ms | 1,971–3,908 ms |
+| Adaptive 320 or 1,120 ms | 1,125.5 ms | 779–1,588 ms |
+
+All six normalized transcripts matched. Larger chunks can delay first captions. To check recognition independently, we forced each window on the same local English Full-Duplex-Bench clips. The original 24 clips had 12 versus 13 errors over 182 words. Another 12 clips had 9 versus 7 errors over 85 words. Both holdout runs produced complete text before a fixed-size percentile calculation failed. We rescored the saved text and excluded holdout timing. Across 267 words the short window had 21 errors (7.87% WER) and the longer one had 20 (7.49%). Individual wording differed, including “going to” versus “gonna”. This small sample cannot establish equivalent accuracy for other speakers or vocabulary.
+
+**Installed trial.** A second native child ran from 04:01:30 to 04:02:01. Desktop switched to **Voice test setup** while it was working. The parent posted “40 — Clock, Doormat.” in **Check voice latency** at 04:02:05. With Heart cue preparation enabled, the parallel isolated replay measured 1,386, 469, 389, 349, 626 and 1,957 ms from endpoint to transcript (547.5 ms median). All six transcripts retained the expected words. These timings cover the ASR path only. Talk to Hermes was off. Verify the enrolled speaker, physical interruption and one spoken completion after a switch in a live call.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

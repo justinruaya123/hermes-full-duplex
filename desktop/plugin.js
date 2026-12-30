@@ -822,7 +822,9 @@ class Voice {
       if (!this.current()) return this.cancel()
     }
     if (!turn.id || turn.id !== this.id) return
+    if (end && turn.endpoint) turn.endpoint.queue=performance.now()-turn.endpoint.at
     const data = await this.post('/chunk', {id:this.id, sequence:turn.sequence++, audio:encode(frames,!!this.live), end})
+    if (end && turn.endpoint && Number.isFinite(data.decode_ms)) turn.endpoint.decode=data.decode_ms
     if (end) this.id = null
     const key = end ? 'text' : 'partial'
     if (this.gated && data[key] && this.prefs.hints !== false) {
@@ -1263,11 +1265,13 @@ class Timings {
   rows=[]
   begin(endpoint,busy) {
     const now=performance.now()
-    return {now,endpoint:endpoint?.at ?? endpoint ?? now,lastVoiced:endpoint?.lastVoiced,first:endpoint?.first,busy}
+    return {now,queue:endpoint?.queue,decode:endpoint?.decode,endpoint:endpoint?.at ?? endpoint ?? now,lastVoiced:endpoint?.lastVoiced,first:endpoint?.first,busy}
   }
   record(start,route) {
     const now=performance.now()
     const row={busy:start.busy,route,first:start.first,asr:start.now-start.endpoint,decision:now-start.now}
+    if (start.queue!=null) row.queue=start.queue
+    if (start.decode!=null) row.decode=start.decode
     if (start.lastVoiced!=null) row.endpoint=start.endpoint-start.lastVoiced
     this.rows.push(row)
     if (this.rows.length>256) this.rows.shift()
@@ -1285,7 +1289,7 @@ class Timings {
         const rows=this.rows.filter(r=>r.busy===busy && r.route===route)
         if (!rows.length) continue
         const values=[]
-        for (const [field,label] of [['first','First words'],['endpoint','Endpoint'],['asr','ASR tail'],['decision','Decision'],['output','Audio startup'],['playback','To speech']]) {
+        for (const [field,label] of [['first','First words'],['endpoint','Endpoint'],['asr','ASR tail'],['queue','Queue'],['decode','Final decode'],['decision','Decision'],['output','Audio startup'],['playback','To speech']]) {
           const times=rows.map(r=>r[field]).filter(Number.isFinite).sort((a,b)=>a-b)
           if (!times.length) continue
           const at=q=>Math.round(times[Math.ceil(q*times.length)-1])
@@ -2050,10 +2054,15 @@ function importantUpdate(text) {
 
 function publicUpdate(raw) {
   if (typeof raw!=='string') return ''
-  return raw.replace(/^\s*MEDIA:.*$/gim,' ').replace(/```[\s\S]*?(?:```|$)/g,' ')
+  const clean=raw.replace(/^\s*MEDIA:.*$/gim,' ').replace(/```[\s\S]*?(?:```|$)/g,' ')
     .replace(/https?:\/\/\S+|\/(?:Users|home|var|tmp)\/\S+/g,' ')
     .replace(/(?:bearer\s+|(?:token|api[_-]?key|secret|password)\s*[:=]\s*)\S+/gi,'[redacted]')
-    .replace(/\s+/g,' ').trim().slice(0,3000)
+    .replace(/\s+/g,' ').trim()
+  if (clean.length<=1500) return clean
+  // Keep the outcome and closing decision within the same context budget.
+  const head=clean.slice(0,720).replace(/\s+\S*$/,'')
+  const tail=clean.slice(-720).replace(/^\S*\s+/,'')
+  return head+' […] '+tail
 }
 
 function plainSpeech(text) {

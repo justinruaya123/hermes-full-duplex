@@ -82,6 +82,10 @@ flowchart TD
     Verify -->|Unknown| Hold
     Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
     Terms["Scoped project vocabulary"] -.-> ASR
+    Window["Choose the next Nemotron window from decoder time per second of audio"] -.-> ASR
+    ASR -.->|Cancel mid-turn| Clear["Discard the Nemotron stream"]
+    Clear -->|Reset acknowledged| Ready["Reuse only the loaded weights"]
+    Clear -->|Uncertain state or timeout| Drop["Retire the worker"]
     ASR --> Partial["Show first words on verified audio"]
     Partial -.-> Preview["Replace provisional text in the selected thread"]
     Monitor -.->|Eligible verified speech| Predict["Local predictive listener"]
@@ -126,6 +130,10 @@ flowchart TD
 **Local update to D9.** Talk to Hermes is the activation gesture on the integrated build. Configured sessions start after validation. Errors offer recovery and macOS controls first-use microphone permission. Settings show conversation, background, recognition and playback choices. The local MLX command provider accepts rolling audio snapshots for revisable text. Nemotron uses a local Silero gate before opening an offline MLX streaming decoder. Captions are provisional on both paths. Only the final pass may dispatch a turn.
 
 **D9 · P5.1j.** The default-profile helper binds the selected voice to the socket. A single 24 kHz Heart worker prepares a leading phrase and renders the remainder during playback on the same output. It strips outer quiet padding and retains internal pauses. Only the short listening cue is cached. Switching chats within a call keeps the worker and this cue. Revision checks protect playback. Closing the connection releases the worker after outstanding requests settle.
+
+**D9 · P5.1l.** The predictive call warm-up also prepares the speaker verifier and endpoint model off the audio path. Each model has a separate initialization lock so concurrent first packets share the same successful load. A warm request acknowledges scheduling. If real audio is already queued when the model loads, skip the dummy warm-up. A worker with an acknowledged non-final packet can discard an interrupted stream by accepting a private empty non-final command. The public packet boundary refuses empty non-final audio. Reuse requires a distinct empty acknowledgment within 250 ms. A failed read, unacknowledged reset or invalid reply retires the process. Live still verifies the next speaker and starts a fresh decoder. No cancellation submits text.
+
+Nemotron starts with its 320 ms window (56, 3). After a completed stream of at least 640 ms, including synthetic warm-up, compare decoder processing time with audio duration. Exclude time waiting for packets. When decoding takes at least as long as the input, the next stream uses the 1,120 ms window (56, 13). Return to 320 ms below a ratio of 0.25. This reduces repeated encoder work at the cost of potentially later first captions. The window stays fixed within each utterance. Both settings feed every sample to the same checkpoint.
 
 **D9 · Semantic endpoint.** The host stores independent input and output device choices per profile. The verified Nemotron stream supplies both captions and local endpoint data. Each pause is scored once using up to eight seconds of normalized audio. The client accounts for pending audio up to a single packet and vetoes a stale completion when sustained sound resumes. A 46-frame quiet timeout bounds a stalled classification after the first VAD response. A candidate without a response uses the standard pause. Only a final verified transcript can enter chat. The endpoint model has no authority to stop playback or cancel a job.
 
@@ -357,7 +365,7 @@ P5 in the local build. The same talker remains the baseline. Clear build, review
 
 **Implemented in the local build.** Within the same local profile and connection, retire old audio, pending decisions and conversation history. Reuse capture between chats in one window. A focused pop-out can request a handoff after the prior owner releases the mic. Retain at most 32 visited chats for activity, with no previous answer in another chat’s model context. Show a subtle inset glow on the owning chat and speak a short update at a pause. Requests for input take priority. Clear a delivered update on playback completion or intentional interruption. A profile or device boundary ends Live.
 
-**R29 delivery.** The active speaker can summarize a visited chat’s public result in a separate talker request containing only the filtered result. The selected chat never receives that request, the source history or the announcement. A new turn supersedes a pending result. During a focus change or idle pause, the renderer defers the summary until Live resumes. A pop-out transfers identifiers and activity markers, then fetches missing public results from the original transcript. Every 4.5 seconds, recovery checks the active chat if busy and at most one busy or recently completed background chat. A child completion alone opens a 30-second window for a public reply. The subscription can still receive later events.
+**R29 delivery.** The active speaker can summarize a visited chat’s public result in a separate talker request containing only the filtered result. The selected chat never receives that request, the source history or the announcement. For a long report, keep the opening outcome and closing disposition within 1,500 characters after filtering. Tell the talker that the omitted middle is an excerpt boundary. A new turn supersedes a pending result. During a focus change or idle pause, the renderer defers the summary until Live resumes. A pop-out transfers identifiers and activity markers, then fetches missing public results from the original transcript. Every 4.5 seconds, recovery checks the active chat if busy and at most one busy or recently completed background chat. A child completion alone opens a 30-second window for a public reply. The subscription can still receive later events.
 
 ### R40 · Minimized Hermes
 

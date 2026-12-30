@@ -82,3 +82,113 @@ class StreamingTests(unittest.IsolatedAsyncioTestCase):
             await api.cancel(packet)
             self.assertTrue(turn.timer.cancelled())
             stream.close.assert_awaited_once()
+
+    async def test_cancel_reuses_only_a_confirmed_empty_decoder(self):
+        import struct
+
+        proc = unittest.mock.Mock(returncode=None, wait=AsyncMock())
+        proc.stdin.drain = AsyncMock()
+        proc.stdout.readline = AsyncMock(side_effect=[b'"old"\n', b'null\n', b'"new"\n'])
+        with patch.object(api.Nemotron, 'idle', proc):
+            first = api.Nemotron()
+            self.assertEqual(await first.decode(bytes(128), False), 'old')
+            await first.close()
+            self.assertIs(api.Nemotron.idle, proc)
+            proc.stdin.write.assert_called_with(struct.pack('>I?', 0, False))
+            self.assertEqual(await api.Nemotron().decode(bytes(128), True), 'new')
+            proc.kill.assert_not_called()
+
+    async def test_bad_reset_ack_disposes_worker(self):
+        proc = unittest.mock.Mock(returncode=None, wait=AsyncMock())
+        proc.stdin.drain = AsyncMock()
+        proc.stdout.readline = AsyncMock(side_effect=[b'"unfinished"\n', b'"stale text"\n'])
+        with patch.object(api.Nemotron, 'idle', proc):
+            stream = api.Nemotron()
+            await stream.decode(bytes(128), False)
+            await stream.close()
+            self.assertIsNone(api.Nemotron.idle)
+            proc.kill.assert_called_once()
+
+    async def test_decoder_time_excludes_queue_and_only_accompanies_final_text(self):
+        proc = unittest.mock.Mock(returncode=None, wait=AsyncMock())
+        proc.stdin.drain = AsyncMock()
+        proc.stdout.readline = AsyncMock(side_effect=[b'"hello"\n', b'"hello there"\n'])
+        with patch.object(api.Nemotron, 'idle', proc), patch.object(api.Nemotron,'open',AsyncMock()):
+            key = (await api.start(api.Start(asr='nemotron')))['id']
+            api.lookup(key).engine.started = True
+            first = api.Packet(id=key, sequence=0, audio='')
+            self.assertEqual(await api.feed_packet(first, bytes(512)), {'partial':'hello'})
+            last = api.Packet(id=key, sequence=1, audio='', end=True)
+            result = await api.feed_packet(last, bytes(512))
+            self.assertEqual(result['text'], 'hello there')
+            self.assertGreaterEqual(result['decode_ms'], 0)
+
+    async def test_warmup_and_first_packet_share_one_load_and_retry_failures(self):
+        import asyncio
+        import threading
+
+        entered, release = threading.Event(), threading.Event()
+        calls = []
+
+        @api.load_once
+        def model():
+            calls.append(None)
+            if len(calls) == 1:
+                raise ValueError("not ready")
+            entered.set()
+            release.wait(2)
+            return object()
+
+        with self.assertRaises(ValueError):
+            model()
+        warm = asyncio.create_task(asyncio.to_thread(model))
+        self.assertTrue(await asyncio.to_thread(entered.wait, 1))
+        stream = asyncio.create_task(asyncio.to_thread(model))
+        await asyncio.sleep(0)
+        release.set()
+        self.assertIs(await warm, await stream)
+        self.assertEqual(len(calls), 2)
+
+    def test_decode_window_adapts_only_to_measured_processing_time(self):
+        from dashboard.nemotron_worker import next_context
+
+        self.assertEqual(next_context(3, 16000, 0.62), 3)
+        self.assertEqual(next_context(3, 3200, 0.50), 3)
+        self.assertEqual(next_context(3, 32000, 2.2), 13)
+        self.assertEqual(next_context(13, 32000, 1.2), 13)
+        self.assertEqual(next_context(13, 32000, 0.35), 3)
+
+    def test_slow_turn_changes_only_the_next_stream_and_preserves_all_samples(self):
+        import io
+        import struct
+        import sys
+        from types import SimpleNamespace
+        from dashboard import nemotron_worker as worker
+
+        windows, sizes = [], []
+
+        def stream(language, att_context_size):
+            windows.append(att_context_size)
+            sizes.append([])
+            return SimpleNamespace(feed=lambda pcm: sizes[-1].append(len(pcm)),
+                                   finalize=lambda: None,
+                                   result=lambda: SimpleNamespace(text="ok"))
+
+        runtime = SimpleNamespace(stream_session=stream)
+        speech = SimpleNamespace(asr=SimpleNamespace(load=lambda _: runtime))
+
+        def packet(end):
+            return struct.pack(">I?", 16384, end) + bytes(16384)
+
+        pcm = io.BytesIO((packet(False) + packet(True)) * 3)
+        with patch.dict(sys.modules, mlx_speech=speech), \
+                patch.object(sys, "argv", ["worker", __file__]), \
+                patch.object(sys, "stdin", SimpleNamespace(buffer=pcm)), \
+                patch.object(sys, "stdout", io.StringIO()), \
+                patch.object(worker.select, "select", return_value=([pcm], [], [])), \
+                patch.object(worker, "monotonic", side_effect=[
+                    0, .85, 1, 1.9, 2, 2.05, 3, 3.06, 4, 4.1, 5, 5.1
+                ]):
+            worker.main()
+        self.assertEqual(windows, [(56, 3), (56, 13), (56, 3)])
+        self.assertEqual(sizes, [[8192, 8192]] * 3)

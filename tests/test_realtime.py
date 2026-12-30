@@ -240,3 +240,12 @@ class VoicePrefetchTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
+
+    def test_predictive_warmup_prepares_speaker_and_endpoint_without_decoding(self):
+        with patch.object(realtime, "import_module"), patch.object(api, "verifier") as verify, \
+                patch.object(api, "turn_model") as turn, patch.object(api, "listener_model"), \
+                patch.object(api, "voice_vector") as voice:
+            realtime.warm_imports(True)
+            verify.assert_called_once()
+            turn.assert_called_once()
+            voice.assert_not_called()

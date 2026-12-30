@@ -129,8 +129,9 @@ def warm_imports(predictive=False):
             import_module(module)
     if predictive:
         # Errors surface on the first turn, without blocking speech startup.
-        with suppress(Exception):
-            api.listener_model()
+        for load in (api.verifier, api.turn_model, api.listener_model):
+            with suppress(Exception):
+                load()
 
 
 async def phrase_reply(question, voice, resolve, preview=None):

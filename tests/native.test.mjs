@@ -731,13 +731,13 @@ test('first caption is measured once, independently of the silence and final dec
   voice.prefs.hints=false
   let packets=0
   ctx.rest=async(path,{body})=>path==='/start'?{id:'local'}:
-    body.end ? {text:'What is this project?'} : {partial:++packets===1?'What':'What is this'}
+    body.end ? {text:'What is this project?',decode_ms:54} : {partial:++packets===1?'What':'What is this'}
   const feed=async level=>{voice.frame(new Int16Array(512).fill(level));await voice.chain}
   for(let i=0;i<10;i++) await feed(2400)
   assert.equal(app.timings.rows.length,0)
   assert.equal(voice.turn.caption,'What is this')
   for(let i=0;i<22;i++) await feed(0)
-  assert.match(app.timings.report()[0],/First words [0-9]+ ms \(1\).*Endpoint.*ASR tail/)
+  assert.match(app.timings.report()[0],/First words [0-9]+ ms \(1\).*Endpoint.*ASR tail.*Queue \d+ ms.*Final decode 54 ms/)
 })
 
 test('a final packet awaiting verification keeps a pending announcement quiet',()=>{
@@ -1230,4 +1230,20 @@ test('a pop-out restores a pending result by ID without broadcasting the respons
   await app.desk.sync(true)
   assert.deepEqual(spoken,['A — The report is ready.'])
   assert.deepEqual(app.voice.history,[])
+})
+
+test('long results keep the outcome and final decision without leaking artifacts or the entire list',async t=>{
+  const {app,voice,ctx,event}=fixture()
+  t.after(()=>app.stop())
+  let source
+  ctx.rest=async(_,opts)=>{source=opts.body.messages[0].content;return {text:'All 36 entries are ready.'}}
+  voice.speak=async(_,rev,n)=>n.delivered()
+  const text='All 36 entries are ready.\n\n'+('A sample entry. '.repeat(300))+
+    '\n\nMEDIA:/Users/owner/file.pdf\n36. Blue whale. Should I sort them?'
+  await event('message.complete',{text})
+  assert.match(source,/All 36 entries/)
+  assert.match(source,/Blue whale\. Should I sort them\?$/)
+  assert.doesNotMatch(source,/owner|file.pdf/)
+  assert.ok(source.length<=1500)
+  assert.equal(app.desk.context(app.owner).result,source)
 })
