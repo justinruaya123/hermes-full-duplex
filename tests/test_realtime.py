@@ -1,0 +1,134 @@
+import asyncio
+import hashlib
+import hmac
+import json
+import secrets
+import struct
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+
+from dashboard import plugin_api as api, realtime
+
+
+class RealtimeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.key = secrets.token_hex(32)
+        self.server = await realtime.listen(self.key)
+        self.url = 'ws://127.0.0.1:%s/live' % self.server.sockets[0].getsockname()[1]
+        guard = patch.object(api, 'require_enabled')
+        guard.start()
+        self.addCleanup(guard.stop)
+
+    async def asyncTearDown(self):
+        self.server.close()
+        await self.server.wait_closed()
+        self.assertFalse(api.turns)
+
+    async def dial(self):
+        ws = await connect(self.url, origin='file://', proxy=None)
+        nonce = await ws.recv()
+        sign = lambda s: hmac.new(self.key.encode(), s.encode(), hashlib.sha256).hexdigest()
+        salt = secrets.token_hex(16)
+        await ws.send(json.dumps([salt, sign('client:'+nonce+salt)]))
+        self.assertEqual(await ws.recv(), sign('server:'+nonce+salt))
+        return ws
+
+    async def call(self, ws, action, data=None, number=1):
+        await ws.send(json.dumps(dict(id=number, type=action, data=data or {})))
+        return json.loads(await ws.recv())
+
+    async def test_reject_origin_and_wrong_key_before_any_audio(self):
+        with self.assertRaises(InvalidStatus):
+            await connect(self.url, origin='https://example.org', proxy=None)
+        ws = await connect(self.url, origin='null', proxy=None)
+        await ws.recv()
+        await ws.send(json.dumps(['0'*32, '0'*64]))
+        with self.assertRaises(ConnectionClosed):
+            await ws.recv()
+
+    async def test_only_local_voice_and_no_chat_execution(self):
+        ws = await self.dial()
+        for action, body in [('work', {}), ('turn.start', {'asr':'deepgram'}),
+                             ('session.open', {'profile':'another'})]:
+            self.assertIn('error', await self.call(ws, action, body))
+        await ws.close()
+
+    async def test_binary_audio_in_order_and_close_releases_incomplete_turn(self):
+        stream = AsyncMock()
+        stream.started = True
+        stream.reference = [1]
+        stream.feed.side_effect = ['first', 'final']
+        with patch.object(api,'Nemotron',return_value=stream), patch.object(api,'owner',return_value=realtime.HOME):
+            ws = await self.dial()
+            start = await self.call(ws,'turn.start',{'asr':'nemotron','require_voice':True})
+            self.assertIn('id', start['data'])
+            for i in range(2):
+                await ws.send(struct.pack('!IIB',i+2,i,i)+b'\x12\x34')
+                msg=json.loads(await ws.recv())
+                self.assertEqual(msg['id'],i+2)
+                self.assertEqual(msg['data']['text' if i else 'partial'],('first','final')[i])
+            stream.feed.assert_awaited_with(b'\x12\x34',True)
+            self.assertFalse(api.turns)
+            await self.call(ws,'turn.start',{'asr':'nemotron'})
+            await ws.close()
+            await asyncio.sleep(0)
+        self.assertEqual(stream.close.await_count,2)
+
+    async def test_stale_or_out_of_order_audio_drops_the_turn(self):
+        stream = AsyncMock()
+        with patch.object(api, "Nemotron", return_value=stream):
+            ws = await self.dial()
+            await self.call(ws, "turn.start", {"asr": "nemotron"})
+            await ws.send(struct.pack("!IIB", 2, 5, 1) + bytes(512))
+            self.assertIn("error", json.loads(await ws.recv()))
+            self.assertFalse(api.turns)
+            stream.feed.assert_not_awaited()
+            await ws.close()
+
+    async def test_response_and_capture_can_overlap(self):
+        import threading
+
+        gate = threading.Event()
+        stream = AsyncMock()
+        stream.feed.return_value = "same turn"
+        def answer(question):
+            gate.wait(timeout=3)
+            return {"text": "old"}
+        with patch.object(api, "reply", answer), patch.object(api, "Nemotron", return_value=stream):
+            ws = await self.dial()
+            await ws.send(json.dumps(dict(id=5, type="response.create", data={
+                "native": True, "provider": "eeei", "model": "test",
+                "messages": [{"role": "user", "content": "test"}]
+            })))
+            try:
+                start = await self.call(ws, "turn.start", {"asr": "nemotron"}, 6)
+                self.assertEqual(start["id"], 6)
+                await ws.send(struct.pack("!IIB", 7, 0, 1) + bytes(128))
+                self.assertEqual(json.loads(await ws.recv())["data"]["text"], "same turn")
+            finally:
+                gate.set()
+            self.assertEqual(json.loads(await ws.recv())["id"], 5)
+            await ws.close()
+
+    async def test_local_exchange_and_terms_with_no_gateway(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from persistence.conversation.sessions import NewSession
+        from persistence_assembly import open_persistence, profile_scope
+
+        with TemporaryDirectory() as temp, patch.object(api, "owner", return_value=Path(temp)):
+            with open_persistence(profile_scope(home=Path(temp))) as store:
+                store.sessions.create(NewSession(session_id="a", source="local"))
+                store.sessions.create(NewSession(session_id="b", source="local"))
+            ws = await self.dial()
+            message = dict(profile="default", chat="a", nonce="test-local-1",
+                           words="What is MLX?", answer="An array framework.")
+            result = await self.call(ws, "exchange.save", message)
+            self.assertIn("row", result["data"])
+            for chat in ["a", "b"]:
+                terms = await self.call(ws, "context.terms", dict(profile="default", chat=chat))
+                self.assertEqual("MLX" in terms["data"]["terms"], chat == "a")
+            await ws.close()

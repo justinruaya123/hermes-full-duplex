@@ -63,3 +63,44 @@ class Routing(unittest.TestCase):
                 self.assertIn(topic, prompt)
             self.assertNotIn("run X", prompt)
             self.assertNotIn("DELEGATE", prompt)
+
+    def test_qwen_speaks_only_a_validated_reply_field(self):
+        client = Mock()
+        question = api.Question(provider="test", model="qwen", native=True,
+                                messages=[dict(role="user", content="You hear me.")])
+        result = client.chat.completions.create.return_value
+        with patch("agent.auxiliary_client.resolve_provider_client", return_value=(client, "Qwen4")):
+            result.choices = [Mock(message=Mock(content='{"say":"Yes, I can hear you."}'), finish_reason="stop")]
+            self.assertEqual(api.reply(question), {"text": "Yes, I can hear you."})
+            sent = client.chat.completions.create.call_args.kwargs
+            self.assertEqual(sent["response_format"]["type"], "json_schema")
+            result.choices[0].message.content = '{"say":"[[CHAT]]"}'
+            self.assertEqual(api.reply(question), {"route": "chat"})
+            for content in ['The user just said hello. I should respond naturally.',
+                            '{"say":"The user hasn’t asked anything yet. I should respond naturally."}',
+                            '{"say":"<think>plan</think>ok"}', '{"say":"Yes","notes":"internal"}',
+                            '{"say":"Start with the answer. Use everyday words, contractions and a specific detail when helpful."}']:
+                result.choices[0].message.content = content
+                with self.assertRaises(api.HTTPException):
+                    api.reply(question)
+
+    def test_unstructured_narration_is_rejected_for_reply_and_summary(self):
+        client = Mock()
+        result = client.chat.completions.create.return_value
+        result.choices = [Mock(message=Mock(content="The user hasn't asked anything yet — I should respond naturally."))]
+        with patch("agent.auxiliary_client.resolve_provider_client", return_value=(client, "other")):
+            for brief in (None, "progress"):
+                with self.assertRaises(api.HTTPException):
+                    api.reply(api.Question(provider="test", model="other", native=True, brief=brief,
+                                           messages=[dict(role="user", content="You hear me.")]))
+
+    def test_status_facts_can_be_repeated_without_echoing_instructions(self):
+        client = Mock()
+        line = "I finished the first five pages and the draft is in this chat."
+        result = client.chat.completions.create.return_value
+        result.choices = [Mock(message=Mock(content=line))]
+        with patch("agent.auxiliary_client.resolve_provider_client", return_value=(client, "fast")):
+            question = api.Question(provider="test", model="fast", native=True,
+                                    task={"state":"completed", "finding":"", "result":line},
+                                    messages=[dict(role="user", content="Any update?")])
+            self.assertEqual(api.reply(question), {"text":line})

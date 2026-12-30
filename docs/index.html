@@ -194,15 +194,22 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 </table>
 <h2 id="voice-session">Voice session</h2>
 <h3 id="d9--listen-during-playback">D9 · Listen during playback</h3>
+<p>The integrated Desktop build offers Full Duplex in Voice → Call Type. Talk to Hermes starts the selected provider. Live uses the saved talker without querying the catalog. The optional Mac helper carries local speech and quick replies over one socket. The microphone stays in Desktop. Only committed, verified speech can become work.</p>
 <pre class="mermaid"><code>flowchart TD
-    Profile{&quot;Local profile and speech ready?&quot;} --&gt;|Yes| Consent[&quot;Review destinations and choose Start&quot;]
+    Toggle[&quot;Talk to Hermes&quot;] --&gt; Profile{&quot;Local profile and speech ready?&quot;}
+    Profile --&gt;|Saved talker| Config[&quot;Read provider and model from settings&quot;]
+    Profile --&gt;|Inherit| Catalog[&quot;Resolve chat model through Hermes&quot;]
+    Config --&gt;|Local default, Nemotron and Mac voice| Socket[&quot;Authenticated loopback WebSocket&quot;]
+    Config --&gt;|Other setup or helper absent| REST[&quot;Hermes voice routes&quot;]
+    Catalog --&gt; REST
+    Socket --&gt; Mic[&quot;Microphone with playback reference&quot;]
+    REST --&gt; Mic
     Profile --&gt;|Missing Apple workers| Once[&quot;Offer available local speech for this session&quot;]
-    Once --&gt;|Use once| Consent
-    Consent --&gt; Mic[&quot;Microphone with playback reference&quot;]
+    Once --&gt;|Use once| Mic
     Mic --&gt; Local[&quot;Local VAD and echo handling&quot;]
     Local --&gt; Verify{&quot;Local speaker and addressee check&quot;}
     Verify --&gt;|Unknown| Hold
-    Verify --&gt;|Eligible| ASR[&quot;Hermes, Deepgram, local Whisper or Parakeet&quot;]
+    Verify --&gt;|Eligible| ASR[&quot;Hermes, Deepgram, local Whisper, Parakeet or Nemotron&quot;]
     Terms[&quot;Scoped project vocabulary&quot;] -.-&gt; ASR
     ASR --&gt; Partial[&quot;Show first words on verified audio&quot;]
     Partial -.-&gt; Pause[&quot;Optional pause adjustment&quot;]
@@ -215,7 +222,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
     Device --&gt;|Reported boundary or unknown| Marker[&quot;Playback marker&quot;]
     Marker --&gt; History[&quot;Quick exchange in the owning thread&quot;]
     Reply --&gt;|Complete quick answer| History
-    Local -.-&gt;|Quiet immediately on likely overlap| Speech</code></pre>
+    Verify -.-&gt;|Verified Nemotron interruption| Speech</code></pre>
 <p><strong>Implemented in 0.2.1.</strong> Validate the local profile and model before asking for microphone access. When both speech selections follow Hermes and Apple workers are missing, offer <strong>Use once</strong> only when English Whisper and macOS synthesis are available. It changes no saved preferences. Switching chats ends capture and invalidates late output. A completed “Stop talking” utterance ends the reply quietly. Speaker and addressee verification remain P3 work.</p>
 <p><strong>Design.</strong> Keep one capture and playback loop per active voice session.</p>
 <p><strong>Session boundary.</strong> Start muted. Show the active profile, chat, microphone, model destinations and any shared window. Explicit local activation starts capture. A profile switch stops capture, clears transient media and invalidates outstanding turn permissions. It never silently moves work or grants across profiles.</p>
@@ -282,12 +289,17 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 <h2 id="background-work">Background work</h2>
 <h3 id="d10--keep-the-conversation-available">D10 · Keep the conversation available</h3>
 <p><strong>Implemented in the local build.</strong> One configured talker answers quick questions and turns public updates into speech asynchronously. It has no tools. The selected chat gets the original committed words for work, changes and questions requiring investigation. Only Hermes can choose the working model, steer, queue, seek approval or delegate. A failed submission is shown once. A spoken acknowledgment confirms receipt only.</p>
+<p>With the local helper, gateway loss pauses native updates and submissions. It leaves the talker available while its provider remains reachable. Failed submissions stay unsent. On reconnect the plugin checks the selected chat for updates.</p>
 <pre class="mermaid"><code>sequenceDiagram
     participant U as User
     participant P as Talker and local speaker
     participant C as Selected Hermes chat
     participant S as Native subagent
     U-&gt;&gt;P: Compare the quotes in the background
+    break Gateway disconnected
+        P--&gt;&gt;U: Task not sent. Quick conversation remains available.
+        Note over P,C: Resume updates on reconnect. Never replay work.
+    end
     P-&gt;&gt;C: Submit those words unchanged
     C--&gt;&gt;P: Composer accepted
     opt No answer yet after 400 ms and user is quiet

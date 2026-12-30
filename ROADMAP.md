@@ -30,7 +30,7 @@ Use one talker for fast answers and asynchronous spoken summaries. Pass committe
 
 ## [P4 · Keep voice replies, corrections and native chat in sync](https://github.com/justinruaya123/hermes-full-duplex/issues/5)
 
-**Local candidate.** A quick answer replaces a pending acknowledgment. Playback waits for unresolved speech. P2 already provides verbatim chat handoff, native subagents and asynchronous summaries. P4 saves quick voice exchanges through the Hermes message store. Display playback boundaries when available, keep routine interim messages quiet, bind a short answer to a recent spoken question, and surface uncertainty when a correction races a child completion.
+**Local candidate.** Full Duplex is selectable in Voice → Call Type on the integrated Desktop build. The configured Qwen talker returns one validated spoken field. A quick answer replaces a pending acknowledgment. Playback waits for unresolved speech. P2 already provides verbatim chat handoff, native subagents and asynchronous summaries. P4 saves quick voice exchanges through the Hermes message store. Display playback boundaries when available, keep routine interim messages quiet, bind a short answer to a recent spoken question, and surface uncertainty when a correction races a child completion.
 
 **Exit check.** Test a correction that lands and one that arrives late. Check the parent’s actual result, a quiet progress update, an interrupted reply, one saved exchange and a decision across a chat switch.
 
@@ -38,7 +38,7 @@ Use one talker for fast answers and asynchronous spoken summaries. Pass committe
 
 ## [P5 · Measure and improve one talker’s routing and response time](https://github.com/justinruaya123/hermes-full-duplex/issues/6)
 
-**Local candidate.** The verified prefix goes straight to the streaming decoder. First words, the quiet wait and the final decode are measured independently. Sentence-dependent pauses remain opt-in. Keep one configured talker. Compare its own routing with an optional local shortcut for explicit work. Measure endpoint delay, final recognition, routing and audio startup separately. Never count acknowledgments as a useful reply. See [measurements](docs/VOICE_TRIALS.md#p4-and-p5-on-mac).
+**Local candidate.** An explicit talker bypasses model discovery on startup. The optional Mac helper carries local audio over one WebSocket and keeps quick replies available during gateway outages. Native requests fail visibly without replay. The verified prefix goes straight to the streaming decoder. First words, the quiet wait and the final decode are measured independently. Sentence-dependent pauses remain opt-in. Keep one configured talker. Compare its own routing with an optional local shortcut for explicit work. Measure endpoint delay, final recognition, routing and audio startup separately. Never count acknowledgments as a useful reply. See [measurements](docs/VOICE_TRIALS.md#p4-and-p5-on-mac).
 
 **Exit check.** Compare matched English and Taglish turns with cold and warm starts, idle and busy chats. Require preserved correct cases, no failed or unsafe routes and lower p95 to useful playback before changing defaults.
 

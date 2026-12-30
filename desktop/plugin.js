@@ -129,11 +129,21 @@ function preferences(ctx, profile) {
   return {asr:'hermes', voice:'hermes', hints:true, talker:'',idle:'0', ...ctx.storage.get('voice.' + profile, {}), native:true}
 }
 
-async function inspect(ctx, owner) {
+async function localRoute(owner) {
   const routes = await host.profileRoutes(owner.connection || undefined)
   const route = routes.find(r => r.profile === owner.name &&
     (!owner.connection || r.connectionId === owner.connection))
   if (!route || route.mode !== 'local') throw Error('Open a local Hermes profile to use Live voice.')
+  return route
+}
+
+function checkStatus(status,profile) {
+  if (status.profile!==profile) throw Error('The voice backend belongs to another profile.')
+  if (!Array.isArray(status.missing)) throw Error('Restart Hermes Desktop to load the updated Full Duplex backend.')
+}
+
+async function inspect(ctx, owner) {
+  const route=await localRoute(owner)
   const query = params => route.connectionId
     ? host.requestProfile(route, 'model.options', params, 30000, {spawnPriority:'foreground'})
     : host.request('model.options', params)
@@ -161,12 +171,7 @@ async function inspect(ctx, owner) {
       throw Error('The model catalog is unavailable. Check this chat’s Hermes connection and try again.')
     })
   ])
-  if (status.profile !== (route.targetProfile || owner.name)) {
-    throw Error('The voice backend belongs to another profile.')
-  }
-  if (!Array.isArray(status.missing)) {
-    throw Error('Restart Hermes Desktop to load the updated Full Duplex backend.')
-  }
+  checkStatus(status,route.targetProfile || owner.name)
   const options = new Map()
   for (const p of catalog.providers ?? []) {
     for (const entry of p.models ?? []) {
@@ -187,7 +192,7 @@ function prepare(info, prefs) {
     }
     return [provider,model]
   }
-  const [provider,model] = resolve(prefs.talker,'conversation')
+  const [provider,model] = info.savedTalker || resolve(prefs.talker,'conversation')
   const [workerProvider,workerModel] = prefs.native ? [info.provider,info.model] : resolve(prefs.worker,'background')
   if (prefs.asr === 'hermes' && status.missing?.includes('stt')) {
     throw Error('Apple MLX is unavailable. Choose Local Whisper and a working voice in Full Duplex settings.')
@@ -223,10 +228,148 @@ function speechChoice(info, prefs) {
   }
 }
 
-function encode(frames) {
+// One private connection per Live session. Only the adapter handles framing.
+const liveEvents={
+  '/status':'session.open', '/warm':'session.warm', '/start':'turn.start',
+  '/cancel':'turn.cancel', '/reply':'response.create', '/speak':'speech.create',
+  '/terms':'context.terms', '/exchange':'exchange.save'
+}
+
+class LiveStream {
+  pending=new Map()
+  serial=0
+
+  static async connect(ctx) {
+    if (!ctx.files?.readText) return null
+    const file=await ctx.files.readText('data','live.json')
+    if (!file.ok && ['not-found','unavailable'].includes(file.error)) return null
+    if (!file.ok) throw Error('Cannot read local Live settings.')
+    const {port,key}=JSON.parse(file.text)
+    if (!Number.isInteger(port) || port<1024 || port>65535 || !/^[a-f0-9]{64}$/.test(key)) {
+      throw Error('Invalid local Live settings.')
+    }
+    const stream=new LiveStream()
+    const ws=stream.ws=new WebSocket('ws://127.0.0.1:'+port+'/live')
+    try {
+      await stream.handshake(key)
+      return stream
+    } catch {
+      stream.close()
+      throw Error('Local voice service unavailable. Restart Full Duplex.')
+    }
+  }
+
+  handshake(secret) {
+    const ws=this.ws
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(reject,5000)
+      let expected
+      ws.onclose=ws.onerror=()=>{clearTimeout(timer);reject()}
+      ws.onmessage=async ({data})=>{
+        try {
+          if (!expected) {
+            if (!/^[a-f0-9]{64}$/.test(data)) throw Error()
+            const bytes=text=>new TextEncoder().encode(text)
+            const key=await crypto.subtle.importKey('raw',bytes(secret),{name:'HMAC',hash:'SHA-256'},false,['sign'])
+            const salt=crypto.randomUUID().replaceAll('-','')
+            const sign=async role=>{
+              const proof=await crypto.subtle.sign('HMAC',key,bytes(role+':'+data+salt))
+              return Array.from(new Uint8Array(proof),v=>v.toString(16).padStart(2,'0')).join('')
+            }
+            expected=await sign('server')
+            ws.send(JSON.stringify([salt,await sign('client')]))
+            return
+          }
+          if (expected!==data) throw Error()
+          clearTimeout(timer)
+          ws.onmessage=event=>this.receive(event.data)
+          ws.onclose=ws.onerror=()=>this.close(true)
+          resolve()
+        } catch {clearTimeout(timer);reject()}
+      }
+    })
+  }
+
+  receive(raw) {
+    let event
+    try {event=JSON.parse(raw)} catch {return this.close(true)}
+    const request=this.pending.get(event.id)
+    if (!request) return
+    this.pending.delete(event.id)
+    clearTimeout(request.timer)
+    if (event.error) request.reject(Error(event.error))
+    else request.resolve(event.data)
+  }
+
+  request(path,body={}) {
+    return new Promise((resolve,reject)=>{
+      if (this.ws.readyState!==1 || this.pending.size>=16 || this.ws.bufferedAmount>262144) {
+        return reject(Error('Live stream unavailable.'))
+      }
+      const id=++this.serial
+      if (path==='/chunk') {
+        const packet=new Uint8Array(9+body.audio.byteLength)
+        const header=new DataView(packet.buffer)
+        header.setUint32(0,id)
+        header.setUint32(4,body.sequence)
+        header.setUint8(8,Number(body.end))
+        packet.set(body.audio,9)
+        this.ws.send(packet)
+      } else {
+        const type=liveEvents[path]
+        if (!type) return reject(Error('Unsupported Live request.'))
+        this.ws.send(JSON.stringify({id,type,data:body}))
+      }
+      const timer=setTimeout(()=>{
+        this.pending.delete(id)
+        reject(Error('Local voice request timed out.'))
+      },path==='/status'?8000:40000)
+      this.pending.set(id,{resolve,reject,timer})
+    })
+  }
+
+  close(lost=false) {
+    this.ws.onclose=this.ws.onerror=this.ws.onmessage=null
+    this.ws.close()
+    for (const request of this.pending.values()) {
+      clearTimeout(request.timer)
+      request.reject(Error('Live stream closed.'))
+    }
+    this.pending.clear()
+    if (lost) this.onlost?.()
+  }
+}
+
+function gatewayReady() {
+  return !host.state.gateway || host.state.gateway.get()==='open'
+}
+
+async function startVoice(ctx,owner,prefs) {
+  // Inherit the active chat model only when explicitly configured to do so.
+  if (!prefs.talker) return {info:await inspect(ctx,owner)}
+  let pair
+  try {pair=JSON.parse(prefs.talker)} catch { /* handled below */ }
+  if (!Array.isArray(pair) || pair.length!==2 || pair.some(x=>typeof x!=='string' || !x.trim()) ||
+      ['auto','default'].includes(pair[0])) throw Error('Choose a conversation model in Full Duplex settings.')
+  const route=await localRoute(owner)
+  const profile=route.targetProfile || owner.name
+  const live=profile==='default' && owner.name==='default' && prefs.asr==='nemotron' && prefs.voice==='mac'
+    ? await LiveStream.connect(ctx) : null
+  try {
+    const status=live ? await live.request('/status',{profile}) : await ctx.rest('/status')
+    checkStatus(status,profile)
+    return {live,info:{route,status,savedTalker:pair}}
+  } catch (error) {
+    live?.close()
+    throw error
+  }
+}
+
+function encode(frames,binary=false) {
   const pcm = new Int16Array(frames.length * 512)
   frames.forEach((frame,i) => pcm.set(frame,i*512))
-  return new Uint8Array(pcm.buffer).toBase64()
+  const bytes=new Uint8Array(pcm.buffer)
+  return binary ? bytes : bytes.toBase64()
 }
 
 class Voice {
@@ -252,6 +395,7 @@ class Voice {
   }
   post(path, body) {
     if (!this.current()) throw Error('Voice session ended.')
+    if (this.live) return this.live.request(path,body)
     return this.ctx.rest(path, {method:'POST', body, timeoutMs:40000})
   }
   loadTerms() {
@@ -319,7 +463,7 @@ class Voice {
       this.player = null
     }
   }
-  stop(error) {
+  stop(error,transfer=false) {
     if (this.stopped) return
     this.stopped = true
     this.silence()
@@ -329,6 +473,13 @@ class Voice {
     this.stream?.getTracks().forEach(t => t.stop())
     this.audio?.close().catch(()=>{})
     this.cancel()
+    if (!transfer && this.live) {
+      const live=this.live
+      live.onlost=null
+      // Capture has stopped. A busy native turn can still hold the chat lease.
+      if (live.saves?.size) Promise.allSettled([...live.saves]).then(()=>live.close())
+      else live.close()
+    }
     this.pre = this.history = []
     this.turn = null
     this.show(error ? {error} : {})
@@ -336,7 +487,9 @@ class Voice {
   cancel() {
     const here = snapshot()
     if (this.id && here.connection === this.owner.connection && here.name === this.owner.name) {
-      this.ctx.rest('/cancel', {method:'POST', body:{id:this.id, sequence:0, audio:''}}).catch(()=>{})
+      const body={id:this.id,sequence:0,audio:''}
+      const cancel=this.live ? this.live.request('/cancel',body) : this.ctx.rest('/cancel',{method:'POST',body})
+      cancel.catch(()=>{})
     }
     this.id = null
   }
@@ -498,7 +651,7 @@ class Voice {
       if (!this.current()) return this.cancel()
     }
     if (!turn.id || turn.id !== this.id) return
-    const data = await this.post('/chunk', {id:this.id, sequence:turn.sequence++, audio:encode(frames), end})
+    const data = await this.post('/chunk', {id:this.id, sequence:turn.sequence++, audio:encode(frames,!!this.live), end})
     if (end) this.id = null
     const key = end ? 'text' : 'partial'
     if (this.gated && data[key] && this.prefs.hints !== false) {
@@ -588,7 +741,7 @@ class Voice {
       this.show({state:'Listening'})
       if (!this.desk.submit(this.owner,text)) {
         native.timings.record(timing,'failed')
-        this.hint = 'Couldn’t send to this chat. Check the connection.'
+        this.hint = gatewayReady() ? 'Couldn’t send to this chat. Check the connection.' : 'Hermes disconnected. Task not sent. Try again after reconnecting.'
         this.hintUntil = Date.now()+4000
         this.show({state:'Listening',caption:this.hint})
         return
@@ -1059,6 +1212,31 @@ function useVoice(app) {
   return state
 }
 
+function voiceProvider(app,ctx) {
+  const key=()=> 'talk.' + snapshot().name
+  const active=()=>Boolean(app.state.state || app.state.checking)
+  return {
+    name:'Full Duplex',
+    matches({connectionId,profile}) {
+      const owner=snapshot()
+      return owner.connection==='local' && (!connectionId || connectionId===owner.connection) &&
+        (!profile || profile===owner.name)
+    },
+    enabled:()=>ctx.storage.get(key(),Boolean(preferences(ctx,snapshot().name).talker)),
+    setEnabled(value) {
+      if (!value) app.stop()
+      ctx.storage.set(key(),value)
+      app.show(app.state)
+    },
+    active,
+    subscribe(fn) {
+      app.listeners.add(fn)
+      return ()=>app.listeners.delete(fn)
+    },
+    toggle:()=> active() ? app.stop() : app.check()
+  }
+}
+
 function Controls({app}) {
   const state = useVoice(app)
   const active = Boolean(state.state || state.checking)
@@ -1094,6 +1272,7 @@ function Strip({app}) {
       h('summary',{style:{cursor:'pointer'}},cut.boundary!=null ? 'Interrupted' :
         cut.seconds!=null ? 'Interrupted at '+cut.seconds.toFixed(1)+' s' : 'Interrupted · position unknown'),
       speechText(cut.content,cut.boundary)),
+    app.nativeTalk && (state || checking) && h(Controls,{app}),
     local && h(Button,{size:'sm',onClick:()=>app.useLocal()},'Use once'),
     error && h(Button,{size:'sm',variant:'ghost',onClick:()=>app.stop()},'Dismiss'))
 }
@@ -1129,8 +1308,10 @@ function nativeDesk(app) {
     const run=()=>writeExchange(voice,body)
     const pending=(previous ? previous.then(run) : run()).finally(()=>{
       queued--
+      voice.live?.saves?.delete(pending)
       if (writes.get(key)===pending) writes.delete(key)
     })
+    if (voice.live) (voice.live.saves ??= new Set()).add(pending)
     writes.set(key,pending)
     return pending
   }
@@ -1145,8 +1326,9 @@ function nativeDesk(app) {
         if (delay) await new Promise(resolve=>setTimeout(resolve,delay))
         const active=snapshot()
         if (active.name!==owner.name || active.connection!==owner.connection) return
-        const response=await ctx.rest('/exchange',{method:'POST',timeoutMs:8000,
-          body:{...body,profile:owner.name,chat}})
+        const payload={...body,profile:owner.name,chat}
+        const response=voice.live ? await voice.live.request('/exchange',payload) :
+          await ctx.rest('/exchange',{method:'POST',timeoutMs:8000,body:payload})
         if (response.busy) {
           if (!attempt && voice.current()) {
             voice.hint='Saving after the current chat turn.'
@@ -1156,7 +1338,7 @@ function nativeDesk(app) {
         }
         if (!response.row) throw Error('No receipt')
         if (item) item.saved=[...(item.saved || []).slice(-15),response.row]
-        if (snapshot().key===owner.key && !host.state.busyBySession?.get()?.[owner.chat]) {
+        if (gatewayReady() && snapshot().key===owner.key && !host.state.busyBySession?.get()?.[owner.chat]) {
           host.openSession?.(chat,{profile:owner.name,refreshInPlace:true})?.catch(()=>{})
         }
         return
@@ -1168,7 +1350,7 @@ function nativeDesk(app) {
     }
   }
   function submit(owner,text) {
-    if (!owner.chat || owner.key!==snapshot().key || !text.trim() || /^\s*\//.test(text)) return false
+    if (!gatewayReady() || !owner.chat || owner.key!==snapshot().key || !text.trim() || /^\s*\//.test(text)) return false
     try {
       return host.composer.submit(owner.stored || owner.chat,text) === true
     } catch { return false }
@@ -1335,7 +1517,7 @@ function nativeDesk(app) {
   async function sync(onlyBusy=false) {
     const voice=app.voice, owner=app.owner
     const item=find(owner?.chat), route=voice?.prefs.route
-    if (!voice?.desk || !item || !route || !voice.current() || item.syncing) return
+    if (!gatewayReady() || !voice?.desk || !item || !route || !voice.current() || item.syncing) return
     if (onlyBusy && context(owner)?.state!=='running' && !(item.awaiting>Date.now())) return
     const id=owner.stored || owner.chat
     item.syncing=true
@@ -1478,7 +1660,8 @@ function session(ctx) {
         capture[key]=old[key]
         old[key]=null
       }
-      old.stop()
+      capture.live=old.live
+      old.stop(null,true)
       app.owner = next
       const voice = app.voice = new Voice(ctx,next,old.prefs,app.vocabulary,value=>app.show(value))
       Object.assign(voice,capture,{desk:app.desk,idle:old.idle,lastActivity:old.lastActivity})
@@ -1496,14 +1679,20 @@ function session(ctx) {
       const owner = app.owner = snapshot()
       if (!owner.chat) return app.show({error:'Open a chat to start Live voice.'})
       app.show({checking:true})
+      let live
       try {
-        const info = await inspect(ctx,owner)
+        const prefs=preferences(ctx,owner.name)
+        const result=await startVoice(ctx,owner,prefs)
+        live=result.live
+        const info=result.info
         if (owner === app.owner && owner.key === snapshot().key) {
-          const choice = speechChoice(info,preferences(ctx,owner.name))
-          if (choice.offer) app.begin(choice.offer)
-          else app.show(choice)
+          const choice=speechChoice(info,prefs)
+          if (choice.offer) return app.begin(choice.offer,live)
+          app.show(choice)
         }
+        live?.close()
       } catch (e) {
+        live?.close()
         if (owner === app.owner) app.show({error:e.message})
       }
     },
@@ -1511,9 +1700,13 @@ function session(ctx) {
       if (!app.state.local || snapshot().key !== app.owner?.key) return app.stop()
       app.begin(app.state.local)
     },
-    begin(offer) {
+    begin(offer,live) {
       if (!offer || snapshot().key !== app.owner?.key) return app.stop()
       const voice = app.voice = new Voice(ctx,app.owner,offer,app.vocabulary,value=>app.show(value))
+      voice.live=live
+      if (live) live.onlost=()=>{
+        if (app.voice?.live===live) app.voice.stop('Local voice disconnected. Start Live again.')
+      }
       app.show({state:'Connecting microphone…'})
       voice.desk = app.desk
       app.desk.watch(app.owner)
@@ -1594,8 +1787,13 @@ export default {
     const atoms = [host.state.profile,host.state.focusedSessionId,host.state.focusedStoredSessionId,host.state.cwd,
       host.state.focusedSessionOwner,host.state.connectionId]
     const off = atoms.filter(Boolean).map(atom=>atom.subscribe(changed))
+    if (host.state.gateway?.listen) off.push(host.state.gateway.listen(state=>{
+      if (state==='open' && app.voice?.desk) app.desk.sync()
+    }))
     ctx.onDispose(()=>{ app.stop(); off.forEach(fn=>fn()) })
-    ctx.register({id:'voice',area:COMPOSER_AREAS.actions,render:()=>h(Controls,{app})})
+    app.nativeTalk=typeof ctx.registerVoiceProvider==='function'
+    if (app.nativeTalk) ctx.registerVoiceProvider(voiceProvider(app,ctx))
+    else ctx.register({id:'voice',area:COMPOSER_AREAS.actions,render:()=>h(Controls,{app})})
     ctx.register({id:'speech',area:COMPOSER_AREAS.top,render:()=>h(Strip,{app})})
     ctx.registerSettingsPage({id:'settings',title:'Full Duplex',render:()=>h(Settings,{ctx,app})})
   }

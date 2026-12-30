@@ -63,10 +63,18 @@ flowchart LR
 
 ### D9 · Listen during playback
 
+The integrated Desktop build offers Full Duplex in Voice → Call Type. Talk to Hermes starts the selected provider. Live uses the saved talker without querying the catalog. The optional Mac helper carries local speech and quick replies over one socket. The microphone stays in Desktop. Only committed, verified speech can become work.
+
 ```mermaid
 flowchart TD
-    Toggle["Click Live voice"] --> Profile{"Local profile and speech ready?"}
-    Profile -->|Yes| Mic["Microphone with playback reference"]
+    Toggle["Talk to Hermes"] --> Profile{"Local profile and speech ready?"}
+    Profile -->|Saved talker| Config["Read provider and model from settings"]
+    Profile -->|Inherit| Catalog["Resolve chat model through Hermes"]
+    Config -->|Local default, Nemotron and Mac voice| Socket["Authenticated loopback WebSocket"]
+    Config -->|Other setup or helper absent| REST["Hermes voice routes"]
+    Catalog --> REST
+    Socket --> Mic["Microphone with playback reference"]
+    REST --> Mic
     Profile -->|Missing Apple workers| Once["Offer available local speech for this session"]
     Once -->|Use once| Mic
     Mic --> Local["Local VAD and echo handling"]
@@ -90,7 +98,7 @@ flowchart TD
 
 **Implemented in 0.2.1.** Validate the local profile and model before asking for microphone access. When both speech selections follow Hermes and Apple workers are missing, offer **Use once** only when English Whisper and macOS synthesis are available. It changes no saved preferences. Switching chats ends capture and invalidates late output. A completed “Stop talking” utterance ends the reply quietly. Speaker and addressee verification remain P3 work.
 
-**Local update to D9.** The waveform is the activation gesture. Configured sessions start after validation. Errors offer recovery and macOS controls first-use microphone permission. Settings show conversation, background, recognition and playback choices. The local MLX command provider accepts rolling audio snapshots for revisable text. Nemotron uses a local Silero gate before opening an offline MLX streaming decoder. Captions are provisional on both paths. Only the final pass may dispatch a turn.
+**Local update to D9.** Talk to Hermes is the activation gesture on the integrated build. Configured sessions start after validation. Errors offer recovery and macOS controls first-use microphone permission. Settings show conversation, background, recognition and playback choices. The local MLX command provider accepts rolling audio snapshots for revisable text. Nemotron uses a local Silero gate before opening an offline MLX streaming decoder. Captions are provisional on both paths. Only the final pass may dispatch a turn.
 
 **P3 local trial.** Nemotron treats microphone energy as a candidate. Playback continues. With Voice ID enrolled, Silero first qualifies speech, then sherpa-onnx verifies a local 3D-Speaker CAM++ embedding from up to 960 ms of speech against a profile reference. A match can interrupt playback before recognition finishes. Unmatched audio ages out of the bounded buffer without starting the decoder. Without enrollment, the renderer waits for words and filters likely echoes against the reply. Other recognizers keep their previous behavior and are unavailable while enrolled. The addressee, idle resume and reliable mixed-speaker handling in the design remain open.
 
@@ -151,6 +159,8 @@ Local build · Idle pause is off by default. With Voice ID and Nemotron, choose 
 
 **Implemented in the local build.** One configured talker answers quick questions and turns public updates into speech asynchronously. It has no tools. The selected chat gets the original committed words for work, changes and questions requiring investigation. Only Hermes can choose the working model, steer, queue, seek approval or delegate. A failed submission is shown once. A spoken acknowledgment confirms receipt only.
 
+With the local helper, gateway loss pauses native updates and submissions. It leaves the talker available while its provider remains reachable. Failed submissions stay unsent. On reconnect the plugin checks the selected chat for updates.
+
 ```mermaid
 sequenceDiagram
     participant U as User
@@ -158,6 +168,10 @@ sequenceDiagram
     participant C as Selected Hermes chat
     participant S as Native subagent
     U->>P: Compare the quotes in the background
+    break Gateway disconnected
+        P-->>U: Task not sent. Quick conversation remains available.
+        Note over P,C: Resume updates on reconnect. Never replay work.
+    end
     P->>C: Submit those words unchanged
     C-->>P: Composer accepted
     opt No answer yet after 400 ms and user is quiet
@@ -488,3 +502,11 @@ The sequence below is provisional. Each step needs a failing behavioral test bef
 - [ME3 turn controller](https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/duplex.py), [revision and playback tracking](https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/incremental.py), [overlap logic](https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/parakeet_voice.py) and [ownership](https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/me3/ownership.py) are reference implementations. Port the small behaviors and regression cases that the plugin needs.
 - [Hermes plugin context](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/hermes_cli/plugins_context.py) exposes registration and session helpers. Verify actual foreground concurrency, streamed playback and background task ownership with the supported host before locking the transport.
 - [Freefall local control](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/server/__init__.py) and [Live provider registration](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/live/__init__.py) are separate integration points. No Freefall patch is assumed.
+
+### Implementation notes for D9 and D10
+
+The optional macOS helper uses one authenticated WebSocket per Live session on 127.0.0.1. The ephemeral port and random pairing secret live in the plugin’s private data directory in a mode 0600 file. Both peers prove possession before exchanging content. The helper loads provider credentials locally. It accepts no tool or task execution events. Only the native composer submits work.
+
+Control messages contain an id, type and data. The adapter maps session.open, session.warm, turn.start, turn.cancel, response.create, speech.create, context.terms and exchange.save. Audio carries a nine-byte header (big-endian 32-bit request id and sequence, then a final flag) followed by mono 16 kHz signed 16-bit little-endian PCM. One turn owns the socket’s ordered audio. At most eight slower operations can overlap it. On stop, release the microphone immediately and allow already committed chat writes to drain. A lost helper stops capture. A lost gateway leaves the independent local session running while the owning chat is available.
+
+A future [OpenAI Realtime WebSocket adapter](https://developers.openai.com/api/docs/guides/realtime-websocket) would run on the helper side and require separate consent to stream audio off-device. It would translate into [Realtime conversation events](https://developers.openai.com/api/docs/guides/realtime-conversations), resample PCM to the configured input format, configure turn ownership with session.update, append and commit input, request a response, and cancel and truncate at the actual playback boundary on interruption. Keep one speaker and one execution authority. This build has no OpenAI audio adapter.

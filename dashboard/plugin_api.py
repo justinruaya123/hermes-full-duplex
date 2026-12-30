@@ -660,11 +660,16 @@ async def cancel(packet: Packet):
 
 @router.post("/chunk")
 async def chunk(packet: Packet):
+    return await feed_packet(packet)
+
+
+async def feed_packet(packet: Packet, pcm: bytes | None = None):
+    """HTTP and the local stream share sequence, size and Voice ID checks."""
     turn = lookup(packet.id)
     async with turn.lock:
         lookup(packet.id)
         try:
-            data = base64.b64decode(packet.audio, validate=True)
+            data = pcm if pcm is not None else base64.b64decode(packet.audio, validate=True)
             turn.size += len(data)
             if (
                 turn.sequence != packet.sequence
@@ -725,6 +730,30 @@ class Question(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=7)
 
 
+def spoken_output(choice, structured, instruction):
+    """Accept only the public answer. Never fall through to raw model output."""
+    if choice.finish_reason == "length":
+        raise ValueError("Truncated speech")
+    text = choice.message.content.strip()
+    if structured:
+        obj = json.loads(text)
+        if not isinstance(obj, dict) or set(obj) != {"say"} or not isinstance(obj["say"], str):
+            raise ValueError("Invalid voice response")
+        text = obj["say"].strip()
+    # Reject common unmarked planning text too, including inside a valid envelope.
+    if re.search(r"(?i)<[/|]?(?:think|analysis|reasoning|system)|^\s*(?:analysis|reasoning|system prompt):"
+                 r"|^the user (?:hasn['’]t|just said|is asking|wants|asked|said)\b"
+                 r"|\bi (?:should|need to|must) (?:respond|answer|reply|say|give the user)\b", text):
+        raise ValueError("Private draft")
+    words = text.lower().split()
+    prompt = " ".join(instruction.lower().split())
+    if any(" ".join(words[i:i+10]) in prompt for i in range(len(words)-9)):
+        raise ValueError("Instruction echoed")
+    if not text or len(text) > 600 or ("[[" in text and text not in {"[[CHAT]]", "[[TASK]]", "[[DELEGATE]]"}):
+        raise ValueError("Invalid speech")
+    return text
+
+
 @router.post("/reply")
 def reply(question: Question):
     from agent.auxiliary_client import resolve_provider_client
@@ -780,6 +809,9 @@ def reply(question: Question):
                 "If essential user input is missing, ask one short question. Never route "
                 "requests that require tools, files, devices or online access."
             )
+        # Compare against instructions only. A status or revision can legitimately
+        # repeat a sentence supplied by the user or the native chat.
+        instructions = system["content"]
         if question.interrupted and not question.brief:
             system["content"] += (
                 " The previous draft was interrupted. Do not assume any of it was heard. "
@@ -807,9 +839,25 @@ def reply(question: Question):
                 "Now rewrite this report: " + source
             )}]
         options = {}
-        if (question.native or question.brief) and "qwen" in model.lower():
+        voice = question.native or question.brief
+        structured = voice and "qwen" in model.lower()
+        if voice and not question.brief:
+            system["content"] += (
+                ' Speak directly to the person. For a microphone check like "You hear me.", '
+                'say "Yes, I can hear you." Never describe what the person said or how to respond.'
+            )
+        if structured:
+            system["content"] += (
+                ' Output a JSON object with exactly one string field "say" containing only the '
+                'finished spoken line or the exact routing marker. No commentary or private notes.'
+            )
             options = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}},
-                       "temperature": 0.2}
+                       "temperature": 0.2,
+                       "response_format": {"type": "json_schema", "json_schema": {
+                           "name": "spoken_reply", "strict": True,
+                           "schema": {"type": "object", "properties": {"say": {"type": "string"}},
+                                      "required": ["say"], "additionalProperties": False},
+                       }}}
         result = client.chat.completions.create(
             model=model,
             messages=[system] + messages,
@@ -817,7 +865,8 @@ def reply(question: Question):
             **options,
             timeout=8 if question.brief else 30,
         )
-        text = result.choices[0].message.content.strip()
+        choice = result.choices[0]
+        text = spoken_output(choice, structured, instructions) if voice else choice.message.content.strip()
         if question.brief:
             if (not text or "[[" in text or len(text) > 600 or
                     result.choices[0].finish_reason == "length"):

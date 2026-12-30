@@ -1,0 +1,481 @@
+diff --git a/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.test.tsx b/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.test.tsx
+index 4519407080..9d3977aea0 100644
+--- a/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.test.tsx
++++ b/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.test.tsx
+@@ -1,3 +1,4 @@
++import { registerVoiceProvider } from '@/store/plugin-voice'
+ import { act, cleanup, renderHook } from '@testing-library/react'
+ import type * as Nanostores from 'nanostores'
+ import { afterEach, describe, expect, it, vi } from 'vitest'
+@@ -406,3 +407,37 @@ describe('useComposerVoice voice submission', () => {
+     expect(onSteer).toHaveBeenCalledWith('Swap Paris for Rome', 'interrupt', { mode: 'live', spoken: true })
+   })
+ })
++
++it('Talk on the main composer invokes the selected plugin without starting another microphone', () => {
++  const toggle = vi.fn()
++  const release = registerVoiceProvider({
++    name: 'Test voice',
++    matches: () => true,
++    enabled: () => true,
++    active: () => false,
++    setEnabled: vi.fn(),
++    toggle
++  })
++  try {
++    const hook = renderHook(() =>
++      useComposerVoice({
++        busy: false,
++        clearDraft: vi.fn(),
++        disabled: false,
++        focusInput: vi.fn(),
++        insertText: vi.fn(),
++        onSubmit: vi.fn(),
++        onTranscribeAudio: vi.fn(),
++        sessionId: 'local-chat',
++        sessionKey: 'local-chat',
++        target: 'main'
++      })
++    )
++    act(() => hook.result.current.startConversation())
++    expect(toggle).toHaveBeenCalledTimes(1)
++    expect(hook.result.current.voiceConversationActive).toBe(false)
++    hook.unmount()
++  } finally {
++    release()
++  }
++})
+diff --git a/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.ts b/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.ts
+index 966073237e..55272a8755 100644
+--- a/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.ts
++++ b/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.ts
+@@ -1,3 +1,4 @@
++import { providerFor } from '@/store/plugin-voice'
+ import { useStore } from '@nanostores/react'
+ import { computed } from 'nanostores'
+ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+@@ -116,7 +117,7 @@ export function useComposerVoice({
+ }: UseComposerVoiceArgs) {
+   const { t } = useI18n()
+   // A tile's composer speaks ITS transcript, not the primary chat's.
+-  const { $messages } = useComposerScope()
++  const { $messages, profile, connectionId } = useComposerScope()
+   // Where the voice's spoken lines are shown (store/voice-spoken-lines.ts): display only, they never
+   // become a message, a submit or model input.
+   const { beginSpokenLine, endSpokenLines, sendSpokenAside, submitFromVoice } = useVoiceSpokenLineBinding(
+@@ -345,6 +346,12 @@ export function useComposerVoice({
+    *  ends goes through here too, so an engine picked in between is the one
+    *  that connects (and bills), never the call that just ended. */
+   const activateConversation = useCallback(() => {
++    const provider = target === 'main' && providerFor({ profile, connectionId })
++    if (provider) {
++      provider.toggle()
++      return
++    }
++
+     const status = $voiceLiveStatus.get()
+     const mode = selectedVoiceChatMode(status)
+     const liveMode = liveEngineToStart(status)
+@@ -372,7 +379,7 @@ export function useComposerVoice({
+     setActiveLiveMode(liveMode)
+     setVoiceConversationActive(true)
+     recordFeatureUse('voice_conversation')
+-  }, [t])
++  }, [connectionId, profile, t, target])
+
+   const callAgain = useCallback(() => {
+     if (!callAgainBlockedRef.current) {
+diff --git a/apps/desktop/src/app/chat/composer/hooks/use-plugin-call.ts b/apps/desktop/src/app/chat/composer/hooks/use-plugin-call.ts
+new file mode 100644
+index 0000000000..40840dfa14
+--- /dev/null
++++ b/apps/desktop/src/app/chat/composer/hooks/use-plugin-call.ts
+@@ -0,0 +1,16 @@
++import { useStore } from '@nanostores/react'
++import { useSyncExternalStore } from 'react'
++
++import { $pluginVoice } from '@/store/plugin-voice'
++
++import { useComposerScope } from '../scope'
++
++const inactive = () => false
++const noop = () => () => {}
++
++export function usePluginCall() {
++  const provider = useStore($pluginVoice)
++  const scope = useComposerScope()
++  const active = useSyncExternalStore(provider?.subscribe ?? noop, provider?.active ?? inactive, inactive)
++  return active && scope.target === 'main' && provider?.matches(scope)
++}
+diff --git a/apps/desktop/src/app/chat/composer/hooks/use-voice-live-prewarm.ts b/apps/desktop/src/app/chat/composer/hooks/use-voice-live-prewarm.ts
+index f8b4980369..9a0df7f381 100644
+--- a/apps/desktop/src/app/chat/composer/hooks/use-voice-live-prewarm.ts
++++ b/apps/desktop/src/app/chat/composer/hooks/use-voice-live-prewarm.ts
+@@ -1,3 +1,4 @@
++import { providerFor } from '@/store/plugin-voice'
+ import { useStore } from '@nanostores/react'
+ import { useCallback, useEffect } from 'react'
+
+@@ -27,7 +28,7 @@ export function useVoiceLivePrewarm(enabled: boolean): () => void {
+   const status = useStore($voiceLiveStatus)
+
+   const prewarm = useCallback(() => {
+-    if (enabled) {
++    if (enabled && !providerFor({ connectionId, profile })) {
+       prewarmVoiceLive({ connectionId, profile }, () => chatLiveHistory($messages.get()))
+     }
+   }, [$messages, connectionId, enabled, profile])
+diff --git a/apps/desktop/src/app/chat/composer/portal/portal-actions.tsx b/apps/desktop/src/app/chat/composer/portal/portal-actions.tsx
+index 0d2dfc3d1f..969fca8690 100644
+--- a/apps/desktop/src/app/chat/composer/portal/portal-actions.tsx
++++ b/apps/desktop/src/app/chat/composer/portal/portal-actions.tsx
+@@ -1,3 +1,4 @@
++import { usePluginCall } from '../hooks/use-plugin-call'
+ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
+
+ import { Button } from '@/components/ui/button'
+@@ -57,6 +58,7 @@ export function PortalPrimaryActions({
+   const { t } = useI18n()
+   const c = t.composer
+   // Mint the live engine's session grant while the user reaches for Talk.
++  const pluginCall = usePluginCall()
+   const prewarmVoice = useVoiceLivePrewarm(!disabled && !busy)
+
+   const touchSend = useTouchSendTap(() => recordAction('composer.send', 'click'))
+@@ -167,7 +169,7 @@ export function PortalPrimaryActions({
+             <Codicon name="arrow-up" size="1rem" />
+           </Button>
+         </Tip>
+-      ) : (
++      ) : pluginCall ? null : (
+         <Tip
+           delayDuration={PORTAL_TIP_DELAY}
+           hoverable
+diff --git a/apps/desktop/src/app/chat/composer/portal/portal-voice-options-menu.tsx b/apps/desktop/src/app/chat/composer/portal/portal-voice-options-menu.tsx
+index 31e1697674..a9976a267d 100644
+--- a/apps/desktop/src/app/chat/composer/portal/portal-voice-options-menu.tsx
++++ b/apps/desktop/src/app/chat/composer/portal/portal-voice-options-menu.tsx
+@@ -1,3 +1,4 @@
++import { $pluginVoice, providerFor } from '@/store/plugin-voice'
+ import { useStore } from '@nanostores/react'
+ import { useNavigate } from 'react-router'
+
+@@ -42,7 +43,12 @@ interface PortalVoiceOptionsMenuProps {
+  * Voice settings. The engine picker and its missing-key banner live THERE now, not in this tray —
+  * a quick toggle should not become a configuration surface.
+  */
+-export function PortalVoiceOptionsMenu({ autoSpeak, disabled, onToggleAutoSpeak, profile }: PortalVoiceOptionsMenuProps) {
++export function PortalVoiceOptionsMenu({
++  autoSpeak,
++  disabled,
++  onToggleAutoSpeak,
++  profile
++}: PortalVoiceOptionsMenuProps) {
+   const { t } = useI18n()
+   const c = t.composer
+   const navigate = useNavigate()
+@@ -50,6 +56,8 @@ export function PortalVoiceOptionsMenu({ autoSpeak, disabled, onToggleAutoSpeak,
+   const wake = useStore($wakeWord)
+   const activeProfile = useStore($activeGatewayProfile)
+   const connectionId = useStore($activeConnectionId)
++  const provider = useStore($pluginVoice)
++  const scope = { connectionId, profile: profile || activeProfile }
+   const phrase = wake.phrase || 'hey hermes'
+   // On means the ear really listens. A wake word config has on but that could not arm (mic
+   // refused, engine unavailable) reads off and says why, as the classic ear does.
+@@ -158,12 +166,21 @@ export function PortalVoiceOptionsMenu({ autoSpeak, disabled, onToggleAutoSpeak,
+           <span className="min-w-0 flex-1">{c.speakReplies}</span>
+         </DropdownMenuItem>
+         <DropdownMenuSeparator />
+-        <CallKindStatus />
++        {providerFor(scope, provider) ? (
++          <div className="portal-composer-voice-note" role="note">
++            {provider?.name}
++          </div>
++        ) : (
++          <CallKindStatus />
++        )}
+         <DropdownMenuItem
+           className={dropdownMenuRow}
+           onSelect={() => {
+             void navigate(
+-              agentSettingsFullHref({ connectionId, profile: (profile || activeProfile || 'default').trim() || 'default' }, 'voice')
++              agentSettingsFullHref(
++                { connectionId, profile: (profile || activeProfile || 'default').trim() || 'default' },
++                'voice'
++              )
+             )
+           }}
+         >
+diff --git a/apps/desktop/src/app/chat/composer/start-voice-button.tsx b/apps/desktop/src/app/chat/composer/start-voice-button.tsx
+index 4c03826a61..f3b345ab02 100644
+--- a/apps/desktop/src/app/chat/composer/start-voice-button.tsx
++++ b/apps/desktop/src/app/chat/composer/start-voice-button.tsx
+@@ -1,3 +1,4 @@
++import { usePluginCall } from './hooks/use-plugin-call'
+ import { Button } from '@/components/ui/button'
+ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+ import { Tip } from '@/components/ui/tooltip'
+@@ -34,6 +35,7 @@ export function StartVoiceButton({
+   const engine = useVoiceEngineName()
+   // Mint the live engine's session grant while the user reaches for the button.
+   const prewarm = useVoiceLivePrewarm(!disabled)
++  if (usePluginCall()) return null
+
+   return (
+     <span className="flex items-center">
+diff --git a/apps/desktop/src/app/settings/config-settings.test.tsx b/apps/desktop/src/app/settings/config-settings.test.tsx
+index 2ba8324a9e..cf70260f9a 100644
+--- a/apps/desktop/src/app/settings/config-settings.test.tsx
++++ b/apps/desktop/src/app/settings/config-settings.test.tsx
+@@ -1,3 +1,4 @@
++import { registerVoiceProvider } from '@/store/plugin-voice'
+ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+ import { atom } from 'nanostores'
+@@ -978,3 +979,45 @@ describe('Advanced sub-view tabs', () => {
+     expect(screen.queryByRole('tablist')).toBeNull()
+   })
+ })
++
++it('shows the plugin call provider in Voice and leaves the stored backend mode intact', async () => {
++  const off = registerVoiceProvider({
++    name: 'Full Duplex',
++    enabled: () => true,
++    matches: () => true,
++    active: () => false,
++    toggle: vi.fn(),
++    setEnabled: vi.fn()
++  })
++  try {
++    $shellChoice.set(true)
++    getHermesConfigRecord.mockResolvedValue({ voice: { voice_chat_mode: 'grok-live' } })
++    getHermesConfigSchema.mockResolvedValue({
++      fields: {
++        'voice.voice_chat_mode': {
++          options: ['auto', 'chained', 'gpt-live', 'grok-live', 'gemini-live'],
++          type: 'select'
++        }
++      }
++    })
++
++    render(
++      <MemoryRouter>
++        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
++          <ConfigSettings activeSectionId="voice" agentLayout importInputRef={createRef<HTMLInputElement>()} />
++        </QueryClientProvider>
++      </MemoryRouter>
++    )
++
++    const row = await waitFor(() => {
++      const found = window.document.querySelector('[data-tour="field-voice.voice_chat_mode"]')
++      expect(found).not.toBeNull()
++
++      return found as HTMLElement
++    })
++
++    expect(within(row).getByRole('combobox').textContent).toBe('Full Duplex')
++  } finally {
++    off()
++  }
++})
+diff --git a/apps/desktop/src/app/settings/config-settings.tsx b/apps/desktop/src/app/settings/config-settings.tsx
+index 9e12fcd708..2a08b24e8d 100644
+--- a/apps/desktop/src/app/settings/config-settings.tsx
++++ b/apps/desktop/src/app/settings/config-settings.tsx
+@@ -1,7 +1,17 @@
++import { $pluginVoice } from '@/store/plugin-voice'
+ import { useStore } from '@nanostores/react'
+ import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
+ import type { ChangeEvent, ReactNode } from 'react'
+-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
++import {
++  useCallback,
++  useContext,
++  useEffect,
++  useLayoutEffect,
++  useMemo,
++  useRef,
++  useState,
++  useSyncExternalStore
++} from 'react'
+ import { type SetURLSearchParams, useSearchParams } from 'react-router'
+
+ import { Button } from '@/components/ui/button'
+@@ -448,6 +458,9 @@ function renderUnifiedContextLength(
+   return entry ? renderField(entry) : undefined
+ }
+
++const noSubscription = () => () => {}
++const disabledVoice = () => false
++
+ function ConfigSettingsInner({
+   activeSectionId,
+   subpage,
+@@ -468,6 +481,19 @@ function ConfigSettingsInner({
+   const agentRows = useAgentSettingsLayoutCopy().rows
+   const requestScope = useSettingsRequestScope(scopeProfile)
+   const editsActiveAgent = useSettingsEditsActiveAgent(scopeProfile)
++  const registered = useStore($pluginVoice)
++  const activeConnection = useStore($activeConnectionId)
++  const voiceProvider = registered?.matches({
++    profile: scopeProfile,
++    connectionId: owner?.connectionId ?? activeConnection
++  })
++    ? registered
++    : null
++  const pluginSelected = useSyncExternalStore(
++    voiceProvider?.subscribe ?? noSubscription,
++    voiceProvider?.enabled ?? disabledVoice,
++    disabledVoice
++  )
+   const c = t.settings.config
+   const retainedDraft = useContext(ConfigSettingsDraftContext)
+   const localDraft = useRef<ConfigSettingsDraft | null>(null)
+@@ -920,32 +946,47 @@ function ConfigSettingsInner({
+           }
+           descriptionOverride={
+             compactAgent && key === 'voice.voice_chat_mode'
+-              ? agentCopy.voiceModeDescription
++              ? pluginSelected
++                ? voiceProvider?.name
++                : agentCopy.voiceModeDescription
+               : compactAgent
+                 ? agentRows[key]?.[1]
+                 : undefined
+           }
+           enumOptions={
+-            key === 'tts.elevenlabs.voice_id'
+-              ? enumOptionsFor(key, getNested(config, key), config, elevenLabsVoiceOptions ?? undefined)
+-              : enumOptionsFor(key, getNested(config, key), config, undefined, field.options)
++            key === 'voice.voice_chat_mode' && voiceProvider
++              ? ['plugin', ...(enumOptionsFor(key, getNested(config, key), config, undefined, field.options) ?? [])]
++              : key === 'tts.elevenlabs.voice_id'
++                ? enumOptionsFor(key, getNested(config, key), config, elevenLabsVoiceOptions ?? undefined)
++                : enumOptionsFor(key, getNested(config, key), config, undefined, field.options)
+           }
+           labelOverride={compactAgent ? agentRows[key]?.[0] : undefined}
+-          onChange={value => updateConfig(setConfigField(config, key, value))}
++          onChange={value => {
++            if (key === 'voice.voice_chat_mode' && voiceProvider) {
++              voiceProvider.setEnabled(value === 'plugin')
++              if (value === 'plugin') return
++            }
++            updateConfig(setConfigField(config, key, value))
++          }}
+           optionLabels={
+             key === 'tts.elevenlabs.voice_id'
+               ? elevenLabsVoiceLabels
+               : key === 'voice.voice_chat_mode'
+-                ? { ...VOICE_MODE_LABELS, auto: voiceKinds.autoOption, chained: voiceKinds.chatOption }
++                ? {
++                    ...VOICE_MODE_LABELS,
++                    ...(voiceProvider ? { plugin: voiceProvider.name } : {}),
++                    auto: voiceKinds.autoOption,
++                    chained: voiceKinds.chatOption
++                  }
+                 : undefined
+           }
+           profile={hostScope()}
+           schema={field}
+           schemaKey={key}
+-          value={configFieldValue(config, key)}
++          value={key === 'voice.voice_chat_mode' && pluginSelected ? 'plugin' : configFieldValue(config, key)}
+         />
+       )}
+-      {key === 'voice.voice_chat_mode' ? (
++      {key === 'voice.voice_chat_mode' && !pluginSelected ? (
+         <LiveVoiceAccess
+           authFor={authKey => getNested(config, authKey)}
+           onAuthChange={(authKey, value) => updateConfig(setConfigField(config, authKey, value))}
+diff --git a/apps/desktop/src/contrib/plugin.ts b/apps/desktop/src/contrib/plugin.ts
+index 0fa823e49b..eb72a03df6 100644
+--- a/apps/desktop/src/contrib/plugin.ts
++++ b/apps/desktop/src/contrib/plugin.ts
+@@ -1,3 +1,4 @@
++import { registerVoiceProvider, type VoiceProvider } from '@/store/plugin-voice'
+ /**
+  * The plugin authoring contract. A plugin is a file that default-exports a
+  * `HermesPlugin`; it never touches the registry directly — it receives a
+@@ -118,6 +119,7 @@ export interface PluginContext {
+   /** The resolved plugin source tag, e.g. `'plugin:cost-meter'`. */
+   readonly source: string
+   /** Register one contribution (id namespaced, source stamped). */
++  registerVoiceProvider?: (provider: VoiceProvider) => () => void
+   register: (c: PluginContribution) => () => void
+   /** Register several at once; the returned disposer removes all of them. */
+   registerMany: (cs: PluginContribution[]) => () => void
+@@ -395,6 +397,7 @@ export function createPluginContext(
+
+   return {
+     source,
++    registerVoiceProvider: provider => track(registerVoiceProvider(provider)),
+     register: c => track(registry.register(scope(c))),
+     registerMany: cs => track(registry.registerMany(cs.map(scope))),
+     registerSettingsPage: page => track(registry.register(scope(settingsPageContribution(page)))),
+diff --git a/apps/desktop/src/store/plugin-voice.test.ts b/apps/desktop/src/store/plugin-voice.test.ts
+new file mode 100644
+index 0000000000..46ec59b708
+--- /dev/null
++++ b/apps/desktop/src/store/plugin-voice.test.ts
+@@ -0,0 +1,21 @@
++import { expect, it, vi } from 'vitest'
++
++import { providerFor, registerVoiceProvider, $pluginVoice } from './plugin-voice'
++
++it('uses only a matching composer and releases ownership on plugin reload', () => {
++  const provider = {
++    name: 'Test voice',
++    matches: (scope: { profile?: string | null }) => scope.profile === 'home',
++    enabled: () => true,
++    active: () => false,
++    setEnabled: vi.fn(),
++    toggle: vi.fn()
++  }
++  const dispose = registerVoiceProvider(provider)
++  expect(providerFor({ profile: 'other' })).toBeNull()
++  providerFor({ profile: 'home' })?.toggle()
++  expect(provider.toggle).toHaveBeenCalledTimes(1)
++  dispose()
++  expect($pluginVoice.get()).toBeNull()
++  expect(providerFor({ profile: 'home' })).toBeNull()
++})
+diff --git a/apps/desktop/src/store/plugin-voice.ts b/apps/desktop/src/store/plugin-voice.ts
+new file mode 100644
+index 0000000000..fca7bee341
+--- /dev/null
++++ b/apps/desktop/src/store/plugin-voice.ts
+@@ -0,0 +1,33 @@
++import { atom } from 'nanostores'
++
++type Scope = { profile?: string | null; connectionId?: string | null }
++
++export interface VoiceProvider {
++  name: string
++  matches: (scope: Scope) => boolean
++  enabled: () => boolean
++  active: () => boolean
++  subscribe?: (listener: () => void) => () => void
++  setEnabled: (enabled: boolean) => void
++  toggle: () => void
++}
++
++// Keep the engine choice in the provider's profile settings. Invalidate the
++// view only when the selected engine or call state changes, never per frame.
++export const $pluginVoice = atom<VoiceProvider | null>(null)
++
++export function registerVoiceProvider(provider: VoiceProvider) {
++  if ($pluginVoice.get()) {
++    throw new Error('A voice provider is already registered')
++  }
++  $pluginVoice.set(provider)
++  return () => {
++    if ($pluginVoice.get() === provider) {
++      $pluginVoice.set(null)
++    }
++  }
++}
++
++export function providerFor(scope: Scope, provider = $pluginVoice.get()) {
++  return provider?.matches(scope) && provider.enabled() ? provider : null
++}

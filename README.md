@@ -12,7 +12,11 @@ Download [the standalone HTML](https://raw.githubusercontent.com/justinruaya123/
 
 ## Voice and background analysis · 0.2.3
 
-Open a local chat and select **Live** beside the composer. The adjacent circular waveform opens Hermes Desktop’s separate Talk mode. If the default Apple speech workers are missing and both offline alternatives are available, choose **Use once** for English Whisper and the macOS voice. This leaves your saved settings unchanged. The waveform requests microphone access after validating the configured routes. No additional Start button is needed. Check **Settings → Plugins → Full Duplex** for model and audio destinations before enabling the microphone. Speak, listen and interrupt. Choose the square to end capture. Live follows the selected local chat while Live is on. Changing profile or device stops it. This P3 build offers optional speaker matching with Nemotron. Idle pause remains experimental. Use it in a quiet room and stop it when you finish.
+On the integrated Mac build, select **Voice → Call Type → Full Duplex** and use **Talk to Hermes**. While connected, the square next to the caption ends the session. Choosing a built-in engine returns Talk to Hermes to that engine. Dictation, Send, Stop task, Queue and Steer keep their native behavior. On unmodified Desktop builds the standalone **Live** button remains available.
+
+The [Desktop integration patch](integrations/hermes-desktop-a6a7059.patch) targets Hermes revision `a6a705983d`. It adds an optional Desktop voice-provider registration and exposes the choice in the existing call selector. The plugin stores that preference locally per profile. The native engine setting on the gateway remains valid. When the host hook is present, a local profile with an explicit talker defaults to Full Duplex until you select a different engine. Stock updates can remove the hook. Recheck compatibility before applying the patch to another revision.
+
+If the default Apple speech workers are missing and both offline alternatives are available, choose **Use once** for English Whisper and the macOS voice. This leaves your saved settings unchanged. The waveform requests microphone access after validating the configured routes. No additional Start button is needed. Check **Settings → Plugins → Full Duplex** for model and audio destinations before enabling the microphone. Speak, listen and interrupt. Choose the square to end capture. Live follows the selected local chat while Live is on. Changing profile or device stops it. This P3 build offers optional speaker matching with Nemotron. Idle pause remains experimental. Use it in a quiet room and stop it when you finish.
 
 ### Live with Hermes chat
 
@@ -50,7 +54,19 @@ Use a current Hermes Desktop build with unified plugin support. Start in a dispo
 hermes plugins install justinruaya123/hermes-full-duplex --enable
 ```
 
-If the waveform is missing, open **Hermes Market → Plugins → Plugin options → Reload local plugins**, then check the **Desktop** switch on the Full Duplex card. The backend needs the plugin enabled in the active profile. Use **Settings → Plugins → Full Duplex** to choose **Conversation model**, **Background agent**, recognition and playback separately. The two model choices are saved per profile. The two selectors show the model and provider for each role. A saved choice that disappears from the catalog must be reselected. The list uses the Hermes model catalog. The main agent keeps its own selection. Playback follows Hermes by default. On Mac you can explicitly choose **Local Whisper · English** and **macOS system voice** here if the configured workers are missing. This leaves the agent’s global speech settings alone. To turn off the backend, run `hermes plugins disable hermes-full-duplex` and disable its Desktop contribution in Plugins.
+If the waveform is missing, open **Hermes Market → Plugins → Plugin options → Reload local plugins**, then check the **Desktop** switch on the Full Duplex card. The backend needs the plugin enabled in the active profile. Use **Settings → Plugins → Full Duplex** to choose **Conversation model**, **Background agent**, recognition and playback separately. The two model choices are saved per profile. The two selectors show the model and provider for each role. Settings use the Hermes model catalog. Live uses a saved provider and model directly. If the provider rejects the selection, choose a working model in Settings. Inheriting the current chat model still requires a gateway lookup. The main agent keeps its own selection. Playback follows Hermes by default. On Mac you can explicitly choose **Local Whisper · English** and **macOS system voice** here if the configured workers are missing. This leaves the agent’s global speech settings alone. To turn off the backend, run `hermes plugins disable hermes-full-duplex` and disable its Desktop contribution in Plugins.
+
+#### Optional local Live service on macOS
+
+For the default local profile, select a specific conversation model, **Nemotron** and **macOS system voice**. Use the Hermes Python environment with Python 3.11+ and websockets 15. Set `HERMES_PYTHON` to the absolute path of the Python executable in the active Hermes environment. Run the following after installing this build and setting up Nemotron.
+
+```sh
+"$HERMES_PYTHON" -B ~/.hermes/plugins/hermes-full-duplex/dashboard/live_service.py enable
+```
+
+The user LaunchAgent `local.hermes.full-duplex` starts at login. It opens no microphone. Click Talk to Hermes in a local chat to start. While the gateway is down, local audio, Voice ID and quick replies in the selected chat can continue if the configured talker provider is reachable. Task submission and status updates need the gateway. Retry an unsent task yourself after reconnecting. If the helper itself disconnects, capture stops. Start a new call when it recovers.
+
+Run the same command with `disable` to unload and remove the service before uninstalling. Run `enable` again after updating the helper or changing provider environment variables. Without the service, or with other speech combinations or profiles, Live uses the existing gateway routes.
 
 | Recognition | Setup and boundaries |
 | --- | --- |
@@ -78,7 +94,7 @@ With Nemotron, local correction uses up to 12 spellings from the last 10 saved m
 
 Deepgram can receive up to 12 names or identifiers from recent recognized speech and fully played replies. The plugin ranks them by frequency and recency over 12 turns. It keeps terms in memory per connection, profile and working directory, falling back to the chat when there is no project directory. Chats sharing a working directory may share these terms. This heuristic can select unintended words and miss lowercase jargon. Turn off hints for sensitive projects or use **Clear project terms**. Local acoustic rescoring remains an experiment in [R43](docs/ARCHITECTURE.md#r43--speech-recognition-and-project-vocabulary).
 
-The preview sends audio through the authenticated Desktop plugin channel. No raw audio or transcript is deliberately archived by the plugin. Hermes and providers have their own retention settings. The macOS voice uses a local English system voice through Desktop when available. Otherwise the system speech utility generates a temporary WAV. Both use the same playback scheduler. The host's internal audio, client and subagent interfaces can change between releases. Check compatibility before upgrading.
+The optional Mac helper receives audio over an authenticated loopback socket. Other configurations use the Desktop plugin routes. The plugin saves committed exchanges in the owning Hermes chat. It does not archive raw microphone audio. Hermes and providers have their own retention settings. The macOS voice uses a local English system voice through Desktop when available. Otherwise the system speech utility generates a temporary WAV. Both use the same playback scheduler. The host's internal audio, client and subagent interfaces can change between releases. Check compatibility before upgrading.
 
 ## Verification
 

@@ -196,3 +196,17 @@ A final replay with the installed files and the gateway running completed five o
 ### Acceptance
 
 Run the same prompts once with default settings and once with only sentence-dependent pauses enabled. Compare the caption, silence, recognition tail, routing and first useful playback in the same window. Keep the full native result and task history for inspecting steering. Record false interruptions, ignored corrections and duplicate or missed notices. Real built-in audio, a concurrent native child, non-owner speech and Taglish remain separate checks. Nemotron in this build uses English. A bilingual acoustic comparison needs a supported recognizer.
+
+## P3–P5 · Local voice session and a disconnected gateway
+
+The local Mac test used the actual Desktop frame handler in Node, a simulated local profile registry, a disabled REST client and no catalog. A real loopback WebSocket connected to the Python helper. The local Silero gate, temporary synthetic Voice ID and Nemotron processed six paced English samples. All six produced captions and a correct final transcript after normalizing punctuation and case. The cold first caption took 1,647 ms. The five warm times were 1,356, 728, 734, 713 and 711 ms. The 728 ms median was similar to 720 ms on a separate direct-handler run. This comparison does not establish a faster time to first words.
+
+A separate transport test replaced the decoder with a no-op. The same 160 ms of PCM went through the shared packet handler on localhost. Two passes per transport, 110 timed requests per pass after ten warm-ups, used persistent HTTP and WebSocket connections in REST / WS / WS / REST order. JSON with base64 used 6,906 application bytes per packet and measured 4.93 and 6.59 ms median round trip. Binary used 5,129 bytes and measured 0.51 and 0.50 ms. This isolates transport overhead and excludes Desktop IPC, inference, playback and acoustic latency.
+
+The installed helper opened five sessions in 216, 5, 2, 2 and 2 ms through a test client with a stub registry and disabled gateway calls. The configured Qwen provider answered and macOS synthesized audio. The production gateway stayed up. In the physical test the Hermes process opened the socket, reached Listening, and saved a transcribed microphone check. The talker narrated how to respond. That trial failed the spoken-answer check.
+
+The follow-up build requests a strict response object from Qwen, validates the single public field and refuses drafts and truncated output. A nine-request provider replay covered repeated audio checks, color, contextual follow-up, native handoff, a technical summary and a correction. The handoff was checked as a route, without starting real work. Repeat the acoustic test and native work test after activation.
+
+### Native Call Type on the local Desktop build
+
+The installed Desktop checkout and original packaged stamp were both at a6a705983d. The host patch passed 96 targeted tests in eight files. The plugin passed 62 Python and 111 JavaScript tests. The staged bundle passed signature checks and mounted in an isolated test profile with simulated startup. After installation, the original profile reopened Voice test setup. The Voice options menu identified Full Duplex, the Call Type dropdown showed it as selected alongside the stock choices, and the composer showed one Talk to Hermes button. The separate listening and speaking fields still describe the stock chained engine. Full Duplex uses its plugin settings.
