@@ -346,7 +346,7 @@ test('no stale summary after a correction and no stale private task on the next 
   ctx.rest=()=>new Promise(r=>finish=r)
   voice.speak=async(text,rev,note)=>{lines.push(note.line);note.delivered()}
   event('subagent.start',{subagent_id:'a1'})
-  event('message.interim',{text:'**Private** draft.'})
+  event('message.interim',{text:'**Private** draft is ready.'})
   await voice.answer('Just an HTML page.',0)
   finish({text:'The old draft is ready.'})
   await new Promise(r=>setImmediate(r))
@@ -361,4 +361,228 @@ test('Live creates no parallel execution controller',()=>{
   assert.equal(app.work,undefined)
   assert.equal(voice.work,undefined)
   app.stop()
+})
+
+test('a fast reply saves its full text and the reported cut without saving an acknowledgment',async t=>{
+  const {app,voice,ctx,sent}=fixture()
+  const saved=[]
+  const before=globalThis.Audio
+  t.after(()=>{app.stop();globalThis.Audio=before})
+  globalThis.Audio=class {play(){} pause(){} removeAttribute(){}}
+  ctx.rest=async(path,{body})=>{
+    if(path==='/exchange'){saved.push(body);return {row:76}}
+    if(path==='/reply')return {text:'The Earth orbits the Sun.'}
+    return {audio:'ok'}
+  }
+  await voice.answer('Why?',0)
+  assert.equal(saved.length,0)
+  voice.player.onboundary({charIndex:10})
+  const stale=voice.player.onended
+  voice.accept({candidate:true})
+  stale()
+  assert.equal(saved.length,1)
+  assert.equal(saved[0].boundary,10)
+  assert.equal(saved[0].words,'Why?')
+  assert.equal(saved[0].answer,'The Earth orbits the Sun.')
+  assert.equal(saved[0].chat,'a')
+  assert.equal(voice.cut.boundary,10)
+  await voice.answer('In the background, make a list.',voice.revision)
+  voice.player.onended()
+  assert.equal(saved.length,1)
+  assert.equal(sent.length,1)
+})
+
+test('routine interim progress updates context silently and a public decision accepts a short answer once',async()=>{
+  const {app,voice,event,sent}=fixture()
+  const spoken=[]
+  voice.speak=async(text,rev,note)=>{spoken.push(note?.line || text);note?.delivered()}
+  event('message.interim',{text:'I’m still checking the files.'})
+  assert.deepEqual(spoken,[])
+  assert.match(app.desk.context(voice.owner).result,/checking/)
+  event('message.interim',{text:'One quote excludes delivery. Include it in both?'})
+  assert.equal(spoken.length,1)
+  await voice.answer('Mm-hmm.',0)
+  assert.deepEqual(sent,[])
+  await voice.answer('Yes.',0)
+  assert.deepEqual(sent,[['a','Yes.']])
+  app.stop()
+})
+
+test('a child finishing ahead of a correction never confirms application or speaks an old result',async()=>{
+  const {app,voice,event,sent}=fixture()
+  const lines=[]
+  voice.speak=async(_,r,n)=>{lines.push(n.line);n.delivered()}
+  event('message.start',{turn_id:'old'})
+  event('subagent.start',{subagent_id:'one'})
+  await voice.answer('Include shipping.',0)
+  event('subagent.complete',{subagent_id:'one'})
+  event('message.complete',{turn_id:'old',text:'The uncorrected list is done.'})
+  assert.deepEqual(lines,['Got it.'])
+  assert.match(voice.hint,/check|confirm/i)
+  event('message.start',{turn_id:'new'})
+  event('message.complete',{turn_id:'new',text:'Shipping is included.'})
+  assert.equal(lines.at(-1),'Shipping is included.')
+  assert.deepEqual(sent,[['a','Include shipping.']])
+  app.stop()
+})
+
+test('short replies cannot approve a tool and a project switch forgets a decision',async()=>{
+  const {app,voice,event,change,sent}=fixture()
+  voice.speak=async(_,r,n)=>n?.delivered()
+  event('message.complete',{text:'Include tax?'})
+  assert.equal(app.desk.decision(voice.owner,'Yes.'),'answer')
+  event('approval.request',{prompt_id:'p'})
+  await voice.answer('Yes.',0)
+  assert.equal(sent.length,0)
+  change()
+  assert.equal(app.desk.decision(app.owner,'Yes.'),'unbound')
+  app.stop()
+})
+
+test('an interrupted proposal and a stale summary cannot authorize a short decision',()=>{
+  const {app,voice,event}=fixture()
+  voice.speak=(_,r,n)=>n.delivered(false)
+  event('message.complete',{text:'Should I add shipping?'})
+  assert.equal(app.desk.decision(voice.owner,'Yes.'),'unbound')
+  app.stop()
+})
+
+test('a completed reply with no playback boundaries saves once and does not echo in recovery',async t=>{
+  const {app,voice,ctx,host}=fixture()
+  const before=globalThis.Audio
+  t.after(()=>{app.stop();globalThis.Audio=before})
+  globalThis.Audio=class{play(){}}
+  const saved=[]
+  ctx.rest=async(path,{body})=>{
+    if(path==='/exchange'){saved.push(body);return {row:81}}
+    if(path==='/reply')return {text:'Four.'}
+    return {audio:'ok'}
+  }
+  await voice.answer('Two plus two?',0)
+  const done=voice.player.onended
+  done()
+  done()
+  await new Promise(r=>setImmediate(r))
+  assert.equal(saved.length,1)
+  assert.equal(saved[0].interrupted,false)
+  assert.equal(saved[0].boundary,null)
+  voice.prefs.route={profile:'local'}
+  host.requestProfile=async(_,verb)=>verb==='session.transcript'?{session_id:'a',rows:[
+    {role:'assistant',row_id:81,text:'Four.',timestamp:Date.now()/1000}]}:{subagents:[]}
+  await app.desk.sync()
+  assert.equal(voice.phase,'Listening')
+})
+
+test('P5 sends only clear requests for work down the direct path',()=>{
+  const hint=Function('host',source+'\nreturn routeHint')({})
+  for (const words of ['Build a website for this.','Run the tests.','Review the pull request.', 'In the background, compare my drafts.']) {
+    assert.equal(hint(words,false,false),'chat',words)
+  }
+  for(const words of ['How do I build a website?', 'What is a repository?', 'Explain the word “run”.','Just how tall is it?', 'No.', 'Wait, make it shorter.']) {
+    assert.equal(hint(words,true,false),null,words)
+  }
+  assert.equal(hint('Include shipping.',true,false),'change')
+  assert.equal(hint('Make it shorter.',true,true),null)
+})
+
+test('P5 timestamps the first actual substantive start and excludes an acknowledgment',async t=>{
+  const {voice,app,event,ctx}=fixture()
+  const before=globalThis.Audio
+  t.after(()=>{app.stop();globalThis.Audio=before})
+  globalThis.Audio=class {play(){} pause(){} removeAttribute(){}}
+  ctx.rest=async path=>path==='/reply'?{text:'Four.'}:{audio:'ok'}
+  await voice.answer('What is two plus two?',0,performance.now()-50)
+  assert.equal(app.timings.rows[0].playback,undefined)
+  voice.player.onplaying()
+  voice.player.onplaying()
+  assert.equal(app.timings.rows.length,1)
+  assert.ok(app.timings.rows[0].playback>=50)
+  voice.player.onended()
+  await voice.answer('What is this project?',0,performance.now()-10)
+  await new Promise(r=>setImmediate(r))
+  voice.player.onplaying()
+  voice.player.onended()
+  assert.equal(app.timings.rows.filter(r=>r.playback!=null).length,1)
+  assert.doesNotMatch(JSON.stringify(app.timings.rows),/project|two|Four|live-a|local/)
+})
+
+test('extra P5 shortcuts are opt-in and a shortcut cannot rewrite the submitted words', async()=>{
+  const {app,voice,sent,ctx}=fixture()
+  let model=0
+  voice.speak=async(text,r,n)=>n?.delivered()
+  ctx.rest=async()=>{model++;return {route:'chat'}}
+  await voice.answer('Review the pull request.',0)
+  assert.equal(model,1)
+  voice.prefs.shortcuts=true
+  await voice.answer('Run the tests.',0)
+  assert.equal(model,1)
+  assert.deepEqual(sent,[['a','Review the pull request.'],['a','Run the tests.']])
+  app.stop()
+})
+
+test('a late decision and an unrelated yes never reach another chat',async()=>{
+  const {app,voice,event,change,sent,ctx}=fixture()
+  voice.speak=async(_,r,n)=>n.delivered()
+  event('message.complete',{text:'Should I include travel?'})
+  change()
+  ctx.rest=async()=>({route:'chat'})
+  await app.voice.answer('Yes.',0)
+  assert.deepEqual(sent,[])
+  app.stop()
+})
+
+test('P5 retains only 256 measurements, separates load and suppresses a sparse p95',()=>{
+  const {app}=fixture()
+  for (let i=0;i<270;i++) app.timings.record(app.timings.begin(undefined,i!==268),'chat')
+  assert.equal(app.timings.rows.length,256)
+  const report=app.timings.report()
+  assert.equal(report.length,2)
+  assert.match(report.find(x=>x.startsWith('Busy')),/ \/ /)
+  assert.doesNotMatch(report.find(x=>x.startsWith('Idle')), / \/ /)
+  app.stop()
+})
+
+test('an old native turn arriving after the replacement cannot disrupt the new one',()=>{
+  const {app,voice,event}=fixture()
+  const lines=[]
+  voice.speak=(_,r,n)=>{lines.push(n.line);n.delivered()}
+  event('message.start',{turn_id:'a1'})
+  event('message.start',{turn_id:'a2'})
+  event('message.complete',{turn_id:'a1',text:'Stale.'})
+  event('message.complete',{turn_id:'a2',text:'Ready.'})
+  assert.deepEqual(lines,['Ready.'])
+  app.stop()
+})
+
+test('busy chat defers two local writes in spoken order without resending to the composer',async()=>{
+  const {app,voice,ctx,sent}=fixture()
+  const writes=[]
+  let accept
+  ctx.rest=async(path,{body})=>{
+    assert.equal(path,'/exchange')
+    writes.push(body.nonce)
+    if(writes.length===1) return new Promise(resolve=>accept=resolve)
+    return {row:70+writes.length}
+  }
+  const first=app.desk.save(voice,{nonce:'u1'})
+  const second=app.desk.save(voice,{nonce:'u2'})
+  assert.deepEqual(writes,['u1'])
+  accept({row:71})
+  await Promise.all([first,second])
+  assert.deepEqual(writes,['u1','u2'])
+  assert.deepEqual(sent,[])
+  app.stop()
+})
+
+test('a native summary gets an unknown marker when audio has no ranges and no duplicate chat copy', async t=>{
+  const {app,voice,event,calls}=fixture()
+  const before=globalThis.Audio
+  t.after(()=>{app.stop();globalThis.Audio=before})
+  globalThis.Audio=class {play(){} pause(){} removeAttribute(){}}
+  event('message.complete',{text:'Here is the report.'})
+  await new Promise(r=>setImmediate(r))
+  voice.accept({candidate:true})
+  assert.equal(voice.cut.boundary,null)
+  assert.equal(voice.cut.seconds,null)
+  assert.ok(!calls.some(([path])=>path==='/exchange'))
 })

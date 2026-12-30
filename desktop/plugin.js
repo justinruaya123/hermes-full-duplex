@@ -281,7 +281,26 @@ class Voice {
       if (this.current()) this.stop('Check microphone access and audio support in Hermes Desktop.')
     }
   }
+  // Keep playback receipts distinct from generation and task completion.
+  finishSpeech(interrupted) {
+    const receipt=this.receipt
+    this.receipt=null
+    if (!receipt) return
+    const played=this.player?.played
+    const seconds=played?.length ? played.end(played.length-1) : null
+    const {content,boundary,words,answer,offset}=receipt
+    if (interrupted) this.cut={content,boundary,seconds}
+    if (words && answer) {
+      // A prefixed notice belongs to another turn. Never attach its time or
+      // words to this answer, or map a paraphrase back onto the native text.
+      const body={words,answer,interrupted,nonce:crypto.randomUUID(),
+        boundary:boundary===null ? null : Math.max(0,boundary-offset),
+        seconds:offset ? null : seconds}
+      this.desk.save(this,body)
+    }
+  }
   silence() {
+    this.finishSpeech(true)
     if (this.player) {
       this.player.onended = this.player.onerror = null
       this.player.pause()
@@ -316,6 +335,7 @@ class Voice {
     for (const sample of frame) power += sample * sample
     const level = Math.sqrt(power/frame.length)/32768
     const event = this.detector.frame(level)
+    if (this.detector.loud && !this.detector.quiet) this.lastVoiced=performance.now()
     if (this.phase === 'Listening' && this.meterTick++ % 3 === 0) {
       if (!this.turn && !this.detector.loud && this.desk) this.notice()
       this.meter(Math.min(1,level * 16))
@@ -341,6 +361,7 @@ class Voice {
     const turn = this.turn
     if (++turn.n > 930) return this.stop('That turn was too long. Try a shorter question.')
     const end = event === 'end'
+    if (end) turn.endpoint={at:performance.now(),lastVoiced:this.lastVoiced}
     if (this.mlx) {
       // Whisper takes complete snapshots. Never queue multiple speculative decodes.
       if (end) {
@@ -421,7 +442,7 @@ class Voice {
   }
   accept(turn) {
     if (this.draft) this.interrupted = this.draft
-    if (this.player) this.playingNotice?.delivered?.()
+    if (this.player) this.playingNotice?.delivered?.(false)
     this.playingNotice = null
     this.draft = null
     this.silence()
@@ -510,9 +531,9 @@ class Voice {
       return
     }
     if (!data.text?.trim()) { this.show({state:'Listening'}); this.notice(); return }
-    this.answer(data.text.trim(), turn.rev)
+    this.answer(data.text.trim(), turn.rev, turn.endpoint)
   }
-  async answer(text, revision) {
+  async answer(text, revision, endpoint) {
     if (!this.current(revision)) return
     const {provider,model} = this.prefs
     const interrupted = this.interrupted
@@ -530,18 +551,23 @@ class Voice {
       return
     }
     const job = native ? native.context(this.owner) : this.work?.active?.()
-    const correcting = native && working(job) && !interrupted && /^(?:just|instead|keep|make it|also|change|actually|add|include|use|no|wait)\b/i.test(text)
+    const timing=native?.timings.begin(endpoint,working(job))
+    const hint=native && routeHint(text,working(job),!!interrupted,!!this.prefs.shortcuts)
+    const decision=native?.decision(this.owner,text)
+    const correcting=hint==='change' && !decision
     const handoff = () => {
       if (!this.current(revision)) return
       this.holdNotices = false
       this.show({state:'Listening'})
       if (!this.desk.submit(this.owner,text)) {
+        native.timings.record(timing,'failed')
         this.hint = 'Couldn’t send to this chat. Check the connection.'
         this.hintUntil = Date.now()+4000
         this.show({state:'Listening',caption:this.hint})
         return
       }
-      const line = correcting ? 'Got it.' : /[?]$/.test(text) ? 'I’ll check.' : 'I’ll get back to you on that.'
+      native.timings.record(timing,correcting?'change':'chat')
+      const line = correcting || decision==='answer' ? 'Got it.' : /[?]$/.test(text) ? 'I’ll check.' : 'I’ll get back to you on that.'
       this.desk.acknowledge(this.owner,line,correcting)
     }
     const delegate = (goal, dispatch) => {
@@ -550,10 +576,18 @@ class Voice {
       return this.work.start(this.owner,goal,this.prefs,dispatch)
     }
     const goal = taskFrom(text)
-    if (native && (goal || correcting)) return handoff()
-    if (native && /\b(?:this|the current|our|my|selected) (?:project|repo(?:sitory)?|codebase|workspace|chat|folder|branch)\b/i.test(text)) {
-      return handoff()
+    if (decision==='unbound') {
+      this.show({state:'Listening'})
+      this.notice()
+      return
     }
+    if (decision==='blocked') {
+      this.hint='Use the decision controls in the owning chat.'
+      this.hintUntil=Date.now()+3500
+      this.show({state:'Listening',caption:this.hint})
+      return
+    }
+    if (hint || decision==='answer') return handoff()
     if (goal && this.work) return delegate(goal,'explicit')
     this.holdNotices = false
     this.show({state:'Replying…',caption:text})
@@ -569,10 +603,12 @@ class Voice {
         if (reply.route==='task' || reply.route==='chat' || reply.delegate || needsContext(reply.text)) return handoff()
       }
       if (allow_delegate && reply.delegate === true) return delegate(text,'router')
-      await this.speak(reply.text, revision, this.pendingNotice())
+      const started=native?.timings.record(timing,'quick')
+      await this.speak(reply.text, revision, this.pendingNotice(),native ? text : null,started)
     } catch {
       if (!this.current(revision)) return
       if (!native) return this.stop('The conversation model did not answer. Check Full Duplex settings.')
+      native.timings.record(timing,'failed')
       this.hint='The conversation model did not answer. Check Full Duplex settings.'
       this.hintUntil=Date.now()+5000
       this.show({state:'Listening',caption:this.hint})
@@ -590,7 +626,7 @@ class Voice {
     const job = this.pendingNotice()
     if (job) this.speak('', this.revision, job)
   }
-  async speak(text, revision, notice=null) {
+  async speak(text, revision, notice=null, words=null, started=null) {
     this.draft = text || null
     this.show({state:'Preparing audio',caption:text})
     try {
@@ -598,18 +634,39 @@ class Voice {
       const prefix = notice?.line ? notice.line + ' ' : 'Your background task is complete. '
       if (prefix.length + text.length > 4000) notice = null
       const content = notice ? (prefix + text).trim() : text
+      if (this.desk && (words || notice?.answer)) {
+        this.receipt={content,words,answer:text,offset:content.length-text.length,boundary:null}
+      }
       let player = this.prefs.voice === 'mac' && localPlayer(content)
       if (!player) {
         const result = await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
         if (!this.current(revision)) return
         player = new Audio(result.audio)
       }
+      if (notice?.valid && !notice.valid()) {
+        this.receipt=this.draft=null
+        this.show({state:'Listening'})
+        if (text) return this.speak(text,revision,null,words,started)
+        this.notice()
+        return
+      }
       this.playingNotice = notice
       if (!text && notice?.answer) this.draft = notice.answer
       this.player = player
       this.lastSpeech = content
+      const current=()=>this.player===player && this.current(revision)
+      player.onplaying = () => {
+        if (current() && started && !notice) started()
+      }
+      player.onboundary = event => {
+        const i=event.charIndex
+        if (!current() || !this.receipt || !Number.isInteger(i) || i<0 || i>content.length) return
+        this.receipt.boundary=Math.max(this.receipt.boundary || 0,i)
+        this.show({state:'Speaking',caption:content,boundary:this.receipt.boundary})
+      }
       player.onended = () => {
-        if (!this.current(revision)) return
+        if (!current()) return
+        this.finishSpeech(false)
         this.draft = null
         this.playingNotice = null
         this.echoUntil = Date.now()+800
@@ -623,7 +680,7 @@ class Voice {
         this.show({state:'Listening'})
         this.notice()
       }
-      player.onerror = () => { if (this.current(revision)) this.stop('Playback failed. Check the selected voice.') }
+      player.onerror = () => { if (current()) this.stop('Playback failed. Check the selected voice.') }
       this.show({state:'Speaking', caption:content})
       await player.play()
     } catch {
@@ -645,12 +702,14 @@ function localPlayer(content) {
   return {
     set volume(value) { if (value < 1) synth.pause?.(); else synth.resume?.() },
     play() {
+      utterance.onstart = ()=>this.onplaying?.()
+      utterance.onboundary = e=>this.onboundary?.(e)
       utterance.onend = ()=>this.onended?.()
       utterance.onerror = ()=>this.onerror?.()
       synth.speak(utterance)
     },
     pause() {
-      utterance.onend = utterance.onerror = null
+      utterance.onboundary = utterance.onend = utterance.onerror = null
       synth.cancel()
       if (synth.paused) synth.resume()
     },
@@ -662,6 +721,55 @@ const backchannel = text => /^(?:mhm|mm[- ]?hmm|uh[- ]?huh|hmm+)[.!?]*$/i.test(t
 
 function needsContext(text='') {
   return /\b(?:i (?:don['’]t|do not) (?:know|have|see)|i (?:can['’]t|cannot|am unable to) (?:see|tell|access|check|open)|i['’]m (?:not sure|unsure|drawing a blank)|which (?:project|file|repo)|could you (?:clarify|share|provide|paste))\b/i.test(text)
+}
+
+// Fast paths only select a destination. Hermes decides whether and how to act.
+function routeHint(text,busy=false,interrupted=false,shortcuts=true) {
+  if (taskFrom(text) || /\b(?:this|the current|our|my|selected) (?:project|repo(?:sitory)?|codebase|workspace|chat|folder|branch)\b/i.test(text)) return 'chat'
+  if (/^(?:wait[, ]+)?(?:please )?(?:make (?:it|that) (?:shorter|simpler)|say that again|repeat that)\b/i.test(text)) return null
+  if (busy && !interrupted && /^(?:update (?:the )?task|instead|keep|make it|also|change|actually|add|include|use|just(?! (?:how|why|what|when|wondering)))\b[ ,]+\S/i.test(text)) return 'change'
+  if (shortcuts && /^(?:please )?(?:run (?:the |my )?(?:tests?|build|linter)|(?:create|build|make) (?:a |an |the )?(?:website|web page|spreadsheet|file|pull request)|review (?:the |my )?(?:pull request|diff|code changes))\b/i.test(text)) return 'chat'
+  return null
+}
+
+// Monotonic client clock. Keep anonymous measurements in this window only.
+class Timings {
+  rows=[]
+  begin(endpoint,busy) {
+    const now=performance.now()
+    return {now,endpoint:endpoint?.at ?? endpoint ?? now,lastVoiced:endpoint?.lastVoiced,busy}
+  }
+  record(start,route) {
+    const now=performance.now()
+    const row={busy:start.busy,route,asr:start.now-start.endpoint,decision:now-start.now}
+    if (start.lastVoiced!=null) row.endpoint=start.endpoint-start.lastVoiced
+    this.rows.push(row)
+    if (this.rows.length>256) this.rows.shift()
+    return ()=>{
+      if (row.playback!=null) return
+      const playing=performance.now()
+      row.output=playing-now
+      row.playback=playing-(start.lastVoiced ?? start.endpoint)
+    }
+  }
+  report() {
+    const lines=[]
+    for (const busy of [false,true]) {
+      for (const route of ['quick','chat','change','failed']) {
+        const rows=this.rows.filter(r=>r.busy===busy && r.route===route)
+        if (!rows.length) continue
+        const values=[]
+        for (const [field,label] of [['endpoint','Endpoint'],['asr','ASR tail'],['decision','Decision'],['output','Audio startup'],['playback','To speech']]) {
+          const times=rows.map(r=>r[field]).filter(Number.isFinite).sort((a,b)=>a-b)
+          if (!times.length) continue
+          const at=q=>Math.round(times[Math.ceil(q*times.length)-1])
+          values.push(label+' '+at(.5)+(times.length>=100?' / '+at(.95):'')+' ms ('+times.length+')')
+        }
+        lines.push([busy?'Busy':'Idle',route,...values].join(' · '))
+      }
+    }
+    return lines
+  }
 }
 
 function taskFrom(text) {
@@ -876,6 +984,9 @@ function Settings({ctx, app}) {
   if (info) try { prepare(info,prefs) } catch (e) { warning = e.message }
   return h('section',{style:{display:'grid',gap:18,maxWidth:520,padding:16,fontSize:14}},
     select('Conversation model','talker',models),
+    h('label',null,h('input',{type:'checkbox',checked:!!prefs.shortcuts,
+      onChange:e=>save('shortcuts',e.target.checked)}),
+      ' Send clear build, review and test requests straight to Hermes chat'),
     select('Recognition','asr',[
       ['hermes','Hermes' + (info?.status.stt ? ' · ' + info.status.stt : '')],
       ['whisper','Local Whisper · English'],
@@ -891,6 +1002,10 @@ function Settings({ctx, app}) {
     select('Playback','voice',[
       ['hermes','Hermes' + (info?.status.tts ? ' · ' + info.status.tts : '')],
       ['mac','macOS system voice']]),
+    app.timings.rows.length>0 && h('details',null,
+      h('summary',{style:{cursor:'pointer'}},'Voice timings'),
+      h('p',null,'Median from this window. The 95th percentile appears at 100 samples. To speech runs from the last loud frame to playback start. It excludes acknowledgments.'),
+      ...app.timings.report().map(line=>h('p',{key:line},line))),
     warning && h('p',{role:'alert'},warning),
     info && (info.status.enrolled || (prefs.asr === 'nemotron' && info.status.speaker)) &&
       h(VoiceID,{ctx,app,status:info.status,key:connection+':'+profile+':'+chat,
@@ -921,15 +1036,25 @@ function Controls({app}) {
       h('path',{d:active?'M6 6H18V18H6Z':'M3 10v4m4.5-8v12M12 3v18m4.5-13v8M21 10v4'})),active?null:'Live')
 }
 
+function speechText(text,boundary) {
+  if (!Number.isInteger(boundary)) return text
+  return h('span',null,text.slice(0,boundary),h('span',{style:{opacity:0.54}},text.slice(boundary)))
+}
+
 function Strip({app}) {
-  const {error, state, caption, checking, local, level=0} = useVoice(app)
+  const cut=app.voice?.cut
+  const {error, state, caption, boundary, checking, local, level=0} = useVoice(app)
   if (!error && !state && !checking) return null
   return h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',fontSize:13}},
     state==='Listening' && h('span',{'aria-hidden':true,style:{display:'flex',alignItems:'center',height:18,gap:2}},
       [6,14,10,16,7].map((height,i)=>h('i',{key:i,style:{width:2,borderRadius:2,
         background:'currentColor',height:3+height*level,transition:'height 80ms'}}))),
     h('span',{role:error?'alert':'status',style:{flex:1,overflowWrap:'anywhere'}},
-      error || caption || state || 'Connecting…'),
+      error || (caption && speechText(caption,boundary)) || state || 'Connecting…'),
+    cut && h('details',{style:{maxWidth:'50%',maxHeight:114,overflow:'auto'}},
+      h('summary',{style:{cursor:'pointer'}},cut.boundary!=null ? 'Interrupted' :
+        cut.seconds!=null ? 'Interrupted at '+cut.seconds.toFixed(1)+' s' : 'Interrupted · position unknown'),
+      speechText(cut.content,cut.boundary)),
     local && h(Button,{size:'sm',onClick:()=>app.useLocal()},'Use once'),
     error && h(Button,{size:'sm',variant:'ghost',onClick:()=>app.stop()},'Dismiss'))
 }
@@ -951,6 +1076,58 @@ function nativeDesk(app) {
     if (!id) return
     return chats.get(id) || [...chats.values()].find(item=>item.owner.chat===id)
   }
+  const writes=new Map()
+  let queued=0
+  function save(voice,body) {
+    if (queued>=24) {
+      voice.hint='Chat storage is busy. This exchange was not saved.'
+      voice.hintUntil=Date.now()+5000
+      return
+    }
+    queued++
+    const key=voice.owner.key
+    const previous=writes.get(key)
+    const run=()=>writeExchange(voice,body)
+    const pending=(previous ? previous.then(run) : run()).finally(()=>{
+      queued--
+      if (writes.get(key)===pending) writes.delete(key)
+    })
+    writes.set(key,pending)
+    return pending
+  }
+  async function writeExchange(voice,body) {
+    const {owner,ctx}=voice
+    const item=find(owner.chat)
+    const chat=owner.stored
+    try {
+      if (!chat) throw Error('No stored chat')
+      for (let attempt=0;attempt<34;attempt++) {
+        const delay=attempt ? Math.min(500 * 2**(attempt-1),10000) : 0
+        if (delay) await new Promise(resolve=>setTimeout(resolve,delay))
+        const active=snapshot()
+        if (active.name!==owner.name || active.connection!==owner.connection) return
+        const response=await ctx.rest('/exchange',{method:'POST',timeoutMs:8000,
+          body:{...body,profile:owner.name,chat}})
+        if (response.busy) {
+          if (!attempt && voice.current()) {
+            voice.hint='Saving after the current chat turn.'
+            voice.hintUntil=Date.now()+2500
+          }
+          continue // Only an explicit pre-write refusal is retryable.
+        }
+        if (!response.row) throw Error('No receipt')
+        if (item) item.saved=[...(item.saved || []).slice(-15),response.row]
+        if (snapshot().key===owner.key && !host.state.busyBySession?.get()?.[owner.chat]) {
+          host.openSession?.(chat,{profile:owner.name,refreshInPlace:true})?.catch(()=>{})
+        }
+        return
+      }
+    } catch { /* An uncertain write is never resubmitted. */ }
+    if (voice.current()) {
+      voice.hint='Couldn’t confirm this reply was saved. Check the chat.'
+      voice.hintUntil=Date.now()+5500
+    }
+  }
   function submit(owner,text) {
     if (!owner.chat || owner.key!==snapshot().key || !text.trim() || /^\s*\//.test(text)) return false
     try {
@@ -959,7 +1136,9 @@ function nativeDesk(app) {
   }
   function acknowledge(owner,line,correcting) {
     const item=find(owner.chat)
+    item.question=null
     if (correcting) {
+      item.correction={turn:item.turn,children:new Set(item.children)}
       item.token=item.update=null
       item.result=''
     }
@@ -967,6 +1146,13 @@ function nativeDesk(app) {
     item.updating=true
     repaint()
     app.voice.notice()
+  }
+  function decision(owner,text) {
+    if (!/^(yes|no|yes please|no thanks|oo|hindi)[.!?]*$/i.test(text)) return
+    const item=find(owner.chat)
+    if (item?.input) return 'blocked'
+    if (item?.question>Date.now()) return 'answer'
+    return 'unbound'
   }
   function context(owner) {
     const item=find(owner.chat)
@@ -982,6 +1168,11 @@ function nativeDesk(app) {
     const here=app.owner?.key===item.owner.key
     const text=here ? publicUpdate(raw) : ''
     if (text && item.last===text && item.failed===(kind==='failed')) return
+    if (kind==='progress' && !importantUpdate(text)) {
+      item.result=text.slice(0,1500)
+      return
+    }
+    item.question=null
     item.ack=null
     item.last=text
     item.kind=kind
@@ -1005,7 +1196,7 @@ function nativeDesk(app) {
       if (item.token!==token || app.voice!==voice || !voice.current()) return
     }
     item.token=null
-    item.update={kind,text:line}
+    item.update={kind,text:line,question:here && /[?]$/.test(text)}
     repaint()
     voice.notice()
   }
@@ -1028,6 +1219,9 @@ function nativeDesk(app) {
     const failed=['error','failed','timeout'].includes(p.status)
     switch (e.type) {
       case 'message.start':
+        if (p.turn_id && item.turn===p.turn_id) break
+        item.turn=p.turn_id
+        item.question=null
         item.last=''
         item.updating=true
         break
@@ -1039,6 +1233,10 @@ function nativeDesk(app) {
         break
       case 'subagent.complete':
         item.children.delete(p.subagent_id)
+        if (item.correction?.children.has(p.subagent_id) && app.owner?.key===item.owner.key) {
+          app.voice.hint='The task ended. Check whether your change was included.'
+          app.voice.hintUntil=Date.now()+5000
+        }
         // Hermes follows the child event with its public, user-facing reply.
         item.updating=false
         item.awaiting=Date.now()+30000
@@ -1047,6 +1245,7 @@ function nativeDesk(app) {
       case 'clarify.request':
       case 'approval.request':
         item.ack=null
+        item.question=null
         item.input = {kind:'input',id:p.prompt_id}
         break
       case 'request.cancel':
@@ -1059,6 +1258,17 @@ function nativeDesk(app) {
       case 'message.complete':
       case 'background.complete': {
         const interim=e.type==='message.interim'
+        const turn=p.turn_id || p.persisted_turn?.turn_id
+        if (turn && item.turn && turn!==item.turn) break
+        if (item.correction?.turn && (turn || item.turn)===item.correction.turn && !failed) {
+          if (!interim) {
+            item.updating=false
+            item.row=Math.max(item.row,p.persisted_turn?.final_assistant_row_id || 0)
+            item.awaiting=Date.now()+30000
+          }
+          break
+        }
+        if (!interim) item.correction=null
         item.updating=interim
         if (p.paused || ['interrupted','cancelled'].includes(p.status) || p.partial) {
           item.token=item.update=item.ack=null
@@ -1098,7 +1308,7 @@ function nativeDesk(app) {
       if (app.voice!==voice || !voice.current() || seq!==item.seq || transcript.session_id!==id) return
       if (roster?.subagents) item.children=new Set(roster.subagents
         .filter(child=>['running','queued'].includes(child.status)).map(child=>child.subagent_id))
-      const row=transcript.rows?.findLast(r=>r.role==='assistant' && r.text && !r.tool_calls?.length &&
+      const row=transcript.rows?.findLast(r=>r.role==='assistant' && r.text && !item.saved?.includes(r.row_id) && !r.tool_calls?.length &&
         (!r.display_kind || r.display_kind==='message'))
       if (!row || row.row_id<=item.row) return
       item.row=row.row_id
@@ -1119,15 +1329,18 @@ function nativeDesk(app) {
           note.kind==='input' ? 'I need your input in ' + place + '.' :
           note.kind==='failed' ? 'Something needs attention in ' + place + '.' :
           'I’ve left a reply in ' + place + '.'
-        return {line,answer:here && note.kind==='reply' ? note.text : null, delivered() {
-          if (item[key]===note) item[key]=null
+        const valid=()=>item[key]===note
+        return {line,valid,answer:here && key==='update' ? note.text : null, delivered(finished=true) {
+          if (!valid()) return
+          if (finished && here && note.question && /[?]$/.test(line)) item.question=Date.now()+30000
+          item[key]=null
           repaint()
         }}
       }
     }
   }
   return {
-    watch,submit,event,pending,context,acknowledge,sync,
+    watch,submit,event,pending,context,acknowledge,sync,save,decision,timings:app.timings,
     roster() {
       return [...chats.values()].map(({owner,label,input,update,seq,epoch,updating,since,row,children})=>({
         owner,label,input,since,row,children,update:update && {kind:update.kind},seq,epoch,updating
@@ -1147,7 +1360,7 @@ function nativeDesk(app) {
       const item=find(owner.chat)
       if (!item) return
       if (item.update || item.token) item.update={kind:item.kind}
-      item.token=item.ack=null
+      item.question=item.token=item.ack=null
       item.last=item.result=''
     },
     lit(id) {
@@ -1157,6 +1370,10 @@ function nativeDesk(app) {
     subscribe(fn) { listeners.add(fn);return ()=>listeners.delete(fn) },
     clear() { chats.clear();repaint() }
   }
+}
+
+function importantUpdate(text) {
+  return /[?]|\b(?:blocked|failed|cannot|can’t|missing|need your|changed|instead|requires|ready|found|discovered|problem|conflict)\b/i.test(text)
 }
 
 function publicUpdate(raw) {
@@ -1183,7 +1400,7 @@ function Glow({app}) {
 
 function session(ctx) {
   const app = {
-    state:{}, vocabulary:new Vocabulary(), listeners:new Set(),
+    state:{}, timings:new Timings(), vocabulary:new Vocabulary(), listeners:new Set(),
     show(value) {
       app.state = value
       for (const listener of app.listeners) listener(value)

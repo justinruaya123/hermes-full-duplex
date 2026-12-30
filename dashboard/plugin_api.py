@@ -794,7 +794,8 @@ def reply(question: Question):
             messages = [{"role": "user", "content": (
                 "Rewrite my own report below as one short spoken update for me to say "
                 "to the user. Do not reply to the report. Use only the facts given. "
-                "No recommendations, follow-up offers, questions or new actions. "
+                "Keep an explicit pending decision as a single short question. "
+                "No added questions, offers, recommendations or new actions. "
                 "Example input: Built the page. 7 tests pass. "
                 "Example output: Your page is ready and all seven tests passed. "
                 "Now rewrite this report: " + source
@@ -884,6 +885,53 @@ def chat_terms(request: TermRequest):
 class Lookup(BaseModel):
     chat: str = Field(min_length=1, max_length=200)
     nonce: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
+
+
+class Exchange(Profile, Lookup):
+    words: str = Field(min_length=1, max_length=4000)
+    answer: str = Field(min_length=1, max_length=4000)
+    interrupted: bool = False
+    boundary: int | None = Field(default=None, ge=0, le=4000)
+    seconds: float | None = Field(default=None, ge=0, le=3600)
+
+
+@router.post("/exchange")
+def save_exchange(request: Exchange):
+    """Append a quick voice exchange without starting a Hermes prompt turn."""
+    from persistence.conversation.messages import NewMessage
+    from persistence_assembly import open_persistence, profile_scope
+
+    home = owner()
+    if request.profile != (home.name if home.parent.name == "profiles" else "default"):
+        raise HTTPException(403, "Return to the original profile.")
+    answer = request.answer
+    if request.interrupted:
+        marker = "position unknown"
+        if request.boundary is not None:
+            # Web Speech reports UTF-16 offsets, including surrogate pairs.
+            prefix = answer.encode("utf-16-le")[:request.boundary * 2].decode("utf-16-le", "ignore")
+            marker = f"near word {len(prefix.split()) + 1}"
+        elif request.seconds is not None:
+            marker = f"at {request.seconds:.1f} s"
+        answer += f"\n\n*Interrupted · {marker}*"
+    uid = "live-" + request.nonce
+    with open_persistence(profile_scope(home=home)) as store:
+        chat = store.sessions.get(request.chat)
+        if not chat or chat.source != "local":
+            raise HTTPException(404, "Local chat unavailable.")
+        lease = dict(session_id=request.chat, holder=secrets.token_hex(16))
+        if not store.coordination.try_acquire_turn_lease(**lease, ttl_seconds=5):
+            return {"busy": True}
+        try:
+            batch = store.messages.append_batch(request.chat, [
+                NewMessage(role="user", content=request.words,
+                           message_uid=uid + "-u", restored_from_store=True),
+                NewMessage(role="assistant", content=answer,
+                           message_uid=uid + "-a", restored_from_store=True),
+            ], turn_lease_holder=lease["holder"])
+            return {"row": batch.outcomes[-1].id}
+        finally:
+            store.coordination.release_turn_lease(**lease)
 
 
 class Work(Lookup):
