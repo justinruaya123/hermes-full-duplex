@@ -481,7 +481,7 @@ class Voice {
     // Only fixed phrases from local synthesis. Never cache a conversation.
     if (!this.prefs.output || this.prefs.voice!=='mac') return
     this.cueAudio=new Map()
-    for (const content of Object.values(cues)) {
+    for (const content of this.prefs.predictive ? [cues.followup] : Object.values(cues)) {
       if (!this.current() || !this.stream) return
       try {
         const result=await this.post('/speak',{role:'assistant',voice:'mac',content})

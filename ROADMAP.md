@@ -6,11 +6,13 @@
 
 ## Review · 31 December 2026
 
+**P5.1 · Installed for trial.** The [same-Mac rerun](docs/DUPLEX_BENCH.md) reduced warm short-answer playback from 1,987 to 787 ms median on three WAV replays. The natural conversation clip still took 2.01 s. First captions were 96 ms slower on the three warm repeats. A separate load spike raised warm latency to 3.52 s median. Verify the default speech output and an enrolled speaker under sustained load. Resolve the failed long-answer and native handoff controls before qualifying P5.1. P3.1 remains on hold.
+
 **Keep P2 as the release gate.** The integrated Mac build has the native Talk to Hermes entry, chat routing, Voice ID, Smart Turn and optional predictive listening. The [Mac benchmark](docs/duplex-bench.html) exposed unanswered turns under load. Keep Freefall closed for this work.
 
 | Order | Work | Evidence needed to advance |
 | --- | --- | --- |
-| 1 · P1 and P5 | Restore reliable answers. Measure decoder backlog, final transcript, first useful Qwen reply and playback separately. Compare cold and warm starts on the default output and the WAV path. | All clean controls answer within the eight-second test window. A cue or an empty handoff counts as a miss. Report failures before latency. |
+| 1 · P1 and P5 | Retest the four clean controls with an isolated native chat. Trace first captions and decoder backlog while a real child runs. Compare cold and warm starts on the default output and the WAV path. | All clean controls answer within the eight-second test window. A cue or an empty handoff counts as a miss. Report failures before latency. |
 | 2 · P3 | Separate holding a thought, listening to the user and recognizing a listener sound while Hermes speaks. Compare the current rule with a learned incoming backchannel detector. | Replay the same interruptions and acknowledgments, then test the enrolled user with taps, echo and a second speaker. Keep corrections responsive. Score cue timing separately on long turns. |
 | 3 · P2 and P4 | Repeat the native chat demo with a real child. Switch projects, steer the same child, reconnect and finish a follow-up. | One correct steering event, one saved answer in the owning chat, one spoken update, no duplicate job and no context crossing projects. |
 | 4 · P5 | Repeat with prediction off and on, idle and busy, across supported language paths. | Only publish p95 after 100 eligible samples per condition. The proposed targets are under 1 s to useful speech and under 250 ms from qualified interruption to silence. Report missed responses separately. |

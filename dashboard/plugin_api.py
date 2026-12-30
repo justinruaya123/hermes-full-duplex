@@ -9,6 +9,7 @@ import tempfile
 from functools import lru_cache
 import re
 import secrets
+import struct
 import wave
 from contextlib import suppress
 from importlib.util import find_spec
@@ -674,6 +675,7 @@ class Nemotron:
                     str(NEMOTRON / "env/bin/python"), "-I", "-B", "-u",
                     str(Path(__file__).with_name("nemotron_worker.py")),
                     str(NEMOTRON / "model"),
+                    *([] if reserve else ["--warm"]),
                     env={"HOME": str(Path.home()), "HF_HUB_OFFLINE": "1",
                          "PATH": "/usr/bin:/bin:/opt/homebrew/bin"},
                     stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
@@ -686,8 +688,7 @@ class Nemotron:
         if self.process is None:
             self.process = await self.worker(reserve=True)
         proc = self.process
-        request = {"audio": base64.b64encode(data).decode(), "end": end}
-        proc.stdin.write(json.dumps(request).encode() + b"\n")
+        proc.stdin.write(struct.pack(">I?", len(data), end) + data)
         await proc.stdin.drain()
         reply = json.loads(await asyncio.wait_for(proc.stdout.readline(), 20))
         if not isinstance(reply, str) or len(reply) > 4000:

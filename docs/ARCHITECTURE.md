@@ -97,7 +97,11 @@ flowchart TD
     Cue -.-> Speech
     Gate -->|Verified| Reply["Foreground reply or approved handoff"]
     Reply --> Speech["One speech scheduler"]
-    Speech --> Device["Cancelable playback on selected output"]
+    Speech -->|Default macOS voice| Browser["Local Web Speech"]
+    Speech -->|WAV needed| Render["Session AVFoundation renderer or installed system WAV route"]
+    Browser --> Device["Cancelable playback on selected output"]
+    Render --> Device
+    Speech -->|Other configured voice| Device
     Device -->|Reported boundary or unknown| Marker["Playback marker"]
     Marker --> History["Quick exchange in the owning thread"]
     Reply -->|Complete quick answer| History
@@ -105,6 +109,8 @@ flowchart TD
 ```
 
 **Implemented in 0.2.1.** Validate the local profile and model before asking for microphone access. When both speech selections follow Hermes and Apple workers are missing, offer **Use once** only when English Whisper and macOS synthesis are available. It changes no saved preferences. Switching chats ends capture and invalidates late output. A completed “Stop talking” utterance ends the reply quietly. Speaker and addressee verification remain P3 work.
+
+**D9 · P5.1.** The helper warms local recognition and imports provider code while the user speaks. Verified PCM streams through a length-prefixed pipe. The decoder keeps weights between turns, creates fresh state per turn and exits after 120 seconds idle. Default macOS output can use Web Speech directly. For WAV output the optional per-connection renderer serializes utterances, produces PCM16 in memory and exits on disconnect. Desktop still controls playback, selected sink and interruption. [Measurements and limits](DUPLEX_BENCH.md).
 
 **Local update to D9.** Talk to Hermes is the activation gesture on the integrated build. Configured sessions start after validation. Errors offer recovery and macOS controls first-use microphone permission. Settings show conversation, background, recognition and playback choices. The local MLX command provider accepts rolling audio snapshots for revisable text. Nemotron uses a local Silero gate before opening an offline MLX streaming decoder. Captions are provisional on both paths. Only the final pass may dispatch a turn.
 
@@ -497,7 +503,7 @@ The sequence below is provisional. Each step needs a failing behavioral test bef
 | A8 · Minimize | Minimize and restore mid-phrase, press stop from the mirror, disconnect and inject a delayed control. | One audio stream. No repeated words or unintended microphone activation. Stale controls have no effect. |
 | A9 · Independence | Run every configured decision mode with Freefall absent and active. Perform one approved fixture operation with Hermes alone, then disconnect Freefall during a separate operation. | No calls to the disabled endpoint. No route change, duplicate input or cross-provider permission reuse. Report failures and the selected latency profile. |
 
-**Proposed targets for review.** Measure from end of user speech to first substantive audible reply, and from both overlap onset and qualified interruption to audible silence. Report p50 and p95, dropped audio, false interruptions, missed interruptions and incorrect job routing. Start with the ME3 hypotheses of under 1 second p95 to substantive reply and under 250 ms p95 from a qualified interruption to silence. Freeze the targets before held-out trials and collect at least 100 eligible samples per claimed p95 group. There are no measurements for this plugin yet.
+**Proposed targets for review.** Measure from end of user speech to first substantive audible reply, and from both overlap onset and qualified interruption to audible silence. Report p50 and p95, dropped audio, false interruptions, missed interruptions and incorrect job routing. Start with the ME3 hypotheses of under 1 second p95 to substantive reply and under 250 ms p95 from a qualified interruption to silence. Freeze the targets before held-out trials and collect at least 100 eligible samples per claimed p95 group. See the [P5.1 trials](DUPLEX_BENCH.md). The acoustic targets remain open.
 
 ### R32 · Mac speakerphone, English and Taglish
 

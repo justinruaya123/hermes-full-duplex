@@ -2,9 +2,90 @@
 
 [Scorecard](duplex-bench.html) · [Roadmap](../ROADMAP.md) · [Predictive model](PREDICTIVE_BACKCHANNELS.md) · [Earlier trials](VOICE_TRIALS.md)
 
-Hermes Full Duplex `1282500` on an M2 MacBook Air, 16 GB. The integrated Desktop profile has Voice ID, Nemotron streaming English, Smart Turn v3.2, Streaming Turn v0.7, Qwen4-35B-A3B and macOS speech enabled. Prediction remains opt-in. No Freefall. No microphone capture or room playback in these measurements.
+Original runtime `1282500` on an M2 MacBook Air, 16 GB. The integrated Desktop profile has Voice ID, Nemotron streaming English, Smart Turn v3.2, Streaming Turn v0.7, Qwen4-35B-A3B and macOS speech enabled. Prediction remains opt-in. No Freefall. No microphone capture or room playback in these measurements.
 
-## One timed round
+## P5.1 · Response latency on the same Mac
+
+**Current result.** All five prediction-enabled replays produced correct spoken answers through the silent playback callback. Three warm replies took 779–840 ms. Two first replies took 1.89 and 2.00 seconds. No live mic, speakers, native chat writing or subagent ran in these tests. The result applies to the loopback WAV path. Desktop's Web Speech path for system default output is unchanged and requires a separate acoustic measurement.
+
+### Isolating the delay
+
+The earlier 15.918 s warm median occurred under substantial machine load. A clean rerun on the same code at `8140d03` returned a 1.987 s warm median before optimization. The exact source of the system slowdown remains unresolved. Slow packets had prevented serial processing from keeping up with the incoming stream. One previously logged packet took 2.156 s and the text for an earlier question arrived during the next trial. The second warm-up decode on the earlier run took 8.680 s versus 208 ms in the fresh baseline.
+
+The persistent bottleneck was the system WAV route. Invoking `/usr/bin/say` independently on the same short phrase took 1.52 and 1.49 s. The previous route spawned it for every utterance and wrote each WAV to a temporary directory. The optimized local WebSocket uses one AVFoundation renderer per connection, started on demand. It returns in-memory 16 kHz mono PCM16 WAV. Desktop retains all playback and interruption control. The pinned output in predictive mode prepares only the one eligible cue. The browser and unaccelerated REST output remain available.
+
+The first invocation after installing the isolated wheels took 6.24 s to prepare audio. Subsequent fresh processes took 841–889 ms in the paired test. After deployment, a direct installed-service check generated three WAVs in 811, 29 and 31 ms. A local Whisper base check recovered the expected words from all six independent synthesized samples, allowing numeric formatting. These are synthesis and round-trip intelligibility probes. Speaker quality, acoustic latency and echo remain open.
+
+### Paired short questions
+
+Same paced English clips and synthetic enrollment as the earlier run below. Two fresh helpers each received a color question. The second then received week, color and week. The baseline used the second sequence only. Warm median improvement was 60.4%. Cold means a newly started helper with the usual session warm request, without a system cache purge.
+
+| Milliseconds | First caption | Endpoint | ASR tail | Talker | WAV preparation | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline first | 1540 | 448 | 59 | 1932 | 1560 | 3999 |
+| Baseline warm median | 619 | 448 | 121 | 179 | 1236 | 1987 |
+| P5.1 A1 · color | 1579 | 448 | 84 | 577 | 889 | 1998 |
+| P5.1 B1 · color | 746 | 448 | 86 | 513 | 841 | 1888 |
+| P5.1 B2 · week | 714 | 448 | 118 | 180 | 41 | 787 |
+| P5.1 B3 · color | 748 | 448 | 82 | 251 | 60 | 840 |
+| P5.1 B4 · week | 715 | 448 | 114 | 175 | 42 | 779 |
+| P5.1 warm median | 715 | 448 | 114 | 180 | 42 | 787 |
+
+First caption starts at detected onset. Total starts at the controller's estimated last voiced frame. Warm first captions regressed by 96 ms on these three repeats. One cold recognition request took 917 ms with 896 ms of incoming audio accumulated while waiting. The next batch caught up. Across the 54 warm packets, median round trip was 42.5 ms and the maximum was 116 ms. No p95 claim.
+
+### Recurrence under system load
+
+The same four-turn script ran again during a later load spike. One-minute load averaged 59.66 at launch and reached 91.73 during the trial. A Python control sum over ten million integers went from 76 ms under lighter load to 3.13 s, then 409 ms as load eased. This points to system-wide scheduling or throughput pressure. It does not identify a specific process or establish thermal throttling. Low Power Mode was off and the OS reported fair thermal state in a spot check. The spike coincided with a separate headless layout check, and continued after that process exited.
+
+| Loaded replay | Turn close | ASR tail | Talker | WAV | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First color question | 699 ms | 11852 ms | 7434 ms | 6638 ms | 26.62 s |
+| Week | 2368 ms | 3932 ms | 233 ms | 123 ms | 6.66 s |
+| Color | 480 ms | 691 ms | 273 ms | 263 ms | 1.71 s |
+| Week | 1408 ms | 1847 ms | 193 ms | 72 ms | 3.52 s |
+
+All four answers were correct. The warm median total rose to 3.52 s. On the first question a 640 ms packet took 8.78 s to return and the next batch carried 1.28 s of audio. That round trip includes gate verification, initialization and decoding. The trace cannot assign all of it to MLX. Keep this condition separate from the lighter-load median. P5.1 still needs a sustained-load check with the native client.
+
+### Nemotron comparison
+
+The worker accepts length-prefixed raw PCM and an end flag instead of JSON with base64. A warm launch exercises the lazy encoder on 640 ms of zeros and discards its session. The helper loads Python dependencies in parallel without model discovery or a provider request. Chat routing, speaker threshold and Smart Turn policy stay unchanged.
+
+We compared three supported lookahead values at fixed left context 56. Each pass used the first six v1 interruption contexts, their six cut-ins, six v1.5 listener overlaps and six v1.5 interruption overlaps. First clip repeated once for warm-up and excluded. PCM was fed in 160 ms steps with 448 ms trailing silence and no Voice ID gate. The first-text column measures input duration consumed. The compute column measures offline processing cost per clip. Edits are lowercase word Levenshtein errors against 182 reference words after punctuation normalization. This convenience sample is too small to claim a general accuracy advantage.
+
+| Right context | Word edits | First text median | Finalize median | Compute median |
+| --- | ---: | ---: | ---: | ---: |
+| 6 · previous | 19 | 1280 ms | 54 ms | 347 ms |
+| 3 · selected | 12 | 1120 ms | 46 ms | 455 ms |
+| 0 | 16 | 1120 ms | 70 ms | 1457 ms |
+
+Three had the lowest sample error count with a shorter median input window. It increased compute relative to six. Verify caption timing and decoder headroom under sustained load before broad adoption.
+
+### Matched course replay
+
+Three rounds used the same seed 231, scorer, bridge, waveform format, 10 cases and four matched controls described below. The baseline ran the unchanged plugin again at lower system load. The intermediate candidate precedes background Python imports. The final run also logged packet duration and request failures. These are individual observations. Model and routing outputs can vary. No judge was used. The gateway was restarted during the last run, which used its own isolated helper. The two endpoint samples and the first interruption each have just one trial per run.
+
+| Scenario | Fresh baseline | Intermediate | Final build |
+| --- | ---: | ---: | ---: |
+| Synthetic and natural pauses, premature speech | 0/2 | 0/2 | 0/2 |
+| Natural turn to audio | 4.00 s | 1.92 s | 2.01 s |
+| v1 interrupt to silence, live trace | 1.21 s | 1.05 s | 0.99 s |
+| v1 interruption end to response | 3.61 s | 1.82 s | 1.76 s |
+| v1.5 interrupt to silence | 1.28 s | 0.96 s | 0.96 s |
+| v1.5 interruption end to response | 2.67 s | 0.88 s | No return |
+| v1.5 clean interruption control | 4.36 s | 1.67 s | 1.83 s |
+| Other three v1.5 clean answers | 0/3 | 0/3 | 0/3 |
+| False replies to idle side talk | 1/1 | 1/1 | 1/1 |
+| False replies to TV | 0/1 | 0/1 | 0/1 |
+
+The final v1.5 correction asked about a prior dinner decision. The controller requested chat context and the isolated bridge rejected the handoff. The same safeguard prevented execution of the calendar and TV requests in their main and control trials. The machine translation request failed at the talker. Two isolated follow-ups reproduced output validation failures, one truncated and one invalid long reply. Endpoint changes or faster synthesis alone cannot resolve these misses. Keep the output checks in place. Test a bounded spoken handoff for long replies with the real native chat separately.
+
+**Release decision.** P5.1 changes are installed for trial. The warm short-answer target looks plausible. The response and interruption targets remain unqualified and P3.1 remains deferred. Repeat the enrolled speakerphone trial in a disposable chat with a real child, compare Web Speech and pinned WAV, and capture idle and busy distributions.
+
+---
+
+## Historical baseline under load
+
+### One timed round
 
 The [AI231 adaptation](https://github.com/trueshotjames/ai231-me3-full-duplex-benchmarking/blob/57eaddbc188ce9a19b8fd002b575f703426956f4/docs/METHOD.md) at `57eaddb` uses [Lin et al. v1](https://arxiv.org/abs/2503.04721), [v1.5](https://arxiv.org/abs/2507.23159) and course false-turn controls. This is a diagnostic run on a subset, unsuitable for leaderboard comparison. Natural clips derive from Reece et al., [CANDOR](https://doi.org/10.1126/sciadv.adf3197), CC BY-NC 4.0. Follow the [data terms](https://github.com/trueshotjames/ai231-me3-full-duplex-benchmarking/blob/57eaddbc188ce9a19b8fd002b575f703426956f4/datasets/DATA_LICENSES.md). No audio is included here.
 

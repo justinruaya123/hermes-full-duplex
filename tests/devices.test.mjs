@@ -134,3 +134,12 @@ test('no speculative speech calls for remote providers or system output',async t
   await voice.warmCues()
   assert.deepEqual(events,[])
 })
+
+test('predictive mode only prepares the one allowed listener cue',async t=>{
+  const {voice}=fixture(t,{voice:'mac',output:'desk',predictive:true})
+  voice.stream={}
+  const phrases=[]
+  voice.post=async(path,body)=>{phrases.push(body.content);return {audio:'local'}}
+  await voice.warmCues()
+  assert.deepEqual(phrases,['Hmm.'])
+})

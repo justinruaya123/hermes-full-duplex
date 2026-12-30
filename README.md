@@ -76,6 +76,19 @@ The user LaunchAgent `local.hermes.full-duplex` starts at login. It opens no mic
 
 Run the same command with `disable` to unload and remove the service before uninstalling. Run `enable` again after updating the helper or changing provider environment variables. Without the service, or with other speech combinations or profiles, Live uses the existing gateway routes.
 
+### Optional low-latency macOS WAV output
+
+On the local helper, use the same Hermes Python environment as the LaunchAgent. P5.1 was tested on arm64 Python 3.14 with PyAV and NumPy present. Install the optional AVFoundation binding separately from the managed Hermes environment.
+
+```sh
+"$HERMES_PYTHON" -c 'import av, numpy'
+uv pip install --python "$HERMES_PYTHON" --only-binary=:all: --target "$HOME/.hermes/voice/mac-speech/lib" pyobjc-framework-AVFoundation==13.1
+```
+
+The next Live connection detects that directory. The renderer starts on first WAV demand and is released on disconnect. It never owns playback. Remove the directory from that location to select the original system WAV generator on a new connection. A configured renderer failure surfaces as an error. Default Web Speech and REST synthesis are unchanged. Update the Nemotron worker and plugin API together and reload the helper and gateway before starting a turn. See the [timing report](docs/DUPLEX_BENCH.md).
+
+### Recognition options
+
 | Recognition | Setup and boundaries |
 | --- | --- |
 | Hermes | Default. Uses the profile’s configured transcription provider on a completed turn and the configured voice for replies. Check those providers’ privacy settings. |

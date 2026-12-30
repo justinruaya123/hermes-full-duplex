@@ -136,3 +136,41 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
                 terms = await self.call(ws, "context.terms", dict(profile="default", chat=chat))
                 self.assertEqual("MLX" in terms["data"]["terms"], chat == "a")
             await ws.close()
+
+    async def test_imports_warm_once_without_blocking_input_or_contacting_talker(self):
+        import threading
+
+        done = threading.Event()
+        stream = AsyncMock()
+        with patch.object(realtime, "warm_imports", side_effect=lambda: done.wait(4)) as load, \
+                patch.object(api, "warm", return_value={}), \
+                patch.object(api, "Nemotron", return_value=stream), \
+                patch.object(api, "reply") as answer:
+            ws = await self.dial()
+            try:
+                async with asyncio.timeout(2):
+                    await self.call(ws, "session.warm")
+                    await self.call(ws, "session.warm")
+                    result = await self.call(ws, "turn.start", {"asr": "nemotron"})
+                    self.assertIn("id", result["data"])
+                load.assert_called_once()
+                answer.assert_not_called()
+            finally:
+                done.set()
+                await ws.close()
+
+    async def test_connection_owns_renderer_but_never_plays_audio(self):
+        with patch.object(realtime, "MAC_LIB"), \
+                patch.object(realtime, "MacVoice") as factory:
+            voice = factory.return_value = AsyncMock()
+            voice.render.return_value = "local"
+            ws = await self.dial()
+            for text in ("one", "two"):
+                result = await self.call(ws, "speech.create", {
+                    "content": text, "role": "assistant", "voice": "mac"})
+                self.assertEqual(result["data"], {"audio": "local"})
+            factory.assert_called_once()
+            self.assertEqual(voice.render.await_count, 2)
+            await ws.close()
+            await asyncio.sleep(0)
+            voice.close.assert_awaited_once()

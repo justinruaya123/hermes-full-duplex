@@ -1,6 +1,7 @@
 """Single-user, default-profile Live transport. No microphone or tool access."""
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -8,6 +9,9 @@ import os
 import re
 import secrets
 import struct
+import sys
+from contextlib import suppress
+from importlib import import_module
 from pathlib import Path
 
 from websockets.asyncio.server import serve
@@ -22,6 +26,51 @@ else:
 HOME = Path.home() / ".hermes"
 DATA = Path.home() / "Library/Application Support/Hermes/plugin-files/data/hermes-full-duplex"
 HEADER = struct.Struct("!IIB")
+
+
+MAC_LIB = Path.home() / ".hermes/voice/mac-speech/lib"
+
+
+class MacVoice:
+    """One renderer for this Live connection, with one in-flight utterance."""
+
+    def __init__(self):
+        self.process = None
+        self.lock = asyncio.Lock()
+
+    async def close(self):
+        proc, self.process = self.process, None
+        if proc is not None:
+            if proc.returncode is None:
+                with suppress(ProcessLookupError):
+                    proc.kill()
+            await proc.wait()
+
+    async def render(self, text):
+        async with self.lock:
+            try:
+                async with asyncio.timeout(20):
+                    if self.process is None or self.process.returncode is not None:
+                        self.process = await asyncio.create_subprocess_exec(
+                            sys.executable, "-I", "-B", str(Path(__file__).with_name("mac_voice.py")),
+                            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                            stderr=asyncio.subprocess.DEVNULL,
+                            env={"HOME": str(Path.home()), "PATH": "/usr/bin:/bin"},
+                        )
+                    proc = self.process
+                    proc.stdin.write(json.dumps(text).encode() + b"\n")
+                    await proc.stdin.drain()
+                    size, = struct.unpack(">I", await proc.stdout.readexactly(4))
+                    if not 0 < size <= 16 * 1024 * 1024:
+                        raise ValueError("Invalid WAV size")
+                    wav = await proc.stdout.readexactly(size)
+                    return "data:audio/wav;base64," + base64.b64encode(wav).decode()
+            except asyncio.CancelledError:
+                await self.close()
+                raise
+            except (OSError, ValueError, EOFError) as exc:
+                await self.close()
+                raise api.HTTPException(503, "macOS synthesis failed.") from exc
 
 
 async def authenticate(ws, key):
@@ -53,6 +102,13 @@ def ready():
                 enrolled=api.voice_path().is_file(), reenroll=api.needs_enrollment())
 
 
+def warm_imports():
+    # Load code only. Provider selection and any network I/O require a real turn.
+    for module in ("faster_whisper.vad", "agent.auxiliary_client", "openai.resources.chat.completions"):
+        with suppress(ImportError):
+            import_module(module)
+
+
 async def session(ws, key):
     if ws.request.path != "/live":
         return await ws.close(1008)
@@ -65,6 +121,8 @@ async def session(ws, key):
 
     turn_id = None
     pending = set()
+    warming = None
+    voice = MacVoice() if MAC_LIB.is_dir() else None
 
     async def respond(index, operation):
         try:
@@ -79,7 +137,7 @@ async def session(ws, key):
             pass
 
     async def dispatch(action, data):
-        nonlocal turn_id
+        nonlocal turn_id, warming
         if action == "session.open" and data.get("profile") == "default":
             return await asyncio.to_thread(ready)
         if action == "turn.cancel":
@@ -88,7 +146,10 @@ async def session(ws, key):
             return {}
         await asyncio.to_thread(api.require_enabled)
         if action == "session.warm":
-            return await api.warm()
+            result = await api.warm()
+            if warming is None:
+                warming = asyncio.create_task(asyncio.to_thread(warm_imports))
+            return result
         if action == "turn.start" and data.get("asr") == "nemotron":
             result = await api.start(api.Start(**data))
             turn_id = result["id"]
@@ -98,7 +159,10 @@ async def session(ws, key):
             if question.native and not question.allow_delegate:
                 return await asyncio.to_thread(api.reply, question)
         if action == "speech.create" and data.get("voice") == "mac":
-            return await api.speak(api.Speech(**data))
+            speech = api.Speech(**data)
+            if voice:
+                return {"audio": await voice.render(speech.content)}
+            return await api.speak(speech)
         if action == "context.terms":
             return await asyncio.to_thread(api.chat_terms, api.TermRequest(**data))
         if action == "exchange.save":
@@ -141,8 +205,14 @@ async def session(ws, key):
         pass
     finally:
         await release()
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
+        if warming:
+            pending.add(warming)
+        try:
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+        finally:
+            if voice:
+                await voice.close()
 
 
 async def listen(key):

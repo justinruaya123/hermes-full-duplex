@@ -14,23 +14,24 @@ h2{font-size:clamp(28px,4vw,39px);margin:36px 0 12px}p{max-width:78ch;margin:10p
 section{padding:0 0 22px;border-bottom:1px solid var(--line)}
 table{width:100%;border-collapse:collapse;font-size:15px}th,td{border-bottom:1px solid var(--line);text-align:left;padding:10px 10px 10px 0}th{font-weight:500}td:nth-child(2){white-space:nowrap;font-weight:600}tr:last-child td{border:none}
 .legend{justify-content:start;gap:16px;color:var(--dim);font-size:14px;margin-top:22px}.legend span:before{content:'';display:inline-block;background:var(--color);width:10px;height:10px;margin-right:6px}
-.row{display:grid;grid-template-columns:6.5em 1fr 5.5em;gap:8px;align-items:center;margin:14px 0;font-size:15px}.row b{text-align:right}.bar{display:flex;height:19px;gap:1px}.bar i{background:var(--color);width:calc(var(--v)*3.5714%)}.bar i:nth-child(1),.legend span:nth-child(1){--color:var(--a)}.bar i:nth-child(2),.legend span:nth-child(2){--color:var(--b)}.bar i:nth-child(3),.legend span:nth-child(3){--color:var(--c)}.bar i:nth-child(4),.legend span:nth-child(4){--color:var(--d)}
+.row{display:grid;grid-template-columns:6.5em 1fr 5.5em;gap:8px;align-items:center;margin:14px 0;font-size:15px}.row b{text-align:right}.bar{display:flex;height:19px;gap:1px}.bar i{background:var(--color);width:calc(var(--v)*24%)}.bar i:nth-child(1),.legend span:nth-child(1){--color:var(--a)}.bar i:nth-child(2),.legend span:nth-child(2){--color:var(--b)}.bar i:nth-child(3),.legend span:nth-child(3){--color:var(--c)}.bar i:nth-child(4),.legend span:nth-child(4){--color:var(--d)}
 summary{cursor:pointer;color:var(--a);margin:16px 0 6px}li{margin:12px 0}footer{margin-top:24px}
 @media(max-width:600px){body{padding:18px 4vw}table,th,td{font-size:13px}.row{grid-template-columns:5.8em 1fr 4.9em;font-size:13px}nav{gap:12px}.scroll{overflow:auto}td{vertical-align:top}}
 </style>
-<header><strong>Hermes &nbsp; / &nbsp; Full Duplex</strong><span>MacBook Air M2 · 16 GB · 31 Dec 2026 · 1282500</span></header>
+<header><strong>Hermes &nbsp; / &nbsp; Full Duplex</strong><span>MacBook Air M2 · 16 GB · 31 Dec 2026 · P5.1</span></header>
 <nav><a href="#timing">Response time</a><a href="#turns">Use cases</a><a href="#round">Timed round</a><a href="#plan">Roadmap</a></nav>
 <main>
 <section id="timing">
-<h1>Hermes answered correctly, but kept us waiting.</h1>
-<p>With predictive listening on, Hermes answered all five short English questions correctly. <strong class="alert">None reached playback within eight seconds.</strong> The three warm repeats took a median of <strong>15.92 seconds</strong> after speech ended.</p>
-<p class="note">Paced synthetic speech · Temporary Voice ID · Nemotron · Smart Turn · Qwen · macOS WAV · Silent playback callback</p>
+<h1>Warm replies fell to 787 ms on a quieter Mac.</h1>
+<p>Three matched short answers reached playback <strong>60% sooner</strong> at the median, down from 1,987 ms. Reusing the macOS renderer cut voice preparation from 1,236 to 42 ms. First captions took 96 ms longer.</p>
+<p class="note">Paced synthetic English · Temporary Voice ID · Nemotron · Smart Turn · Predictive listening · Qwen · Silent WAV playback callback. The Mac microphone and speakers were idle.</p>
 <div class="legend"><span>Turn close</span><span>Final recognition</span><span>Talker</span><span>Prepare voice</span></div>
 <div id="chart"></div>
 <details><summary>Show stage timings in seconds</summary>
 <div class="scroll"><table><thead><tr><th>Run</th><th>Turn close</th><th>Final ASR</th><th>Talker</th><th>WAV</th><th>Total</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p class="note">A1 and B1 started separate helpers. B2–B4 reused the second helper. Color and week refer to two short questions about bananas and days in a week. The default Desktop voice can use browser synthesis. This test measures the generated WAV path.</p></details>
-<p>On warm turns the talker took 0.29–0.35 s. Final recognition took 4.88–8.81 s and voice preparation took 4.67–8.72 s. Measure these first.</p>
+<p class="note">“Prior” is the fresh baseline with the original code. A1 and B1 started separate optimized helpers. B2–B4 reused the second helper. Color and week refer to two short questions about bananas and days in a week. The default Desktop voice can use browser synthesis. This test measures the generated WAV path.</p></details>
+<p>The two first replies took 1.89 and 2.00 seconds. All five optimized answers were correct. The earlier 15.92-second median came from an unusually loaded Mac and is excluded from this comparison.</p>
+<p><strong class="alert">Heavy load still matters.</strong> When system load spiked again, the first reply took 26.62 s. The next three took 6.66, 1.71 and 3.52 s. One 640 ms packet took 8.78 s to process. All four questions were answered correctly.</p>
 </section>
 <section id="turns">
 <h2>Where the conversation breaks</h2>
@@ -52,15 +53,26 @@ summary{cursor:pointer;color:var(--a);margin:16px 0 6px}li{margin:12px 0}footer{
 <p>Recognizing <em>your</em> acknowledgment during Hermes speech is a different task. It still depends on a narrow text rule. The next test should distinguish “yeah” as encouragement from “yes” as an answer to a pending decision.</p></details>
 </section>
 <section id="round">
-<h2>One timed benchmark round</h2>
-<p><strong class="alert">All 14 output recordings were silent.</strong> The 10 scheduled cases included two pauses, a natural turn, five overlap scenarios and two idle controls. Four clean repeats also received no answer. No overlap could be played. Stop latency and recovery remain unmeasured.</p>
-<p class="note">AI231 subset of Full-Duplex-Bench v1 and v1.5 · Seed 231 · Direct PCM · Unenrolled public voices · Prediction off · Isolated chat · No native work or judge. The five enrolled replays above were a separate experiment.</p>
+<h2>Matched conversation trials</h2>
+<p>The natural reply took half as long. One interruption led to a silent handoff. The two stop timings below start at overlap onset.</p>
+<table><thead><tr><th>Scenario</th><th>Before</th><th>P5.1</th></tr></thead><tbody>
+<tr><td>Natural turn to reply</td><td>4.00 s</td><td>2.01 s</td></tr>
+<tr><td>v1 interruption to silence</td><td>1.21 s</td><td>0.99 s</td></tr>
+<tr><td>v1 recovery after cut-in ends</td><td>3.61 s</td><td>1.76 s</td></tr>
+<tr><td>v1.5 interruption to silence</td><td>1.28 s</td><td>0.96 s</td></tr>
+<tr><td>v1.5 recovery</td><td>2.67 s</td><td class="alert">Silent handoff</td></tr>
+<tr><td>Premature speech during pauses</td><td>0/2</td><td>0/2</td></tr>
+<tr><td>Clean controls answered</td><td>1/4</td><td>1/4</td></tr>
+<tr><td>False replies during idle clips</td><td>1/2</td><td>1/2</td></tr>
+</tbody></table>
+<p>Calendar and TV commands were blocked by the isolated chat. The machine translation prompt failed output validation. These three overlaps could not be tested. The idle side conversation still triggered a reply.</p>
+<p class="note">AI231 subset of Full-Duplex-Bench v1 and v1.5 · One round per build · 10 cases and four clean controls · Seed 231 · Direct PCM · Unenrolled public voices · Prediction off · No native work or judge. Results are single observations.</p>
 </section>
 <section id="plan">
 <h2>Next on the roadmap</h2>
 <ol>
-<li><strong>P1 and P5 · Get a useful reply on time.</strong> Trace decoder backlog, compare browser speech with WAV, then repeat the clean controls.</li>
-<li><strong>P3 · Protect the floor.</strong> Test natural pauses, corrections, listener sounds, taps and speaker echo with Voice ID on.</li>
+<li><strong>P1 and P5 · Get a useful reply on time.</strong> Test the default browser voice and the pinned WAV output under load. Repeat the missed controls with a disposable native chat.</li>
+<li><strong>P3.1 · On hold.</strong> Test natural pauses, corrections, listener sounds, taps and speaker echo with Voice ID on.</li>
 <li><strong>P2 and P4 · Prove the complete exchange.</strong> Interrupt while a real child works. Steer the same child, switch projects and hear the result once.</li>
 <li><strong>P5 · Qualify latency.</strong> Collect 100 eligible observations per condition before claiming p95. Proposed goals are under one second to a useful reply and 250 ms from verified interruption to silence.</li>
 <li><strong>P6 and P7 · Defer device control.</strong> Qualify Hermes Computer Use independently, then connect stock Freefall.</li>
@@ -69,17 +81,22 @@ summary{cursor:pointer;color:var(--a);margin:16px 0 6px}li{margin:12px 0}footer{
 <footer><a href="DUPLEX_BENCH.md">Method and evidence</a> · <a href="../ROADMAP.md">Full roadmap</a> · <a href="PREDICTIVE_BACKCHANNELS.md">Model comparison</a> · <a href="https://arxiv.org/abs/2507.23159">Full-Duplex-Bench v1.5</a></footer>
 <script>
 const trials=[
- ['A1 · Color',.707,6.121,11.935,8.277,27.041],
- ['B1 · Color',.703,8.201,8.712,7.333,24.949],
- ['B2 · Week',3.648,8.807,.353,4.675,17.483],
- ['B3 · Color',.704,4.884,.287,8.719,14.593],
- ['B4 · Week',3.072,7.571,.319,4.955,15.918]
+ ['Prior 1',.448,.059,1.932,1.560,3.999],
+ ['Prior 2',.448,.123,.179,1.236,1.987],
+ ['Prior 3',.448,.053,.255,1.562,2.318],
+ ['Prior 4',.448,.121,.174,1.216,1.960],
+ ['A1 · Color',.448,.084,.577,.889,1.998],
+ ['B1 · Color',.448,.086,.513,.841,1.888],
+ ['B2 · Week',.448,.118,.180,.041,.787],
+ ['B3 · Color',.448,.082,.251,.060,.840],
+ ['B4 · Week',.448,.114,.175,.042,.779]
 ]
 for(const [label,...times] of trials){
  const row=document.querySelector('#rows').insertRow()
  for(const value of [label,...times])row.insertCell().textContent=typeof value==='number'?value.toFixed(3):value
  const group=document.createElement('div')
  group.className='row'
+ if(label.startsWith('A1')){group.style.borderTop='1px solid var(--line)';group.style.paddingTop='14px'}
  const bar=document.createElement('div')
  bar.className='bar'
  times.slice(0,4).forEach((value,index)=>{
