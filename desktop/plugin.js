@@ -116,6 +116,29 @@ function refineTranscript(words,answer) {
   return line
 }
 
+// Short edit prefixes can collapse into ordinary words. Keep the final noun
+// and punctuation. Never infer a target from a partial or another project.
+function repairEdit(text,history,partial='') {
+  const match=text.match(/^((?:uh+|um+|ah+|okay|please)[, ]+)?(chin to|change standard) ((?:(?:a|an|the) )?([a-z]{3,24}))([.!]?)$/i)
+  if (!match) return text
+  const [,lead='',heard,target,noun,end]=match
+  const recent=history.slice(-7).map(m=>m.content.toLowerCase())
+  const literal=(heard+' '+target).toLowerCase()
+  if (recent.some(line=>line.includes(literal))) return text
+  const edit='change that to '+target.toLowerCase()
+  const earlier=partial.toLowerCase().replace(/^(?:uh+|um+|ah+|okay|please)[, ]+/,'').replace(/[.!]$/,'')
+  const last=history.findLast(m=>m.role==='user')?.content.toLowerCase() || ''
+  const retry=last.replace(/[.!]$/,'').endsWith(' to '+target.toLowerCase()) &&
+    /\b(?:chin|change (?:that|it)) to\b/.test(last)
+  const contrast=/^chin/i.test(heard) && /\b(?:make|change|switch|turn) (?:that|it|this)\b/.test(last) &&
+    recent.some(line=>line.split(/[^a-z]+/).includes(noun.toLowerCase()))
+  if (earlier!==edit && !retry && !contrast) return text
+  return lead+(lead?'change':'Change')+' that to '+target+end
+}
+
+const stopSpeech=/^(?:please[, ]+)?stop(?: (?:talking|speaking))?(?:,? please)?[.!?]*$/i
+const stopTurn=/^(?:please[, ]+)?(?:stop|cancel|interrupt) (?:(?:the|this|that|my) )?(?:current )?(?:task|turn|run)(?:,? please)?[.!]*$/i
+
 // Fast local onset only. The MLX worker separately checks speech with Silero.
 class Detector {
   constructor(onset=2, scale=1) { this.onset = onset; this.scale = scale }
@@ -677,7 +700,8 @@ class Voice {
       if (this.pre.length > (this.gated ? 10 : 8)) this.pre.shift()
       if (event !== 'start') return
       this.hintUntil = 0
-      this.turn = {frames:this.pre, onset:performance.now(), n:0, rev:this.revision, sequence:0}
+      this.turn = {frames:this.pre, onset:performance.now(), n:0, rev:this.revision, sequence:0,
+        target:this.desk?.turnTarget?.(this.owner)}
       if (this.gated) {
         this.turn.candidate = true
         this.turn.echo = (this.player && this.lastSpeech) || this.draft || (Date.now() < this.echoUntil ? this.lastSpeech : '')
@@ -785,7 +809,10 @@ class Voice {
   matchesPlayback(turn, text) {
     const clean = s => s.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/ +/g,' ').trim()
     const phrase = clean(text)
-    return !!turn.echo && (!phrase || clean(turn.echo).includes(phrase))
+    if (!turn.echo) return false
+    const playing=clean(turn.echo)
+    if (stopSpeech.test(text) || stopTurn.test(text)) return (' '+playing+' ').includes(' '+phrase+' ')
+    return !phrase || playing.includes(phrase)
   }
   enqueue(turn,run) {
     if (++this.queued > 24) return this.stop('Recognition fell behind. Try again.')
@@ -811,6 +838,7 @@ class Voice {
             !this.player && Date.now() >= (this.echoUntil || 0)
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
             ...(predict ? {predictive:true} : {}),
+            ...(this.gated && this.player && turn.echo ? {playback:true} : {}),
             ...(this.prefs.semantic ? {semantic:true} : {}), ...(this.prefs.enrolled ? {require_voice:true} : {})})
           turn.id = this.id = id
           break
@@ -827,6 +855,7 @@ class Voice {
     if (end && turn.endpoint && Number.isFinite(data.decode_ms)) turn.endpoint.decode=data.decode_ms
     if (end) this.id = null
     const key = end ? 'text' : 'partial'
+    const raw=data[key]?.trim() || ''
     if (this.gated && data[key] && this.prefs.hints !== false) {
       if (!end) turn.raw=data[key]
       data[key] = this.vocabulary.correct(this.owner.scope, data[key], this.localTerms, end && !turn.preview)
@@ -838,14 +867,15 @@ class Voice {
     if (turn.candidate) {
       if (!this.current(turn.rev)) return
       const words = (end ? data.text : data.partial)?.trim()
-      const echo = words && (this.matchesPlayback(turn, words) ||
+      const echo = words && (this.matchesPlayback(turn, raw) ||
         (this.desk && backchannel(words)))
       // A listener response during a pending answer must not advance its revision.
       if (this.desk && !end && !words && !this.player && this.phase !== 'Listening') return
-      const clearWords = words && (end || !turn.echo || words.split(/\s+/).length >= 2)
+      const clearWords = words && (end || !turn.echo || words.split(/\s+/).length >= 2 ||
+        (stopSpeech.test(raw) && !this.prefs.enrolled))
       // A voiceprint tells us who spoke. Wait for words before cancelling
       // playback so a brief "mm-hmm" can resume the same utterance.
-      if (this.desk && this.player && turn.echo && !words && data.verified && !end) {
+      if (this.desk && this.player && turn.echo && !words && (data.verified || data.duck) && !end) {
         this.player.volume=0.06
         turn.ducked=true
         return
@@ -872,7 +902,8 @@ class Voice {
       }
       if (data.partial && this.current(turn.rev)) {
         if (!turn.endpoint) turn.first ??= performance.now()-turn.onset
-        turn.caption = data.partial
+        if (this.gated && this.prefs.hints && /\bchange that to /i.test(raw)) turn.edit=raw
+        turn.caption = this.gated && this.prefs.hints ? repairEdit(data.partial,this.history,turn.edit) : data.partial
         this.preview(turn.caption)
         this.show({state:this.phase,caption:turn.caption})
       }
@@ -889,9 +920,10 @@ class Voice {
       return
     }
     if (!data.text?.trim()) { this.show({state:'Listening'}); this.notice(); return }
-    this.answer(data.text.trim(), turn.rev, turn.endpoint)
+    const text=this.gated && this.prefs.hints ? repairEdit(data.text.trim(),this.history,turn.edit) : data.text.trim()
+    this.answer(text,turn.rev,turn.endpoint,raw,turn.target)
   }
-  async answer(text, revision, endpoint) {
+  async answer(text, revision, endpoint, raw=text, target) {
     if (!this.current(revision)) return
     if (this.idle) {
       const addressed=text.match(/^(?:(?:hey|hi|okay|ok)[, ]+)?hermes\b[,.:!? -]*(.*)$/i)
@@ -905,11 +937,21 @@ class Voice {
     const {provider,model} = this.prefs
     const interrupted = this.interrupted
     this.interrupted = null
-    if (/^(?:please )?stop (?:talking|speaking)[.!?]*$/i.test(text) ||
+    // Only the recognizer's final words can request a native interrupt.
+    const halt=this.desk && stopTurn.test(raw)
+    if (halt || stopSpeech.test(raw) ||
         (interrupted && /^(?:wait|hold on|one second|hang on)[.!?]*$/i.test(text))) {
-      this.holdNotices = true
+      this.holdNotices = !halt && !/^stop[.!?]*$/i.test(raw)
       this.silence()
       this.show({state:'Listening'})
+      if (halt) {
+        const hint=await this.desk.interrupt(this.owner,target)
+        if (this.current(revision) && hint) {
+          this.hint=hint
+          this.hintUntil=Date.now()+4500
+          this.show({state:'Listening',caption:hint})
+        }
+      }
       return
     }
     const native = this.desk
@@ -1025,7 +1067,7 @@ class Voice {
       !this.pendingNotice() && Date.now() >= (this.nextCue || 0)
   }
   waitCue(move,revision) {
-    if (this.prefs.predictive && !['question','followup'].includes(move)) return
+    if (this.prefs.predictive && !['question','followup','direct'].includes(move)) return
     const line = this.prefs.predictive ? cues.followup : cues[move]
     if (!line) return
     // Only fill an actual wait. A ready answer invalidates unplayed synthesis.
@@ -1238,6 +1280,13 @@ function needsContext(text='') {
 
 // Fast paths only select a destination. Hermes decides whether and how to act.
 function routeHint(text,busy=false,interrupted=false,shortcuts=true) {
+  // Ignore conversational lead-ins only for classification. The composer
+  // receives the entire committed utterance and owns native steering/queueing.
+  const request=text.replace(/^(?:(?:uh+|um+|ah+|ok(?:ay)?|yeah|please)[, ]+){1,3}/i,'')
+  if (/^change (?:that|it|this) to \S/i.test(request)) return busy ? 'change' : 'chat'
+  if (busy && !/\?$/.test(request) &&
+      /^(?:(?:an?|the) [\w -]{1,60} skill (?:for (?:this|that|it)|to (?:make|improve|update))|(?:use|apply|try) (?:the |a )?[\w -]{1,60} skill)\b/i.test(request)) return 'change'
+  text=request
   if (/^(?:please )?(?:swap|reorder|replace)\s+\S.+\s+\S/i.test(text)) return 'chat'
   if (taskFrom(text) || /\b(?:this|the current|our|my|selected) (?:project|repo(?:sitory)?|codebase|workspace|chat|folder|branch)\b/i.test(text)) return 'chat'
   if (/^(?:wait[, ]+)?(?:please )?(?:make (?:it|that) (?:shorter|simpler)|say that again|repeat that)\b/i.test(text)) return null
@@ -1703,6 +1752,7 @@ function nativeDesk(app) {
   function watch(owner) {
     const id = owner.stored || owner.chat
     const item = chats.get(id) || {children:new Set(),since:Date.now()/1000,row:0}
+    if (item.owner?.chat!==owner.chat || !item.run) item.run={}
     chats.delete(id)
     chats.set(id,Object.assign(item,{owner}))
     if (chats.size > 32) chats.delete(chats.keys().next().value)
@@ -1766,6 +1816,22 @@ function nativeDesk(app) {
       voice.hintUntil=Date.now()+5500
     }
   }
+  // Bind at voice onset. A child or pending summary alone is not a running turn.
+  function turnTarget(owner) {
+    if (!host.state.busyBySession?.get()?.[owner.chat]) return
+    return find(owner.chat)?.run
+  }
+  async function interrupt(owner,target) {
+    if (!target || target!==turnTarget(owner) || owner.key!==snapshot().key)
+      return target ? 'That turn ended or changed.' : 'No active turn in this chat.'
+    const route=app.voice?.prefs.route
+    if (!gatewayReady() || !route) return 'Hermes disconnected. The turn may still be running.'
+    try {
+      const result=await host.requestProfile(route,'session.interrupt',
+        {session_id:owner.chat,hold_queue:true,...target},8000)
+      if (result?.hold_stored===false) return 'The queue may resume after a restart.'
+    } catch { return 'Couldn’t confirm the stop. Check the chat.' }
+  }
   function submit(owner,text) {
     if (!gatewayReady() || !owner.chat || owner.key!==snapshot().key || !text.trim() || /^\s*\//.test(text)) return false
     try {
@@ -1782,7 +1848,9 @@ function nativeDesk(app) {
       item.result=''
     }
     // Let a fast answer replace the filler. The mic loop revisits pending notices.
-    item.ack=line && {kind:'ack',text:line,revision:app.voice.revision,after:Date.now()+(correcting ? 0 : 400)}
+    const after=Date.now()+(correcting ? 0 : 400)
+    item.ack=line && {kind:'ack',text:line,revision:app.voice.revision,after,
+      expires:after+(correcting ? 6000 : 1800)}
     item.updating=true
     repaint()
     app.voice.notice()
@@ -1875,6 +1943,8 @@ function nativeDesk(app) {
       case 'message.start':
         if (p.turn_id && item.turn===p.turn_id) break
         item.turn=p.turn_id
+        const generation=e.execution_generation ?? p.execution_generation
+        item.run=Number.isInteger(generation) ? {execution_generation:generation} : {}
         item.since=Date.now()/1000
         item.awaiting=0
         item.token=item.update=item.question=null
@@ -1916,7 +1986,8 @@ function nativeDesk(app) {
         const interim=e.type==='message.interim'
         const turn=p.turn_id || p.persisted_turn?.turn_id
         if (turn && item.turn && turn!==item.turn) break
-        if (item.correction?.turn && (turn || item.turn)===item.correction.turn && !failed) {
+        if (!interim) item.run=null
+        if (item.correction?.children.size && item.correction.turn && (turn || item.turn)===item.correction.turn && !failed) {
           if (!interim) {
             item.updating=false
             item.row=Math.max(item.row,p.persisted_turn?.final_assistant_row_id || 0)
@@ -1993,7 +2064,7 @@ function nativeDesk(app) {
         const note = item[key]
         if (!note || note.deferred) continue
         if (key==='ack') {
-          if (note.revision!==app.voice.revision || Date.now()>note.after+1800) {item.ack=null;continue}
+          if (note.revision!==app.voice.revision || Date.now()>note.expires) {item.ack=null;continue}
           if (Date.now()<note.after) continue
         }
         const here = item.owner.key===owner.key
@@ -2015,7 +2086,7 @@ function nativeDesk(app) {
     }
   }
   return {
-    watch,submit,event,pending,context,acknowledge,sync,save,decision,resume,timings:app.timings,
+    watch,submit,event,pending,context,acknowledge,sync,save,decision,resume,turnTarget,interrupt,timings:app.timings,
     roster() {
       return [...chats.values()].map(({owner,label,input,update,token,seq,epoch,updating,since,row,children,awaiting,saved,turn})=>({
         owner,label,input,since,children,seq,epoch,updating,saved,turn,

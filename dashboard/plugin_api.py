@@ -372,14 +372,14 @@ def voice_vector(pcm):
     return unit(extractor.compute(stream))
 
 
-def matches(reference, vector):
+def matches(reference, vector, threshold=VOICE_THRESHOLD):
     verifier()
     from sherpa_onnx import SpeakerEmbeddingManager
 
     manager = SpeakerEmbeddingManager(len(reference))
     if not manager.add("owner", reference):
         raise ValueError("Invalid voiceprint")
-    return manager.verify("owner", vector, VOICE_THRESHOLD)
+    return manager.verify("owner", vector, threshold)
 
 
 def unit(values):
@@ -646,15 +646,25 @@ class TurnDetector:
 
 
 def voiced_segment(data, required):
+    return speech_window(data, required)[0]
+
+
+def speech_window(data, required, playback=False):
     import numpy as np
 
     if len(data) < required * 1024:
-        return b""
+        return b"", False
     scores = speech_scores(data)
     active = np.flatnonzero(scores >= 0.7)
-    if len(active) < required or not np.any(np.convolve(scores >= 0.7, np.ones(5)) >= 4):
-        return b""
-    return data[max(0, active[0] - 2) * 1024:(active[-1] + 2) * 1024]
+    if len(active) < 4 or not np.any(np.convolve(scores >= 0.7, np.ones(5)) >= 4):
+        return b"", False
+    if len(active) >= required:
+        return data[max(0, active[0] - 2) * 1024:(active[-1] + 2) * 1024], False
+    # A single "stop" can be shorter than normal enrollment-matched speech.
+    # Keep its consonants and wait for 160 ms of release before ducking.
+    if playback and len(active) >= 6 and len(scores) > active[-1] + 5:
+        return data[max(0, active[0] - 5) * 1024:(active[-1] + 6) * 1024], True
+    return b"", False
 
 
 def speech_present(data):
@@ -677,6 +687,8 @@ class Nemotron:
         self.process = None
         self.can_reset = False
         self.decode_ms = None
+        self.playback = False
+        self.short_stop = None
 
     async def open(self):
         self.reference = load_voice()
@@ -731,7 +743,22 @@ class Nemotron:
             # Retain up to 1.28 seconds for speaker matching. Do not decode non-speech.
             del self.pending[:-(40960 if self.reference else 32000)]
             if self.reference:
-                speech = await asyncio.to_thread(voiced_segment, bytes(self.pending), 12)
+                if self.playback:
+                    speech, short = await asyncio.to_thread(speech_window, bytes(self.pending), 12, True)
+                    if short:
+                        if self.short_stop is None:
+                            vector = await asyncio.to_thread(voice_vector, speech)
+                            self.short_stop = matches(self.reference, vector, 0.5)
+                        if not end:
+                            return None
+                        if not self.short_stop:
+                            return ""
+                        # A short match can silence speech, never start or stop work.
+                        text = await self.decode(bytes(self.pending), True)
+                        return text if re.fullmatch(r"stop[.!?]*", text, re.I) else ""
+                    self.short_stop = None
+                else:
+                    speech = await asyncio.to_thread(voiced_segment, bytes(self.pending), 12)
                 if not speech:
                     return "" if end else None
                 vector = await asyncio.to_thread(voice_vector, speech[-30720:])
@@ -791,6 +818,7 @@ async def warm():
 
 class Start(BaseModel):
     require_voice: bool = False
+    playback: bool = False
     semantic: bool = False
     predictive: bool = False
     asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron"]
@@ -853,6 +881,8 @@ async def start(request: Start):
         await turn.engine.open()
         if request.require_voice and not getattr(turn.engine, "reference", None):
             raise HTTPException(409, "Voice ID changed. Reopen Live voice.")
+        if request.playback and request.asr == "nemotron":
+            turn.engine.playback = True
         if request.semantic and request.asr == "nemotron":
             try:
                 turn.engine.detector = TurnDetector(await asyncio.to_thread(turn_model))
@@ -921,6 +951,8 @@ async def feed_packet(packet: Packet, pcm: bytes | None = None):
                 return {"text": text}
             turn.touch()
             result = {"partial": text} if text else {}
+            if getattr(turn.engine, "short_stop", None) is True:
+                result["duck"] = True
             if getattr(turn.engine, "started", None) is True:
                 if turn.engine.reference:
                     result["verified"] = True

@@ -39,6 +39,8 @@ The plugin uses the addressed Desktop composer. Hermes can steer or queue a mess
 
 **Backchannels.** Say “Mm-hmm” or “Okay” to keep listening. “Okay, but make it shorter” still interrupts. A long pause after “Can you tell me about…” can get an “Mm-hmm” while the talker keeps your fragment in context. A fast answer goes straight to the point. A longer wait can get “Let me think” or “Hmm” on a follow-up. “Let me check on that” means the selected chat accepted the question. Short cues stay out of the transcript. A pinned macOS output prepares five fixed phrases locally in memory once the microphone is open.
 
+**Stopping during Live.** Say “Stop” to silence the current audio. Say “Stop task” or “Cancel this turn” to interrupt the selected chat’s foreground turn and hold its queue. Live stays on. Separately running background children retain their own controls. A short stop may need a brief pause for Voice ID. “Stop talking” also holds announcements until your next request.
+
 ### Corrections and timing
 
 [Try the ten spoken prompts and rate each turn](docs/live-check.html). The sheet runs locally in a browser.

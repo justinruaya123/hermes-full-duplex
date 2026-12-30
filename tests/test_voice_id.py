@@ -99,3 +99,37 @@ class SpeakerGate(unittest.IsolatedAsyncioTestCase):
                 api, 'nemotron_ready', return_value=True):
             with self.assertRaises(api.HTTPException):
                 await api.start(api.Start(asr='nemotron', require_voice=True))
+
+    async def test_short_verified_stop_can_only_silence_playback(self):
+        import numpy as np
+
+        for text, expected in [('Stop.', 'Stop.'), ('Stop task.', ''), ('Send it.', '')]:
+            engine = api.Nemotron()
+            engine.playback = True
+            engine.reference = [1., 0.]
+            scores = np.r_[np.zeros(6), np.ones(8), np.zeros(6)]
+            with patch.object(api, 'speech_scores', return_value=scores), patch.object(
+                    api, 'voice_vector', return_value=[1., 0.]) as vector, patch.object(
+                    api, 'matches', return_value=True) as match, patch.object(
+                    engine, 'decode', return_value=text) as decode:
+                self.assertIsNone(await engine.feed(bytes(20 * 1024), False))
+                self.assertTrue(engine.short_stop)
+                self.assertFalse(engine.started)
+                decode.assert_not_called()
+                self.assertEqual(await engine.feed(bytes(1024), True), expected)
+                vector.assert_called_once_with(bytes(18 * 1024))
+                match.assert_called_once_with(engine.reference, [1., 0.], 0.5)
+
+    async def test_short_stop_rejects_taps_other_speakers_and_ordinary_listening(self):
+        import numpy as np
+
+        for active, playback, accepted in [(2, True, True), (8, False, True), (8, True, False)]:
+            engine = api.Nemotron()
+            engine.playback = playback
+            engine.reference = [1., 0.]
+            scores = np.r_[np.zeros(6), np.ones(active), np.zeros(6)]
+            with patch.object(api, 'speech_scores', return_value=scores), patch.object(
+                    api, 'voice_vector', return_value=[1., 0.]), patch.object(
+                    api, 'matches', return_value=accepted), patch.object(engine, 'decode') as decode:
+                self.assertEqual(await engine.feed(bytes(20 * 1024), True), '')
+                decode.assert_not_called()

@@ -16,6 +16,8 @@
 
 **P5.1l · Installed for trial.** [Adaptive Nemotron decoding and ASR timing breakdown](docs/DUPLEX_BENCH.md#p51l--nemotron-finalization-and-switching-chats). A native child completed across a chat switch during paced speech replay. Verify first captions, interruption and one spoken result on the built-in devices with Talk to Hermes active.
 
+**P5.1m · Installed for trial.** [Concurrent speech, steering and stop controls](docs/DUPLEX_BENCH.md#p51m--concurrent-speech-steering-and-stop-controls). Verify short commands with the enrolled speaker, a second speaker and room echo. Confirm one audible receipt and a public result during a real native steer. Check that a stale stop never reaches a later turn.
+
 **Keep P2 as the release gate.** The integrated Mac build has the native Talk to Hermes entry, chat routing, Voice ID, Smart Turn and optional predictive listening. The [Mac benchmark](docs/duplex-bench.html) exposed unanswered turns under load. Keep Freefall closed for this work.
 
 | Order | Work | Evidence needed to advance |

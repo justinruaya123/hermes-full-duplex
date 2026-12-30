@@ -92,6 +92,45 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             stream.feed.assert_not_awaited()
             await ws.close()
 
+    async def test_slow_decode_does_not_block_speech_or_reply_but_cancel_waits(self):
+        decoding, release = asyncio.Event(), asyncio.Event()
+
+        async def feed(data, end):
+            decoding.set()
+            await release.wait()
+            return "first words"
+
+        stream = AsyncMock()
+        stream.feed.side_effect = feed
+        with patch.object(api, "Nemotron", return_value=stream), \
+                patch.object(realtime, "MAC_LIB") as mac, \
+                patch.object(realtime.MacVoice, "render", return_value="clip"), \
+                patch.object(api, "reply", return_value={"text": "answer"}):
+            mac.is_dir.return_value = True
+            ws = await self.dial()
+            start = await self.call(ws, "turn.start", {"asr": "nemotron"})
+            await ws.send(struct.pack("!IIB", 2, 0, 0) + bytes(128))
+            try:
+                async with asyncio.timeout(1):
+                    await decoding.wait()
+                    speech = await self.call(ws, "speech.create", {
+                        "voice": "mac", "role": "assistant", "content": "Got it."
+                    }, 3)
+                    self.assertEqual(speech["data"], {"audio": "clip"})
+                    answer = await self.call(ws, "response.create", {
+                        "native": True, "provider": "eeei", "model": "test",
+                        "messages": [{"role": "user", "content": "test"}]
+                    }, 4)
+                    self.assertEqual(answer["data"], {"text": "answer"})
+                    await ws.send(json.dumps(dict(id=5, type="turn.cancel", data=start["data"])))
+                    stream.close.assert_not_awaited()
+            finally:
+                release.set()
+            self.assertEqual(json.loads(await ws.recv())["id"], 2)
+            self.assertEqual(json.loads(await ws.recv())["id"], 5)
+            stream.close.assert_awaited_once()
+            await ws.close()
+
     async def test_response_and_capture_can_overlap(self):
         import threading
 

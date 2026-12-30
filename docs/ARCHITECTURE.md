@@ -102,7 +102,11 @@ flowchart TD
     Listen -.->|Optional listening cue| Speech
     Reply -.->|Slow reply and user quiet| Cue["One optional cue"]
     Cue -.-> Speech
-    Gate -->|Verified| Reply["Foreground reply or approved handoff"]
+    Gate -->|Verified final| Control{"Exact stop command?"}
+    Control -->|Stop| Quiet["Silence speech and keep listening"]
+    Control -->|Stop task| Interrupt["Interrupt only the bound foreground turn"]
+    Control -->|No| Edit["Check short edits against this turn and recent chat"]
+    Edit --> Reply["Foreground reply or approved handoff"]
     Reply -->|Qwen with pinned Mac output or Heart| Lead["Prepare one local phrase during generation"]
     Lead --> Check{"Complete public answer validated?"}
     Check -->|No| Discard["Discard audio and report failure or route to chat"]
@@ -147,7 +151,9 @@ Nemotron starts with its 320 ms window (56, 3). After a completed stream of at l
 | --- | --- | --- |
 | “Mm-hmm” | Keep listening | Continue the same reply if this is an acknowledgment. A pending approval still requires its own valid response. |
 | “Wait, shorter” | Quiet playback immediately | Stop the old reply and answer briefly. Discard late fragments. |
-| “Stop talking” | Silence local playback | Keep the task and chat alive. Require “continue” to resume. |
+| “Stop” | Quiet current playback | Stay in Live. No chat message or job cancellation. |
+| “Stop talking” | Silence local playback | Hold pending announcements until the next request. |
+| “Stop task” or “Cancel this turn” | Quiet current playback | Wait for final words. Interrupt the same foreground turn and hold the queue. Leave Live and independent background work running. |
 | “Cancel the comparison” | Resolve the intended job | Request cancellation of that revision only. Report the actual outcome. |
 | Nearby speech or echo | Keep audio evidence temporary | No task, memory write, action or focus change from uncertain speech. |
 | Mute or end session | Release microphone and flush playback | Jobs keep their existing owner. Discard pending voice requests. The independent computer control keeps its own state. |
@@ -168,7 +174,11 @@ Nemotron starts with its 320 ms window (56, 3). After a completed stream of at l
 
 **D9 · Backchannels.** For the native chat, the audio model estimates completion. A small local rule uses the final transcript, completion and recent conversational context to choose a short cue. The talker still interprets the full question. A cue cannot start work. A trailing open clause with an incomplete acoustic result stays in voice context. Brief listener sounds preserve playback. Longer corrections take the usual interruption path.
 
-After 650 ms of model wait in standard mode, or 1.1 seconds for a question or follow-up in predictive mode, the single speaker can fill the gap once, with a six-second cooldown. Fresh speech, a pending update, a quick answer or a different chat invalidates an unplayed cue. An answer waits for an audible cue to finish. A model handoff after that cue skips the extra acknowledgment. Checking language requires composer acceptance. Acknowledgments have no chat receipt and contribute no substantive playback sample.
+After 650 ms of model wait in standard mode, or 1.1 seconds for a question, follow-up or direct request in predictive mode, the single speaker can fill the gap once, with a six-second cooldown. Fresh speech, a pending update, a quick answer or a different chat invalidates an unplayed cue. An answer waits for an audible cue to finish. A model handoff after that cue skips the extra acknowledgment. Checking language requires composer acceptance. Acknowledgments have no chat receipt and contribute no substantive playback sample.
+
+**D9 · P5.1m.** The local socket lets independent synthesis and talker requests run while one audio packet decodes. Subsequent packets, start and cancel stay ordered. The single speaker waits for the input check before playing an acknowledgment. Accepted steering has a six-second window and expires on superseding speech. The native composer owns steering and queueing. Same-turn parent results can follow a correction. A child that finishes before a correction is confirmed keeps its stale-result guard.
+
+The current chat and running turn are captured at speech onset. Only the raw final control phrase can request a native interrupt. Check the binding and busy state again, pass the execution generation when available and let the gateway client bind it otherwise. No automatic retry on a refusal. During playback only, a short six-to-eleven-frame candidate with five trailing quiet frames may duck output at a stricter speaker threshold of 0.50. This path accepts only a final “Stop”. Longer speech uses the ordinary gate.
 
 **D9 experiment.** [Predictive listener design and local measurements](PREDICTIVE_BACKCHANNELS.md) describe the optional audio predictor, separate from endpoint detection and task acknowledgments.
 
@@ -464,6 +474,8 @@ Serialize device actions across chats and workers. Do not transfer a desktop gra
 **Turn ownership.** A local onset can quiet playback before the network replies. Apply revisions only to the current turn. Accumulate final segments and treat [endpointing](https://developers.deepgram.com/docs/endpointing) as a pause signal. Only a locally accepted turn can enter conversation. Never let a hint, partial or endpoint authorize work.
 
 **Vocabulary.** Snapshot up to 12 recent, distinctive terms per turn. Prefer corrections, repeated names, acronyms and code identifiers from committed user speech and confirmed playback in this profile and project. Age out old candidates, deduplicate case variants and reset on request. Fall back to chat scope when the project is unknown. Never learn from speculative text, unplayed tails, URLs, secrets, screen or raw files. Avoid self-reinforcement by testing agent-only terms against similar sounding ordinary words. Do not append a glossary to each model prompt.
+
+**P5.1m short edits.** With local correction enabled, keep a matching “change that to” partial for this utterance only. Two short misrecognitions (“chin to” and “change standard”) may be repaired with a matching partial or a recent retry. “Chin to” can also use a preceding edit and a target mentioned in the same voice history. Keep the final noun, article if present and punctuation. Leave unsupported guesses alone. This is a bounded text correction with no inference or extra chat lookup.
 
 **Cloud.** With consent for project hints, send only the selected terms as repeated [keyterm](https://developers.deepgram.com/docs/keyterm) parameters alongside multilingual audio with English and Tagalog language hints. Keep an off switch. Do not log query strings. Confirm accuracy on actual Taglish.
 

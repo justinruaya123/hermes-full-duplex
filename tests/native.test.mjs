@@ -1247,3 +1247,243 @@ test('long results keep the outcome and final decision without leaking artifacts
   assert.ok(source.length<=1500)
   assert.equal(app.desk.context(app.owner).result,source)
 })
+
+test('Nemotron repairs a repeated spoken edit before native steering, without another model request',async t=>{
+  const {voice,app,sent,event,calls}=fixture()
+  t.after(()=>app.stop())
+  voice.history=[
+    {role:'user',content:"Let's add another vegetable."},
+    {role:'user',content:'Maybe we should make it a fruit?'},
+    {role:'assistant',content:"It's already a fruit — Persimmon, #21."}
+  ]
+  voice.prefs.hints=true
+  voice.speak=async(_,rev,note)=>note.delivered()
+  event('message.start',{turn_id:'work'})
+  let raw
+  voice.live={close(){},request:async(path,b)=>{
+    if(path==='/start') return {id:'edit'}
+    assert.equal(path,'/chunk')
+    return b.end?{text:raw}:{partial:raw,verified:true}
+  }}
+  for(const [i,line] of ['Uh, chin to vegetable.','Change standard vegetable.'].entries()) {
+    raw=line
+    const turn={sequence:0,rev:voice.revision,candidate:true}
+    await voice.send(turn,[new Int16Array(512)],false)
+    assert.equal(sent.length,i)
+    await voice.send(turn,[new Int16Array(512)],true)
+  }
+  assert.deepEqual(sent,[['a','Uh, change that to vegetable.'],['a','Change that to vegetable.']])
+  assert.deepEqual(calls,[])
+})
+
+test('edit repairs preserve the final target, respect ordinary language and use only this chat',()=>{
+  const repair=Function(source+'\nreturn repairEdit')()
+  const history=[{role:'user',content:'Use a notebook and a pencil.'},{role:'user',content:'Make it a pen.'}]
+  assert.equal(repair('Chin to a pencil.',history),'Change that to a pencil.')
+  assert.equal(repair('Change standard notebook.',[],'Change that to notebook'),'Change that to notebook.')
+  for(const line of ['Chin to a pencil.','Change standard notebook.']) assert.equal(repair(line,[]),line)
+  for(const line of ['Chin to chest.','Change standard settings.','Change standard notebook size.',
+      'Change standard notebook.','Change that to a pencil.','Do not change that to a pen.',
+      'Uh, chin to delete.','Chin to pencil, then send it.','Chin to a laptop.']) {
+    assert.equal(repair(line,history),line)
+  }
+  assert.equal(repair('Change standard ink.',[],'Change that to pencil'),'Change standard ink.')
+  assert.equal(repair('Chin to a pencil.',[...history,{role:'assistant',content:'Rest your chin to a pencil.'}]),'Chin to a pencil.')
+})
+
+function stopTrial(t) {
+  const f=fixture(), requests=[]
+  const {voice,app,event,host}=f
+  t.after(()=>app.stop())
+  voice.prefs.route={profile:'local',connectionId:'mac',mode:'local'}
+  voice.prefs.enrolled=true
+  host.state.busyBySession={get:()=>({'live-a':true})}
+  host.requestProfile=async(...args)=>{requests.push(args);return {}}
+  event('message.start',{turn_id:'first',execution_generation:12})
+  voice.lastSpeech='Here is a long explanation.'
+  voice.show({state:'Speaking'})
+  voice.player={volume:1,pause(){},removeAttribute(){}}
+  let packet
+  voice.live={close(){},request:async path=>path==='/start'?{id:'t'}:packet}
+  // Use a real onset so a new task during ASR cannot become the stop target.
+  for(let i=0;i<3;i++) voice.frame(new Int16Array(512).fill(3000))
+  const turn=voice.turn
+  const send=async data=>{
+    packet=data
+    if('text' in data) voice.turn=null
+    await voice.send(turn,[new Int16Array(512)],'text' in data)
+    await new Promise(resolve=>setImmediate(resolve))
+  }
+  return {...f,send,requests}
+}
+
+test('bare Stop silences a verified partial immediately and leaves work and Live alone',async t=>{
+  const {voice,send,requests,sent,calls}=stopTrial(t)
+  await send({partial:'Stop',verified:true})
+  assert.equal(voice.player,null)
+  await send({text:'Stop.'})
+  assert.deepEqual([requests,sent,calls],[[],[],[]])
+  assert.ok(voice.stream)
+  assert.equal(voice.phase,'Listening')
+})
+
+test('only an explicit final stop task interrupts the selected native turn and holds its queue',async t=>{
+  const {voice,send,requests,sent,calls}=stopTrial(t)
+  await send({partial:'Stop task',verified:true})
+  assert.deepEqual(requests,[])
+  await send({text:'Please stop the current task.'})
+  assert.deepEqual(requests.map(r=>r.slice(0,3)),[[voice.prefs.route,'session.interrupt',
+    {session_id:'live-a',hold_queue:true,execution_generation:12}]])
+  assert.deepEqual([sent,calls],[[],[]])
+  assert.equal(voice.phase,'Listening')
+  assert.ok(voice.stream)
+})
+
+test('stop task refuses a replacement turn and never falls through to a chat prompt',async t=>{
+  const {send,requests,event,sent,calls,voice}=stopTrial(t)
+  await send({partial:'Stop',verified:true})
+  event('message.start',{turn_id:'second',execution_generation:13})
+  await send({text:'Stop task.'})
+  assert.deepEqual([requests,sent,calls],[[],[],[]])
+  assert.match(voice.hint,/changed|ended/)
+})
+
+test('a partial stop task can resolve to ordinary speech',async t=>{
+  const {send,requests,voice}=stopTrial(t)
+  const heard=[]
+  voice.answer=text=>heard.push(text)
+  await send({partial:'Stop task',verified:true})
+  await send({text:'Stop task switching for a moment.'})
+  assert.deepEqual(heard,['Stop task switching for a moment.'])
+  assert.deepEqual(requests,[])
+})
+
+test('a spoken skill request during work is steered once and the same turn can answer',async t=>{
+  const {app,voice,sent,calls,event}=fixture()
+  t.after(()=>app.stop())
+  const lines=[]
+  voice.prefs.predictive=true
+  voice.speak=async(_,rev,note)=>{lines.push(note.line);note.delivered()}
+  event('message.start',{turn_id:'banner'})
+  const text='Okay, a UI Pro Max skill for this make it even better.'
+  await voice.answer(text,0)
+  assert.deepEqual(sent,[['a',text]])
+  assert.deepEqual(calls,[])
+  assert.deepEqual(lines,['Got it.'])
+  event('message.complete',{turn_id:'banner',text:'The title is easier to read.'})
+  assert.deepEqual(lines,['Got it.','The title is easier to read.'])
+})
+
+test('a busy chat still answers side questions and preserves spoken corrections verbatim',async t=>{
+  const {app,voice,sent,calls,event}=fixture()
+  t.after(()=>app.stop())
+  voice.speak=async(_,rev,note)=>note?.delivered()
+  event('message.start',{turn_id:'active'})
+  await voice.answer('What does the UX skill do?',0)
+  assert.equal(calls[0][0],'/reply')
+  await voice.answer('Okay, please use the typography skill.',0)
+  assert.deepEqual(sent,[['a','Okay, please use the typography skill.']])
+})
+
+test('stop task never cancels an independent child and a disconnect cannot turn it into text',async t=>{
+  const {host,event,voice,send,requests,sent,calls}=stopTrial(t)
+  event('subagent.start',{subagent_id:'keep'})
+  host.state.busyBySession.get=()=>({'live-a':false})
+  await send({text:'Cancel the task.'})
+  assert.deepEqual([requests,sent,calls],[[],[],[]])
+  assert.equal(voice.phase,'Listening')
+  assert.match(voice.hint,/ended|running|changed/)
+})
+
+test('a refused stop is reported once without replay or closing Live',async t=>{
+  const {host,voice,send,sent,calls}=stopTrial(t)
+  let n=0
+  host.requestProfile=async()=>{n++;throw Error('stale')}
+  await send({text:'Stop this turn.'})
+  assert.equal(n,1)
+  assert.match(voice.hint,/confirm|stop/)
+  assert.deepEqual([sent,calls],[[],[]])
+  assert.equal(voice.phase,'Listening')
+  assert.ok(voice.stream)
+})
+
+test('a slow direct request can get one predictive cue without double acknowledging the handoff',async t=>{
+  const {voice,finish,spoken,tick,sent}=slowTalker(t)
+  voice.prefs.predictive=true
+  const answer=voice.answer('The banner needs a different layout.',0)
+  await tick(1150)
+  assert.deepEqual(spoken,['Hmm.'])
+  voice.player.onended()
+  finish({route:'chat'})
+  await answer
+  await afterAck(voice)
+  assert.deepEqual(spoken,['Hmm.'])
+  assert.deepEqual(sent,[['a','The banner needs a different layout.']])
+})
+
+test('a verified stop still silences speech if the answer contains a longer word like nonstop',async t=>{
+  const {voice,send,requests}=stopTrial(t)
+  voice.turn.echo='The train ran nonstop.'
+  await send({partial:'Stop',verified:true})
+  assert.equal(voice.player,null)
+  await send({text:'Stop!'})
+  assert.deepEqual(requests,[])
+})
+
+test('a stop request in speaker echo never interrupts the active turn',async t=>{
+  const {voice,send,requests,calls,sent}=stopTrial(t)
+  voice.turn.echo='Say stop task to interrupt the current turn.'
+  await send({partial:'Stop',verified:true})
+  await send({text:'Stop task.'})
+  assert.ok(voice.player)
+  assert.deepEqual([requests,calls,sent],[[],[],[]])
+})
+
+test('a disconnected gateway never receives or queues stop task',async t=>{
+  const {host,voice,send,requests,sent,calls}=stopTrial(t)
+  host.state.gateway={get:()=>'closed'}
+  await send({text:'Stop the task.'})
+  assert.deepEqual([requests,sent,calls],[[],[],[]])
+  assert.match(voice.hint,/disconnected/)
+  assert.equal(voice.phase,'Listening')
+})
+
+test('a disabled local correction setting keeps the raw transcript',async t=>{
+  const {app,voice}=fixture()
+  t.after(()=>app.stop())
+  voice.prefs.hints=false
+  voice.history=[{role:'user',content:'Change that to vegetable.'}]
+  voice.live={close(){},request:async path=>path==='/start'?{id:'edit'}:{text:'Change standard vegetable.'}}
+  let heard
+  voice.answer=line=>heard=line
+  await voice.send({sequence:0,rev:0},[new Int16Array(512)],true)
+  assert.equal(heard,'Change standard vegetable.')
+})
+
+test('a busy ASR check delays a steering receipt without silently losing it',async t=>{
+  const {voice,app,event,sent}=fixture()
+  t.after(()=>app.stop())
+  const lines=[]
+  voice.speak=async(_,rev,note)=>{lines.push(note.line);note.delivered()}
+  event('message.start',{turn_id:'banner'})
+  voice.queued=1
+  await voice.answer('Use the typography skill.',0)
+  assert.deepEqual(lines,[])
+  assert.equal(sent.length,1)
+  const start=Date.now()
+  t.mock.method(Date,'now',()=>start+2500)
+  voice.queued=0
+  voice.notice()
+  voice.notice()
+  assert.deepEqual(lines,['Got it.'])
+})
+
+test('a short speaker match quiets playback provisionally and resumes after a non-command',async t=>{
+  const {voice,send,sent,requests,calls}=stopTrial(t)
+  await send({duck:true})
+  assert.equal(voice.player.volume,0.06)
+  assert.equal(voice.revision,0)
+  await send({text:''})
+  assert.equal(voice.player.volume,1)
+  assert.deepEqual([sent,requests,calls],[[],[],[]])
+})

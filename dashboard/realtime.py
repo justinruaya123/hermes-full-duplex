@@ -250,14 +250,21 @@ async def session(ws, key):
         if turn:
             await turn.expire()
 
+    # One in-flight packet. Only the next audio/control operation must
+    # wait for it. Replies and synthesis can arrive during a slow decode.
+    decoding = None
     try:
         async for frame in ws:
             if isinstance(frame, bytes):
+                if decoding:
+                    await decoding
                 index, sequence, end = HEADER.unpack_from(frame)
                 if not turn_id or end > 1:
                     break
                 packet = api.Packet(id=turn_id, sequence=sequence, end=bool(end), audio="")
-                await respond(index, api.feed_packet(packet, frame[HEADER.size:]))
+                decoding = asyncio.create_task(
+                    respond(index, api.feed_packet(packet, frame[HEADER.size:]))
+                )
                 if end:
                     turn_id = None
                 continue
@@ -274,10 +281,15 @@ async def session(ws, key):
                 pending.add(task)
                 task.add_done_callback(pending.discard)
             else:
+                if decoding:
+                    await decoding
+                    decoding = None
                 await respond(index, dispatch(action, data, index))
     except (ConnectionClosed, KeyError, ValueError, TypeError, struct.error):
         pass
     finally:
+        if decoding:
+            await asyncio.gather(decoding, return_exceptions=True)
         await release()
         if warming:
             pending.add(warming)

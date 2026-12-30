@@ -3,6 +3,8 @@ import io
 import json
 import unittest
 import wave
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
 
@@ -12,6 +14,18 @@ from dashboard import plugin_api as api
 
 
 class SpeechTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # Provider selection must not depend on the developer's enrolled profile.
+        home = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.object(api, "owner", return_value=home))
+
+    async def test_existing_voice_id_refuses_other_recognizers(self):
+        api.voice_path().touch()
+        with self.assertRaises(HTTPException) as error:
+            await api.start(api.Start(asr="hermes"))
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertFalse(api.turns)
+
     def test_terms_are_separate_and_multilingual(self):
         url = api.deepgram_url(["Hermes", "Live voice"])
         args = parse_qs(urlparse(url).query)
