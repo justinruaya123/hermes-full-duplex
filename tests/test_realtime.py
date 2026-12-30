@@ -174,3 +174,44 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             await ws.close()
             await asyncio.sleep(0)
             voice.close.assert_awaited_once()
+
+class VoicePrefetchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_a_matching_validated_answer_receives_prepared_audio(self):
+        speaker = AsyncMock()
+        speaker.render.return_value = 'wav'
+        line = 'The Moon reflects sunlight.'
+        def talk(question, prepare, resolve):
+            prepare(line)
+            return question
+        with patch.object(api, 'talk', talk):
+            answer = await realtime.phrase_reply({'text': line+' It moves.'}, speaker, None)
+            self.assertEqual(answer['lead'], {'text': line, 'audio': 'wav'})
+            route = await realtime.phrase_reply({'route': 'chat'}, speaker, None)
+            self.assertEqual(route, {'route': 'chat'})
+
+    async def test_enabled_helper_preloads_code_after_publishing_without_model_io(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ), \
+                patch.object(realtime, 'DATA', Path(tmp)), \
+                patch.object(api, 'require_enabled'), \
+                patch.object(api, 'warm') as warm, patch.object(api, 'reply') as reply, \
+                patch.object(realtime, 'warm_imports') as imports:
+            old = os.umask(0o077)
+            self.addCleanup(os.umask, old)
+            published = Path(tmp, 'live.json')
+            imports.side_effect = lambda: self.assertTrue(published.exists())
+            task = asyncio.create_task(realtime.main())
+            try:
+                for _ in range(40):
+                    await asyncio.sleep(.01)
+                    if imports.called:
+                        break
+                self.assertTrue(published.exists())
+                imports.assert_called_once()
+                reply.assert_not_called()
+                warm.assert_not_called()
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)

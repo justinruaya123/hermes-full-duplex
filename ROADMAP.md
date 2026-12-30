@@ -8,6 +8,8 @@
 
 **P5.1 · Installed for trial.** The [same-Mac rerun](docs/DUPLEX_BENCH.md) reduced warm short-answer playback from 1,987 to 787 ms median on three WAV replays. The natural conversation clip still took 2.01 s. First captions were 96 ms slower on the three warm repeats. A separate load spike raised warm latency to 3.52 s median. Verify the default speech output and an enrolled speaker under sustained load. Resolve the failed long-answer and native handoff controls before qualifying P5.1. P3.1 remains on hold.
 
+**P5.1g and P5.1h · Trial in progress.** [Resource trace, provider timing and model comparison](docs/DUPLEX_BENCH.md#p51g--resource-pressure-and-a-native-background-run). Native delegation returned a result. The gateway disconnected during the first test. Repeat with Live active before dispatch, open the composer roster, interrupt a long answer, and verify one saved exchange per turn. Keep the first-phrase optimization provisional until the enrolled speaker confirms the pauses and interruption behavior.
+
 **Keep P2 as the release gate.** The integrated Mac build has the native Talk to Hermes entry, chat routing, Voice ID, Smart Turn and optional predictive listening. The [Mac benchmark](docs/duplex-bench.html) exposed unanswered turns under load. Keep Freefall closed for this work.
 
 | Order | Work | Evidence needed to advance |

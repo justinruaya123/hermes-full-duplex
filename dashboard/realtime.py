@@ -12,6 +12,7 @@ import struct
 import sys
 from contextlib import suppress
 from importlib import import_module
+from functools import lru_cache
 from pathlib import Path
 
 from websockets.asyncio.server import serve
@@ -109,6 +110,26 @@ def warm_imports():
             import_module(module)
 
 
+async def phrase_reply(question, voice, resolve):
+    """Prepare one clause privately while the provider finishes its JSON."""
+    loop = asyncio.get_running_loop()
+    audio = lead = None
+
+    def prepare(text):
+        nonlocal audio, lead
+        lead = text
+        audio = asyncio.run_coroutine_threadsafe(voice.render(text), loop)
+
+    try:
+        reply = await asyncio.to_thread(api.talk, question, prepare, resolve)
+        if audio and reply.get("text", "").startswith(lead + " "):
+            reply["lead"] = {"text": lead, "audio": await asyncio.wrap_future(audio)}
+        return reply
+    finally:
+        if audio and not audio.done():
+            audio.cancel()
+
+
 async def session(ws, key):
     if ws.request.path != "/live":
         return await ws.close(1008)
@@ -123,6 +144,12 @@ async def session(ws, key):
     pending = set()
     warming = None
     voice = MacVoice() if MAC_LIB.is_dir() else None
+
+    @lru_cache(maxsize=1)
+    def resolve(provider, model):
+        # Credentials and connections never cross calls. No startup model request.
+        from agent.auxiliary_client import resolve_provider_client
+        return resolve_provider_client(provider, model)
 
     async def respond(index, operation):
         try:
@@ -157,6 +184,12 @@ async def session(ws, key):
         if action == "response.create":
             question = api.Question(**data)
             if question.native and not question.allow_delegate:
+                if data.get("phrases") is True and voice and not question.brief:
+                    try:
+                        return await phrase_reply(question, voice, resolve)
+                    except Exception:
+                        resolve.cache_clear()
+                        raise
                 return await asyncio.to_thread(api.reply, question)
         if action == "speech.create" and data.get("voice") == "mac":
             speech = api.Speech(**data)
@@ -234,6 +267,12 @@ async def main():
         tmp = DATA / ("live-" + secrets.token_hex(8))
         tmp.write_text(json.dumps(dict(port=port, key=key)))
         tmp.replace(DATA / "live.json")
+        # listen() is already accepting sockets. Load Python code once outside
+        # the first turn, without starting ASR, synthesis or a provider request.
+        # A transient config/import error can be retried by session.warm.
+        with suppress(Exception):
+            await asyncio.to_thread(api.require_enabled)
+            await asyncio.to_thread(warm_imports)
         await server.serve_forever()
 
 

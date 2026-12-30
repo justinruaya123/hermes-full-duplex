@@ -886,7 +886,10 @@ class Voice {
     try {
       const allow_delegate = !native && !!this.work && !working(job) && !interrupted
       if (native && !this.prefs.predictive && !interrupted && !decision) cue=this.waitCue(move,revision)
-      const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate,native:!!native})
+      const phrases = native && this.live && this.prefs.output && this.prefs.voice==='mac' &&
+        /qwen/i.test(model) && !this.pendingNotice()
+      const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate,native:!!native,
+        ...(phrases ? {phrases:true} : {})})
         .finally(()=>{
           cue?.cancel()
           if (cue && this.playingNotice===cue) return cue.done
@@ -897,7 +900,7 @@ class Voice {
       }
       if (allow_delegate && reply.delegate === true) return delegate(text,'router')
       const started=native?.timings.record(timing,'quick')
-      await this.speak(reply.text, revision, this.pendingNotice(),native ? text : null,started)
+      await this.speak(reply.text, revision, this.pendingNotice(),native ? text : null,started,reply.lead)
     } catch {
       if (!this.current(revision)) return
       if (!native) return this.stop('The conversation model did not answer. Check Full Duplex settings.')
@@ -950,7 +953,7 @@ class Voice {
     const job = this.pendingNotice()
     if (job) this.speak('', this.revision, job)
   }
-  async speak(text, revision, notice=null, words=null, started=null) {
+  async speak(text, revision, notice=null, words=null, started=null, lead=null) {
     if (!notice?.thinking && !notice?.midturn) {
       this.draft = text || null
       this.show({state:'Preparing audio',caption:text})
@@ -965,10 +968,12 @@ class Voice {
       }
       // Web Speech always uses the OS default. For a pinned output, synthesize
       // the same local speech to WAV and select the sink before playing it.
-      let player = !this.prefs.output && this.prefs.voice === 'mac' && localPlayer(content)
+      const split = !notice && lead?.audio && text.startsWith(lead.text+' ') ? lead.text.length : 0
+      let remainder
+      let player = !split && !this.prefs.output && this.prefs.voice === 'mac' && localPlayer(content)
       if (!player) {
         if (notice?.midturn && !this.cueAudio?.has(content)) return
-        const result = this.cueAudio?.get(content) ||
+        const result = split ? lead : this.cueAudio?.get(content) ||
           await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
         if (!this.current(revision)) return
         player = new Audio(result.audio)
@@ -1013,8 +1018,20 @@ class Voice {
         this.receipt.boundary=Math.max(this.receipt.boundary || 0,i)
         this.show({state:'Speaking',caption:content,boundary:this.receipt.boundary})
       }
-      player.onended = () => {
+      player.onended = async () => {
         if (!current()) return
+        if (remainder) {
+          // Reuse the chosen sink. A correction or chat switch invalidates
+          // both clips. Only the complete reply owns a chat receipt.
+          if (this.receipt) this.receipt.boundary=split
+          const next = await remainder
+          if (!current()) return
+          remainder=null
+          if (!next?.audio) return player.onerror()
+          player.src=next.audio
+          try { await player.play() } catch { if (current()) player.onerror() }
+          return
+        }
         if (notice?.midturn) {
           this.player=this.playingNotice=null
           return
@@ -1041,6 +1058,9 @@ class Voice {
         else this.stop('Playback failed. Check the selected voice.')
       }
       if (!notice?.midturn) this.show({state:'Speaking', caption:content})
+      if (split) {
+        remainder=this.post('/speak',{...message,content:text.slice(split).trim(),voice:'mac'}).catch(()=>null)
+      }
       await player.play()
     } catch {
       if (notice?.midturn) {
@@ -1555,7 +1575,7 @@ function nativeDesk(app) {
     queued++
     const key=voice.owner.key
     const previous=writes.get(key)
-    const run=()=>writeExchange(voice,body)
+    const run=()=>writeExchange(voice,body,()=>writes.get(key)===pending)
     const pending=(previous ? previous.then(run) : run()).finally(()=>{
       queued--
       voice.live?.saves?.delete(pending)
@@ -1565,7 +1585,7 @@ function nativeDesk(app) {
     writes.set(key,pending)
     return pending
   }
-  async function writeExchange(voice,body) {
+  async function writeExchange(voice,body,isLast) {
     const {owner,ctx}=voice
     const item=find(owner.chat)
     const chat=owner.stored
@@ -1588,7 +1608,7 @@ function nativeDesk(app) {
         }
         if (!response.row) throw Error('No receipt')
         if (item) item.saved=[...(item.saved || []).slice(-15),response.row]
-        if (gatewayReady() && snapshot().key===owner.key && !host.state.busyBySession?.get()?.[owner.chat]) {
+        if (isLast() && gatewayReady() && snapshot().key===owner.key && !host.state.busyBySession?.get()?.[owner.chat]) {
           host.openSession?.(chat,{profile:owner.name,refreshInPlace:true})?.catch(()=>{})
         }
         return

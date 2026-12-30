@@ -46,6 +46,38 @@ The same four-turn script ran again during a later load spike. One-minute load a
 
 All four answers were correct. The warm median total rose to 3.52 s. On the first question a 640 ms packet took 8.78 s to return and the next batch carried 1.28 s of audio. That round trip includes gate verification, initialization and decoding. The trace cannot assign all of it to MLX. Keep this condition separate from the lighter-load median. P5.1 still needs a sustained-load check with the native client.
 
+### P5.1g · Resource pressure and a native background run
+
+On the 16 GB M2 MacBook Air, the kernel's thermal power budget reached its lowest observed value at 00:44:25 and 01:17:59. The second minimum preceded the layout check by 26 seconds. These values describe power policy, not a temperature measurement. The log does not establish which process triggered the drop.
+
+With the built-in input and output selected, a real background child ran for 77 seconds. It returned 60 riddles to its parent. The local voice workers started in the last few seconds. Desktop displayed a gateway closure, followed by a local gateway ticket timeout and an eight-second roster connection timeout. The parent eventually saved the result. Three quick voice exchanges were written within one second after the parent answer. Those timestamps measure deferred saves, not acoustic latency. A fourth question went to the native chat. The first run did not establish successful interruption during child execution.
+
+The 65 four-second samples around the call showed a maximum one-minute load of 78.4, 88 runnable or uninterruptible processes at peak and no new swap-outs. Memory pressure rose during the call. A spot check reported 5.9 GB of compressed memory and a 1.35 GB Nemotron worker footprint with 748 MB compressed. WindowServer used a median 79% of one core. Desktop rendering, remote display, the voice helper and other applications were also active. A small CPU control took up to 442 ms compared with a median of 6 ms during setup. No process was isolated as the sole cause. Avoid running build checks or a second ASR model during acoustic trials.
+
+### P5.1h · Qwen and phrase preparation
+
+One isolated process took 8,495 ms to import the provider module and 7,661 ms to resolve the first client under load. Subsequent client resolution took 25–36 ms and returned distinct client objects. Four streaming requests reached the first content delta in 91–266 ms. The endpoint supplied no prompt cache counts. This measures client setup and response timing. It cannot establish server-side cache behavior.
+
+A separate eight-request loopback check used the configured Qwen provider, fixed questions and the real macOS WAV renderer. Within each question the order was stream, batch, batch, stream. Timing starts with the committed question and ends when the first playable WAV is available. No microphone, audio device playback or native tool execution was timed here.
+
+| Question | Whole answer, ms | Phrase preparation, ms |
+| --- | --- | --- |
+| Color, one word | 387, 249 | 8,563 cold, 717 warm |
+| Moon, two sentences | 1,011, 1,177 | 723, 593 |
+
+In the Moon trials the lead was 62 characters and 3.4 seconds long. The remainder was ready in 338 and 224 ms. Output lengths varied. These are individual samples. The first call included starting a new renderer without a warmed cue. It does not represent a typical warm turn. Do not infer a p95 or universal speedup from this trial.
+
+The pinned Mac route can prepare one local phrase from the structured Qwen stream. The full envelope must validate before any playback. A rejected response, a route marker or a changed prefix cannot release prepared audio. Short responses take one clip. A long response keeps punctuation and uses at most two clips, one output sink, one interruption receipt and one chat write. The in-call client cache holds one provider/model pair and resets on failure or socket teardown. Other providers keep their previous request format.
+
+A separate installed-service check deliberately skipped Desktop's usual warm request. The first connection took 1,218 ms for setup and a further 15,802 ms through the first WAV. Reconnecting took 33 ms plus 3,432 ms. After moving code imports to the enabled helper's startup and restarting it, a new connection took 14 ms plus 2,054 ms. The three runs used the same question without microphone input. Different system load and OS caches limit the comparison. Loading code early costs memory. The helper occupied approximately 206 MiB RSS after preloading, before the model request. No local speech model or TTS process starts on login. No cloud inference is requested by preloading.
+
+### Alternatives on this Mac
+
+- [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.
+- [Kokoro ONNX 0.7.0](https://github.com/thewh1teagle/kokoro-onnx) with v1.0 INT8, two CPU threads, af_heart. Initialization took 6.73 seconds. Generating full clips on the second pass took 1,679 ms for “Yellow”, 1,985 ms for “Seven days”, 2,179 ms for a short sentence and 5,646 ms for a longer clause. These are complete synthesis times. No listener quality comparison or MLX Kokoro measurement was made.
+
+Keep Nemotron and macOS speech selected. Qualify the changes with matched cold and warm runs, including a native job, a tap, echo, an enrolled interruption and a successful follow-up before promotion.
+
 ### Nemotron comparison
 
 The worker accepts length-prefixed raw PCM and an end flag instead of JSON with base64. A warm launch exercises the lazy encoder on 640 ms of zeros and discards its session. The helper loads Python dependencies in parallel without model discovery or a provider request. Chat routing, speaker threshold and Smart Turn policy stay unchanged.

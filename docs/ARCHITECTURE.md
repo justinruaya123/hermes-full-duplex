@@ -96,7 +96,11 @@ flowchart TD
     Reply -.->|Still waiting after 650 ms| Cue["One optional cue"]
     Cue -.-> Speech
     Gate -->|Verified| Reply["Foreground reply or approved handoff"]
-    Reply --> Speech["One speech scheduler"]
+    Reply -->|Pinned Mac output and Qwen| Lead["Prepare one local phrase during generation"]
+    Lead --> Check{"Complete public answer validated?"}
+    Check -->|No| Discard["Discard audio and report failure or route to chat"]
+    Check -->|Yes| Speech["One speech scheduler"]
+    Reply -->|Other routes| Speech
     Speech -->|Default macOS voice| Browser["Local Web Speech"]
     Speech -->|WAV needed| Render["Session AVFoundation renderer or installed system WAV route"]
     Browser --> Device["Cancelable playback on selected output"]
@@ -110,7 +114,7 @@ flowchart TD
 
 **Implemented in 0.2.1.** Validate the local profile and model before asking for microphone access. When both speech selections follow Hermes and Apple workers are missing, offer **Use once** only when English Whisper and macOS synthesis are available. It changes no saved preferences. Switching chats ends capture and invalidates late output. A completed “Stop talking” utterance ends the reply quietly. Speaker and addressee verification remain P3 work.
 
-**D9 · P5.1.** The helper warms local recognition and imports provider code while the user speaks. Verified PCM streams through a length-prefixed pipe. The decoder keeps weights between turns, creates fresh state per turn and exits after 120 seconds idle. Default macOS output can use Web Speech directly. For WAV output the optional per-connection renderer serializes utterances, produces PCM16 in memory and exits on disconnect. Desktop still controls playback, selected sink and interruption. [Measurements and limits](DUPLEX_BENCH.md).
+**D9 · P5.1.** The enabled helper preloads Python dependencies after publishing its loopback address. Local recognition warms when a call starts. Provider resolution starts on the first question. Verified PCM streams through a length-prefixed pipe. The decoder keeps weights between turns, creates fresh state per turn and exits after 120 seconds idle. Default macOS output can use Web Speech directly. For WAV output the optional per-connection renderer serializes utterances, produces PCM16 in memory and exits on disconnect. Desktop still controls playback, selected sink and interruption. [Measurements and limits](DUPLEX_BENCH.md).
 
 **Local update to D9.** Talk to Hermes is the activation gesture on the integrated build. Configured sessions start after validation. Errors offer recovery and macOS controls first-use microphone permission. Settings show conversation, background, recognition and playback choices. The local MLX command provider accepts rolling audio snapshots for revisable text. Nemotron uses a local Silero gate before opening an offline MLX streaming decoder. Captions are provisional on both paths. Only the final pass may dispatch a turn.
 

@@ -164,3 +164,34 @@ test('Talk to Hermes uses one scoped provider with an explicit return to stock',
   state.connectionId='remote'
   assert.equal(provider.matches({}),false)
 })
+
+test('phrases play in order, one receipt, and interruption drops pending audio',async t=>{
+  const {app}=setup()
+  await app.check()
+  const v=app.voice, played=[], saved=[]
+  t.after(()=>app.stop())
+  const old=globalThis.Audio
+  t.after(()=>globalThis.Audio=old)
+  globalThis.Audio=class {
+    constructor(src){this.src=src}
+    play(){played.push(this.src);this.onplaying?.()}
+    pause(){}
+    removeAttribute(){}
+  }
+  v.desk.save=(_,body)=>saved.push(body)
+  v.post=async()=>({audio:'tail'})
+  const first='The Moon reflects sunlight.'
+  const text=first+' The visible part changes.'
+  for(const stop of [false,true]){
+    played.length=0
+    await v.speak(text,v.revision,null,'Why?',null,{text:first,audio:'lead'})
+    assert.deepEqual(played,['lead'])
+    const oldEnd=v.player.onended
+    if(stop)v.silence()
+    oldEnd()
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.deepEqual(played,stop?['lead']:['lead','tail'])
+    if(!stop)v.player.onended()
+  }
+  assert.deepEqual(saved.map(x=>[x.answer,x.interrupted]),[[text,false],[text,true]])
+})

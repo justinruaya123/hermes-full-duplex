@@ -989,3 +989,13 @@ test('optional mid-turn audio failure cannot end recognition',async t=>{
   assert.equal(voice.phase,'Listening')
   assert.equal(voice.player,null)
 })
+
+test('a burst of saved voice turns refreshes the same chat only once',async t=>{
+  const {app,voice,ctx,host}=fixture()
+  t.after(()=>app.stop())
+  const opened=[]
+  host.openSession=async id=>opened.push(id)
+  ctx.rest=async()=>({row:42})
+  await Promise.all(['one','two','three'].map(nonce=>app.desk.save(voice,{nonce})))
+  assert.deepEqual(opened,['a'])
+})

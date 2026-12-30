@@ -919,6 +919,48 @@ class Question(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=7)
 
 
+def stream_spoken(events, instruction, prepare):
+    """Overlap one local synthesis with generation. Release nothing until validated."""
+    from types import SimpleNamespace
+
+    raw = ""
+    prepared = False
+    reason = None
+    for event in events:
+        if not event.choices:
+            continue
+        part = event.choices[0]
+        reason = part.finish_reason
+        raw += part.delta.content or ""
+        if len(raw) > 4096:
+            raise ValueError("Oversized voice stream")
+        if prepared or reason:
+            continue
+        # Decode only a single unfinished JSON string. Never consume reasoning
+        # fields, tool deltas, incomplete escapes or a second property.
+        match = re.fullmatch(r'\s*\{\s*"say"\s*:\s*("(?:[^"\\]|\\.)*)', raw)
+        if not match:
+            continue
+        try:
+            line = json.loads(match[1] + '"').lstrip()
+        except ValueError:
+            continue
+        for split in re.finditer(r'[.!?;,:…][”’"]?\s+(?=\S)', line):
+            lead = line[:split.start() + len(split[0].rstrip())]
+            if (len(lead) < 14 or (split[0][0] in ',;:' and len(lead.split()) < 7)
+                    or re.search(r'(?i)\b(?:mr|ms|mrs|dr|prof|e\.g|i\.e|[a-z])\.$', lead)):
+                continue
+            if '[[' not in lead and not any(0xD800 <= ord(c) <= 0xDFFF for c in lead):
+                validate_spoken(lead, instruction)
+                prepare(lead)
+                prepared = True
+            break
+    if reason != "stop":
+        raise ValueError("Incomplete speech")
+    return spoken_output(SimpleNamespace(finish_reason=reason,
+                         message=SimpleNamespace(content=raw)), True, instruction)
+
+
 def spoken_output(choice, structured, instruction):
     """Accept only the public answer. Never fall through to raw model output."""
     if choice.finish_reason == "length":
@@ -929,6 +971,10 @@ def spoken_output(choice, structured, instruction):
         if not isinstance(obj, dict) or set(obj) != {"say"} or not isinstance(obj["say"], str):
             raise ValueError("Invalid voice response")
         text = obj["say"].strip()
+    return validate_spoken(text, instruction)
+
+
+def validate_spoken(text, instruction):
     # Reject common unmarked planning text too, including inside a valid envelope.
     if re.search(r"(?i)<[/|]?(?:think|analysis|reasoning|system)|^\s*(?:analysis|reasoning|system prompt):"
                  r"|^the user (?:hasn['’]t|just said|is asking|wants|asked|said)\b"
@@ -945,12 +991,16 @@ def spoken_output(choice, structured, instruction):
 
 @router.post("/reply")
 def reply(question: Question):
+    return talk(question)
+
+
+def talk(question, prepare=None, resolve=None):
     from agent.auxiliary_client import resolve_provider_client
 
     if question.provider.lower() in ("auto", "default") or question.messages[-1].role != "user":
         raise HTTPException(400, "Choose a configured talker.")
     try:
-        client, model = resolve_provider_client(question.provider, question.model)
+        client, model = (resolve or resolve_provider_client)(question.provider, question.model)
         system = {
             "role": "system",
             "content": (
@@ -1053,6 +1103,9 @@ def reply(question: Question):
                            "schema": {"type": "object", "properties": {"say": {"type": "string"}},
                                       "required": ["say"], "additionalProperties": False},
                        }}}
+        streaming = bool(prepare and structured and not question.brief)
+        if streaming:
+            options["stream"] = True
         result = client.chat.completions.create(
             model=model,
             messages=[system] + messages,
@@ -1060,8 +1113,12 @@ def reply(question: Question):
             **options,
             timeout=8 if question.brief else 30,
         )
-        choice = result.choices[0]
-        text = spoken_output(choice, structured, instructions) if voice else choice.message.content.strip()
+        if streaming:
+            with result as events:
+                text = stream_spoken(events, instructions, prepare)
+        else:
+            choice = result.choices[0]
+            text = spoken_output(choice, structured, instructions) if voice else choice.message.content.strip()
         if question.brief:
             if (not text or "[[" in text or len(text) > 600 or
                     result.choices[0].finish_reason == "length"):

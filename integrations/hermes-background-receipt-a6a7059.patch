@@ -1,0 +1,50 @@
+diff --git a/apps/desktop/src/components/assistant-ui/tool/delegate.test.tsx b/apps/desktop/src/components/assistant-ui/tool/delegate.test.tsx
+index 9d3c200f44..cd2da217aa 100644
+--- a/apps/desktop/src/components/assistant-ui/tool/delegate.test.tsx
++++ b/apps/desktop/src/components/assistant-ui/tool/delegate.test.tsx
+@@ -153,3 +153,15 @@ describe('delegate card animation budget', () => {
+     expect(container.querySelector('.glyph-spinner')).toBeNull()
+   })
+ })
++
++it('shows a short dispatch receipt instead of a disabled duplicate background goal', () => {
++  const card = render(
++    <I18nProvider configClient={null} initialLocale="en">
++      <SessionViewProvider value={view()}>
++        <DelegateTool args={{ goal: 'Long task' }} result={{ status: 'dispatched', goals: ['Long task'] }} toolCallId="background" />
++      </SessionViewProvider>
++    </I18nProvider>
++  )
++  expect(card.queryByText('Long task')).toBeNull()
++  expect(card.getByText('Subagent started')).toBeTruthy()
++})
+diff --git a/apps/desktop/src/components/assistant-ui/tool/delegate.tsx b/apps/desktop/src/components/assistant-ui/tool/delegate.tsx
+index 46837b668d..ae4394627e 100644
+--- a/apps/desktop/src/components/assistant-ui/tool/delegate.tsx
++++ b/apps/desktop/src/components/assistant-ui/tool/delegate.tsx
+@@ -24,7 +24,7 @@ import {
+   isDelegateRowLive,
+   mergeDelegateRows
+ } from './delegate-model'
+-import { formatDurationSeconds, type ToolPart } from './fallback-model'
++import { formatDurationSeconds, parseMaybeObject, type ToolPart } from './fallback-model'
+ import { ToolRunTicker } from './run-ticker'
+
+ // Activity lines kept mounted behind the visible one. Enough for the reel to
+@@ -157,6 +157,16 @@ export const DelegateTool: FC<Pick<ToolPart, 'args' | 'result' | 'toolCallId'>>
+     return null
+   }
+
++  // Background dispatch is a receipt. The composer owns the interactive
++  // roster, including steering, cancellation and per-child transcripts.
++  if (parseMaybeObject(result)?.status === 'dispatched' && rows.every(row => row.status !== 'failed' && row.status !== 'interrupted')) {
++    return (
++      <div className={SCAFFOLD_LABEL_CLASS} data-slot="tool-block">
++        {rows.length === 1 ? 'Subagent started' : `${rows.length} subagents started`}
++      </div>
++    )
++  }
++
+   return (
+     <div className="grid grid-cols-1 min-w-0 gap-(--tool-row-gap)" data-delegate-card="" data-slot="tool-block">
+       {rows.map(row => (

@@ -20,6 +20,8 @@ The [Desktop integration patch](integrations/hermes-desktop-a6a7059.patch) targe
 
 If the default Apple speech workers are missing and both offline alternatives are available, choose **Use once** for English Whisper and the macOS voice. This leaves your saved settings unchanged. The waveform requests microphone access after validating the configured routes. No additional Start button is needed. Check **Settings → Plugins → Full Duplex** for model and audio destinations before enabling the microphone. Speak, listen and interrupt. Choose the square to end capture. Live follows the selected local chat while Live is on. Changing profile or device stops it. This P3 build offers optional speaker matching with Nemotron. Idle pause remains experimental. Use it in a quiet room and stop it when you finish.
 
+The optional [native dispatch receipt](integrations/hermes-background-receipt-a6a7059.patch) targets the same revision. It shortens confirmed background dispatches to “Subagent started”. Hermes owns the running list above the composer, the controls to inspect and steer the child, and the completion entry. The list shows active work and may be hidden in Simple mode. A stock app update can replace local Desktop changes.
+
 ### Live with Hermes chat
 
 Choose the talker in **Settings → Plugins → Full Duplex → Conversation model**. The current chat sets the working model. One voice answers quick questions and summarizes public updates asynchronously. A question requiring project details, tools or history goes to the active Hermes chat. Only finalized speech may be sent. A spoken request uses normal chat permissions and may invoke tools. Keep your preferred approval policy enabled in Hermes.
