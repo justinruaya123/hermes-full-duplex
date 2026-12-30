@@ -37,11 +37,11 @@ class Vocabulary {
 
 // Fast local onset only. The MLX worker separately checks speech with Silero.
 class Detector {
-  constructor(onset=2) { this.onset = onset }
+  constructor(onset=2, scale=1) { this.onset = onset; this.scale = scale }
   loud = 0
   quiet = 0
   frame(level) {
-    if (level > (this.loud >= this.onset ? 0.012 : 0.022)) {
+    if (level > this.scale * (this.loud >= this.onset ? 0.012 : 0.022)) {
       this.quiet = 0
       if (++this.loud === this.onset-1) return 'duck'
       if (this.loud === this.onset) return 'start'
@@ -164,7 +164,7 @@ function prepare(info, prefs) {
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
   const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
   const hints = prefs.asr === 'deepgram' && prefs.hints
-  return {...prefs, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
+  return {...prefs, enrolled:status.enrolled, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
     workerProvider,workerModel,profileModel:info.profileModel}
 }
 
@@ -197,11 +197,12 @@ class Voice {
   constructor(ctx, owner, prefs, vocabulary, show) {
     Object.assign(this, {ctx, owner, prefs, vocabulary})
     this.show = value => { this.phase = value.state; show(value) }
-    this.meter = value => show({state:this.phase,caption:this.turn?.caption,level:value})
+    this.meter = value => show({state:this.phase,level:value,
+      caption:this.turn?.caption || (Date.now()<this.hintUntil ? this.hint : undefined)})
     this.meterTick = 0
     this.gated = prefs.asr === 'nemotron'
     this.mlx = prefs.asr === 'hermes' && prefs.recognition === 'mlx_stt'
-    this.detector = new Detector(this.mlx || prefs.asr === 'nemotron' ? 3 : 2)
+    this.detector = new Detector(this.mlx || this.gated ? 3 : 2, this.gated && prefs.enrolled ? 0.5 : 1)
   }
   current(revision = this.revision) {
     return !this.stopped && this.revision === revision && snapshot().key === this.owner.key
@@ -279,8 +280,9 @@ class Voice {
     }
     if (!this.turn) {
       this.pre.push(frame)
-      if (this.pre.length > 8) this.pre.shift()
+      if (this.pre.length > (this.gated ? 10 : 8)) this.pre.shift()
       if (event !== 'start') return
+      this.hintUntil = 0
       this.turn = {frames:this.pre, n:0, rev:this.revision, sequence:0}
       if (this.gated) {
         this.turn.candidate = true
@@ -320,7 +322,7 @@ class Voice {
     const frames = turn.frames.splice(0)
     if (end) {
       this.turn = null
-      if (!turn.candidate || this.phase === 'Listening') this.show({state:'Transcribing…',caption:turn.caption})
+      if (!turn.candidate) this.show({state:'Transcribing…',caption:turn.caption})
     }
     this.enqueue(turn,()=>this.send(turn,frames,end))
   }
@@ -330,7 +332,7 @@ class Voice {
     this.silence()
     turn.rev = ++this.revision
     turn.candidate = false
-    this.show({state:'Listening'})
+    this.show({state:this.gated && !this.turn ? 'Transcribing…' : 'Listening'})
   }
   matchesPlayback(turn, text) {
     const clean = s => s.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/ +/g,' ').trim()
@@ -375,7 +377,11 @@ class Voice {
       if (!echo && (data.verified || clearWords)) {
         this.accept(turn)
       } else {
-        if (end && this.phase === 'Transcribing…') this.show({state:'Listening'})
+        if (end && !turn.echo && this.phase === 'Listening' && turn.n >= 45 && this.prefs.enrolled) {
+          this.hint = 'Couldn’t confirm your voice. Try again.'
+          this.hintUntil = Date.now()+2600
+          this.show({state:'Listening',caption:this.hint})
+        }
         if (end) this.notice()
         return
       }

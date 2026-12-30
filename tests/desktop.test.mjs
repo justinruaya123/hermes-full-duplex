@@ -664,3 +664,24 @@ test('the duplex button has a visible Live label beside the native waveform',()=
   assert.equal(active.props['aria-label'],'End Live voice')
   assert.ok(!active.children.includes('Live'))
 })
+
+test('quiet Nemotron input can reach Voice ID without claiming transcription',async()=>{
+  const orig=Uint8Array.prototype.toBase64
+  if(!orig) Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
+  try {
+    const states=[]
+    let packets=0
+    const v=new Voice({rest:async p=>{
+      if(p==='/start')return {id:'quiet'}
+      packets++
+      return {}
+    }},snapshot(),{asr:'nemotron',enrolled:true},new Vocabulary(),state=>states.push(state))
+    v.show({state:'Listening'})
+    for(let i=0;i<65;i++)v.frame(new Int16Array(512).fill(i<42?500:0))
+    await v.chain
+    assert.ok(packets>=5)
+    assert.equal(v.revision,0)
+    assert.ok(!states.find(s=>s.state==='Transcribing…'))
+    assert.match(states.at(-1).caption,/confirm/i)
+  } finally {if(!orig)delete Uint8Array.prototype.toBase64}
+})
