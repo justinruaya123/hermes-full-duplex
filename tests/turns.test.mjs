@@ -13,6 +13,7 @@ function setup(t) {
   globalThis.Audio=class {
     plays=0
     currentTime=1.5
+    played={length:1,end:()=>1.5}
     play(){this.plays++}
     pause(){this.paused=true}
     removeAttribute(){this.discarded=true}
@@ -114,4 +115,11 @@ test('cancellation remains available while the queue receipt is pending',async t
   finish({id:'child',state:'running',revision:1})
   await pending
   assert.equal(job.state,'stopping')
+})
+
+test('the marker uses the played range and never guesses from the media duration',async t=>{
+  const {voice,player}=await overlap(t)
+  player.played={length:1,end:()=>1.25}
+  await voice.answer('Shorter.',voice.revision)
+  assert.equal(voice.cut.seconds,1.25)
 })

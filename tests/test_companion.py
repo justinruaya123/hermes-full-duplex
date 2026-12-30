@@ -53,3 +53,12 @@ class StockFreefall(unittest.TestCase):
             frame = self.link.mirror("demo", "a", 2, "Hello")
             close()
             self.assertFalse(self.link.interrupt(frame["token"], "demo", "a", 2))
+
+    def test_new_grant_never_revives_an_old_caption_control(self):
+        self.link.connect(self.instance, self.scope, launched=True)
+        self.gate.consent(self.scope, accepted=True)
+        frame = self.link.mirror("demo", "a", 1, "Hello")
+        self.gate.stop()
+        self.gate.preview(self.scope)
+        self.gate.consent(self.scope, accepted=True)
+        self.assertFalse(self.link.interrupt(frame["token"], "demo", "a", 1))

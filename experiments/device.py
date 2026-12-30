@@ -30,6 +30,7 @@ class DeviceGate:
         self.pending = self.grant = self.reviewed = None
         self.in_flight = self.unknown = None
         self.sequence = 0
+        self.epoch = 0
 
     def preview(self, scope):
         self.stop()
@@ -63,6 +64,9 @@ class DeviceGate:
             return False
         _, expected, issued = self.reviewed
         self.reviewed = None
+        if actual.scope != expected.scope:
+            self.stop()
+            return False
         if (approved is not True or not self.visible(actual.scope) or actual != expected
                 or not 0 <= now - issued < 30):
             return False
@@ -70,6 +74,7 @@ class DeviceGate:
         return True
 
     def stop(self):
+        self.epoch += 1
         self.pending = self.grant = self.reviewed = None
         if self.in_flight:
             self.unknown, self.in_flight = self.in_flight, None

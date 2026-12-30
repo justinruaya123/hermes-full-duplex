@@ -335,7 +335,8 @@ class Voice {
         return resume(revision)
       }
       if (interrupted) {
-        const seconds = player.played?.length === 0 ? null : player.currentTime
+        const played = player.played
+        const seconds = played?.length ? played.end(played.length - 1) : null
         this.cut = {text:interrupted, seconds:Number.isFinite(seconds) ? seconds : null}
       }
       this.silence()

@@ -58,3 +58,10 @@ class Device(unittest.TestCase):
             self.assertFalse(self.gate.simulate(ticket, self.step, accepted, now))
         with self.assertRaises(PermissionError):
             self.gate.review(replace(self.step, operation="unreviewed"), 4)
+
+    def test_changed_display_revokes_visibility_until_previewed_again(self):
+        self.grant()
+        ticket = self.gate.review(self.step, now=0)
+        changed = replace(self.step, scope=replace(self.scope, displays=("new",)))
+        self.assertFalse(self.gate.simulate(ticket, changed, True, 2))
+        self.assertFalse(self.gate.visible(self.scope))

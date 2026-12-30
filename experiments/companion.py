@@ -39,12 +39,12 @@ class Companion:
         if not self.scope or self.scope.profile != profile or not self.gate.visible(self.scope):
             return None
         self.sequence += 1
-        self.control = (self.sequence, profile, chat, epoch)
+        self.control = (self.sequence, profile, chat, epoch, self.gate.epoch)
         return {"token": self.sequence, "caption": caption[:4000], "speaking": True}
 
     def interrupt(self, token, profile, chat, epoch):
         if (not self.gate.visible(self.scope)
-                or self.control != (token, profile, chat, epoch)):
+                or self.control != (token, profile, chat, epoch, self.gate.epoch)):
             return False
         self.restore()
         return True
