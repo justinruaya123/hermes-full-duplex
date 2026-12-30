@@ -125,8 +125,27 @@ function snapshot() {
   return {name, chat, stored, label, scope, connection, key: JSON.stringify([scope,stored || chat])}
 }
 
+function devices(ctx,profile) {
+  const saved=ctx.storage.get('devices.'+profile,{})
+  return {input:saved.input || '',output:saved.output || ''}
+}
+
+function openMicrophone(input) {
+  const audio={echoCancellation:true,noiseSuppression:true,channelCount:1}
+  if (input) audio.deviceId={exact:input}
+  return navigator.mediaDevices.getUserMedia({audio})
+}
+
+function microphoneError(error,input) {
+  return input && ['OverconstrainedError','NotFoundError'].includes(error.name)
+    ? 'Selected microphone unavailable. Choose another in Voice settings.'
+    : 'Check microphone access and audio support in Hermes Desktop.'
+}
+
+const outputError='Selected output unavailable. Choose another in Voice settings.'
+
 function preferences(ctx, profile) {
-  return {asr:'hermes', voice:'hermes', hints:true, talker:'',idle:'0', ...ctx.storage.get('voice.' + profile, {}), native:true}
+  return {asr:'hermes', voice:'hermes', hints:true, talker:'',idle:'0', ...ctx.storage.get('voice.' + profile, {}), ...devices(ctx,profile), native:true}
 }
 
 async function localRoute(owner) {
@@ -411,13 +430,15 @@ class Voice {
     try {
       // Load the offline model in parallel with opening the mic.
       if (this.gated) this.post('/warm',{}).catch(()=>{})
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio:{echoCancellation:true, noiseSuppression:true, channelCount:1}
-      })
+      if (this.prefs.output) {
+        await this.checkOutput()
+        if (!this.current()) return
+      }
+      const stream = await openMicrophone(this.prefs.input)
       if (!this.current()) return stream.getTracks().forEach(t=>t.stop())
       this.stream = stream
       this.loadTerms()
-      if (this.prefs.voice === 'mac') globalThis.speechSynthesis?.getVoices?.()
+      if (this.prefs.voice === 'mac' && !this.prefs.output) globalThis.speechSynthesis?.getVoices?.()
       stream.getAudioTracks()[0].onended = () => this.stop('Microphone disconnected.')
       const audio = this.audio = new AudioContext({sampleRate:16000})
       const url = URL.createObjectURL(new Blob([worklet], {type:'text/javascript'}))
@@ -432,9 +453,18 @@ class Voice {
       this.desk?.sync()
       this.show({state:'Listening'})
       this.notice()
-    } catch {
-      if (this.current()) this.stop('Check microphone access and audio support in Hermes Desktop.')
+    } catch (error) {
+      if (this.current()) this.stop(microphoneError(error,this.prefs.input))
     }
+  }
+  async checkOutput() {
+    const id=this.prefs.output
+    if (!id) return
+    try {
+      const list=await navigator.mediaDevices.enumerateDevices()
+      if (list.some(d=>d.kind==='audiooutput' && d.deviceId===id)) return
+    } catch { /* A pinned output must never silently switch to the system device. */ }
+    if (this.current()) this.stop(outputError)
   }
   // Keep playback receipts distinct from generation and task completion.
   finishSpeech(interrupted) {
@@ -817,11 +847,20 @@ class Voice {
       if (this.desk && (words || notice?.answer)) {
         this.receipt={content,words,answer:text,offset:content.length-text.length,boundary:null}
       }
-      let player = this.prefs.voice === 'mac' && localPlayer(content)
+      // Web Speech always uses the OS default. For a pinned output, synthesize
+      // the same local speech to WAV and select the sink before playing it.
+      let player = !this.prefs.output && this.prefs.voice === 'mac' && localPlayer(content)
       if (!player) {
         const result = await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
         if (!this.current(revision)) return
         player = new Audio(result.audio)
+        if (this.prefs.output) {
+          try { await player.setSinkId(this.prefs.output) }
+          catch {
+            if (this.current(revision)) this.stop(outputError)
+            return
+          }
+        }
       }
       // Don't start a reply over a possible follow-up while ASR checks ownership.
       while (this.desk && this.current(revision) && (this.turn || this.detector.loud || this.queued)) {
@@ -1066,8 +1105,7 @@ function VoiceID({ctx, app, status, changed}) {
       capture.cancel = null
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({audio:{
-        channelCount:1, echoCancellation:true, noiseSuppression:true}})
+      stream = await openMicrophone(devices(ctx,status.profile).input)
       if (!valid()) return
       audio = new AudioContext({sampleRate:16000})
       const url = URL.createObjectURL(new Blob([worklet],{type:'text/javascript'}))
@@ -1103,7 +1141,7 @@ function VoiceID({ctx, app, status, changed}) {
       if (valid()) {
         setSamples([])
         if (e.message !== 'Cancelled') setError(!stream ?
-          'Check microphone access.' : 'Couldn’t verify your voice. Try again in a quiet room.')
+          microphoneError(e,devices(ctx,status.profile).input) : 'Couldn’t verify your voice. Try again in a quiet room.')
       }
     } finally {
       if (capture.cancel || stream?.active) release()
@@ -1134,6 +1172,54 @@ function VoiceID({ctx, app, status, changed}) {
       })),
     status.reenroll && !phase && !step && button('Delete previous Voice ID',forget),
     error && h('span',{role:'alert'},error))
+}
+
+function deviceChoices(list,kind,selected) {
+  const names={'':'System default'}
+  for (const device of list) {
+    const id=device.deviceId
+    if (device.kind!==kind || !id || id==='default' || id==='communications') continue
+    names[id]=device.label || (kind==='audioinput'?'Microphone ':'Speaker ')+Object.keys(names).length
+  }
+  const missing=selected && !Object.hasOwn(names,selected)
+  if (missing) names[selected]='Unavailable'
+  return {enumOptions:Object.keys(names),optionLabels:names,disabledOptions:missing?[selected]:[]}
+}
+
+function DeviceSettings({ctx,profile,Field,app}) {
+  const [selected,setSelected]=useState(()=>devices(ctx,profile))
+  const [list,setList]=useState([])
+  const [failed,setFailed]=useState(false)
+  useEffect(()=>{
+    const media=navigator.mediaDevices
+    let revision=0
+    async function refresh() {
+      const current=++revision
+      try {
+        const result=await media.enumerateDevices()
+        if (current===revision) {setList(result);setFailed(false)}
+      } catch { if (current===revision) setFailed(true) }
+    }
+    media?.addEventListener('devicechange',refresh)
+    refresh()
+    return ()=>{revision++;media?.removeEventListener('devicechange',refresh)}
+  },[])
+  function row(key,label,kind) {
+    const value=selected[key]
+    const options=deviceChoices(list,kind,value)
+    function onChange(id) {
+      const next={...devices(ctx,profile),[key]:id}
+      ctx.storage.set('devices.'+profile,next)
+      setSelected(next)
+    }
+    if (Field) return h(Field,{key,schemaKey:'voice.'+key,labelOverride:label,schema:{type:'select'},
+      value,onChange,...options,descriptionOverride:app.voice?'Applies to your next call.':''})
+    return h('label',{key,style:{display:'grid',gap:6}},label,
+      h('select',{value,onChange:e=>onChange(e.target.value)},
+        options.enumOptions.map(id=>h('option',{key:id,value:id,disabled:options.disabledOptions.includes(id)},options.optionLabels[id]))))
+  }
+  return [row('input','Microphone','audioinput'),row('output','Audio output','audiooutput'),
+    failed && h('span',{key:'error',role:'alert'},'Couldn’t list audio devices. Check microphone access.')]
 }
 
 function Settings({ctx, app}) {
@@ -1170,6 +1256,7 @@ function Settings({ctx, app}) {
   let warning = error
   if (info) try { prepare(info,prefs) } catch (e) { warning = e.message }
   return h('section',{style:{display:'grid',gap:18,maxWidth:520,padding:16,fontSize:14}},
+    !app.nativeTalk && h(DeviceSettings,{ctx,profile,app,key:profile}),
     select('Conversation model','talker',models),
     h('label',null,h('input',{type:'checkbox',checked:!!prefs.shortcuts,
       onChange:e=>save('shortcuts',e.target.checked)}),
@@ -1217,6 +1304,10 @@ function voiceProvider(app,ctx) {
   const active=()=>Boolean(app.state.state || app.state.checking)
   return {
     name:'Full Duplex',
+    renderSettings(Field) {
+      const profile=snapshot().name
+      return h(DeviceSettings,{key:profile,ctx,profile,Field,app})
+    },
     matches({connectionId,profile}) {
       const owner=snapshot()
       return owner.connection==='local' && (!connectionId || connectionId===owner.connection) &&
@@ -1790,7 +1881,14 @@ export default {
     if (host.state.gateway?.listen) off.push(host.state.gateway.listen(state=>{
       if (state==='open' && app.voice?.desk) app.desk.sync()
     }))
-    ctx.onDispose(()=>{ app.stop(); off.forEach(fn=>fn()) })
+    const media=globalThis.navigator?.mediaDevices
+    const changedDevices=()=>app.voice?.checkOutput()
+    media?.addEventListener?.('devicechange',changedDevices)
+    ctx.onDispose(()=>{
+      media?.removeEventListener?.('devicechange',changedDevices)
+      app.stop()
+      off.forEach(fn=>fn())
+    })
     app.nativeTalk=typeof ctx.registerVoiceProvider==='function'
     if (app.nativeTalk) ctx.registerVoiceProvider(voiceProvider(app,ctx))
     else ctx.register({id:'voice',area:COMPOSER_AREAS.actions,render:()=>h(Controls,{app})})

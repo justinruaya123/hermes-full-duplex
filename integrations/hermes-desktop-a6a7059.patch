@@ -225,7 +225,7 @@ index 4c03826a61..f3b345ab02 100644
    return (
      <span className="flex items-center">
 diff --git a/apps/desktop/src/app/settings/config-settings.test.tsx b/apps/desktop/src/app/settings/config-settings.test.tsx
-index 2ba8324a9e..cf70260f9a 100644
+index 2ba8324a9e..887ce2147c 100644
 --- a/apps/desktop/src/app/settings/config-settings.test.tsx
 +++ b/apps/desktop/src/app/settings/config-settings.test.tsx
 @@ -1,3 +1,4 @@
@@ -233,7 +233,7 @@ index 2ba8324a9e..cf70260f9a 100644
  import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
  import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
  import { atom } from 'nanostores'
-@@ -978,3 +979,45 @@ describe('Advanced sub-view tabs', () => {
+@@ -978,3 +979,57 @@ describe('Advanced sub-view tabs', () => {
      expect(screen.queryByRole('tablist')).toBeNull()
    })
  })
@@ -245,7 +245,18 @@ index 2ba8324a9e..cf70260f9a 100644
 +    matches: () => true,
 +    active: () => false,
 +    toggle: vi.fn(),
-+    setEnabled: vi.fn()
++    setEnabled: vi.fn(),
++    renderSettings: Field => (
++      <Field
++        schemaKey="voice.input"
++        schema={{ type: 'select' }}
++        value="mic"
++        enumOptions={['default', 'mic']}
++        optionLabels={{ mic: 'Studio Mic' }}
++        labelOverride="Microphone"
++        onChange={vi.fn()}
++      />
++    )
 +  })
 +  try {
 +    $shellChoice.set(true)
@@ -275,12 +286,13 @@ index 2ba8324a9e..cf70260f9a 100644
 +    })
 +
 +    expect(within(row).getByRole('combobox').textContent).toBe('Full Duplex')
++    expect(screen.getByText('Studio Mic')).toBeTruthy()
 +  } finally {
 +    off()
 +  }
 +})
 diff --git a/apps/desktop/src/app/settings/config-settings.tsx b/apps/desktop/src/app/settings/config-settings.tsx
-index 9e12fcd708..2a08b24e8d 100644
+index 9e12fcd708..0b05658786 100644
 --- a/apps/desktop/src/app/settings/config-settings.tsx
 +++ b/apps/desktop/src/app/settings/config-settings.tsx
 @@ -1,7 +1,17 @@
@@ -302,7 +314,15 @@ index 9e12fcd708..2a08b24e8d 100644
  import { type SetURLSearchParams, useSearchParams } from 'react-router'
 
  import { Button } from '@/components/ui/button'
-@@ -448,6 +458,9 @@ function renderUnifiedContextLength(
+@@ -66,6 +76,7 @@ import {
+   setConfigField,
+   voiceFieldVisible
+ } from './helpers'
++import { ConfigField } from './config-field'
+ import { HostGatedConfigField } from './host-gated-config-field'
+ import { LiveVoiceAccess } from './live-voice-access'
+ import { MemoryConnect } from './memory/connect'
+@@ -448,6 +459,9 @@ function renderUnifiedContextLength(
    return entry ? renderField(entry) : undefined
  }
 
@@ -312,7 +332,7 @@ index 9e12fcd708..2a08b24e8d 100644
  function ConfigSettingsInner({
    activeSectionId,
    subpage,
-@@ -468,6 +481,19 @@ function ConfigSettingsInner({
+@@ -468,6 +482,19 @@ function ConfigSettingsInner({
    const agentRows = useAgentSettingsLayoutCopy().rows
    const requestScope = useSettingsRequestScope(scopeProfile)
    const editsActiveAgent = useSettingsEditsActiveAgent(scopeProfile)
@@ -332,7 +352,7 @@ index 9e12fcd708..2a08b24e8d 100644
    const c = t.settings.config
    const retainedDraft = useContext(ConfigSettingsDraftContext)
    const localDraft = useRef<ConfigSettingsDraft | null>(null)
-@@ -920,32 +946,47 @@ function ConfigSettingsInner({
+@@ -920,32 +947,48 @@ function ConfigSettingsInner({
            }
            descriptionOverride={
              compactAgent && key === 'voice.voice_chat_mode'
@@ -384,6 +404,7 @@ index 9e12fcd708..2a08b24e8d 100644
          />
        )}
 -      {key === 'voice.voice_chat_mode' ? (
++      {key === 'voice.voice_chat_mode' && pluginSelected ? voiceProvider?.renderSettings?.(ConfigField) : null}
 +      {key === 'voice.voice_chat_mode' && !pluginSelected ? (
          <LiveVoiceAccess
            authFor={authKey => getNested(config, authKey)}
@@ -442,17 +463,21 @@ index 0000000000..46ec59b708
 +})
 diff --git a/apps/desktop/src/store/plugin-voice.ts b/apps/desktop/src/store/plugin-voice.ts
 new file mode 100644
-index 0000000000..fca7bee341
+index 0000000000..7611d3764d
 --- /dev/null
 +++ b/apps/desktop/src/store/plugin-voice.ts
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,37 @@
 +import { atom } from 'nanostores'
++
++import type { ReactNode } from 'react'
++import type { ConfigField } from '@/app/settings/config-field'
 +
 +type Scope = { profile?: string | null; connectionId?: string | null }
 +
 +export interface VoiceProvider {
 +  name: string
 +  matches: (scope: Scope) => boolean
++  renderSettings?: (Field: typeof ConfigField) => ReactNode
 +  enabled: () => boolean
 +  active: () => boolean
 +  subscribe?: (listener: () => void) => () => void
