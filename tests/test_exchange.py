@@ -36,7 +36,7 @@ class ExchangeTests(TestCase):
         self.assertEqual((user.role, user.content), ("user", "Why?"))
         self.assertEqual(answer.role, "assistant")
         self.assertIn("The Earth orbits the Sun.", answer.content)
-        self.assertIn("Interrupted", answer.content)
+        self.assertEqual(answer.content, self.request.answer)
         self.assertIn("The Earth", answer.content)
         self.assertFalse(self.rows("b"))
 

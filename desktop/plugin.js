@@ -32,7 +32,8 @@ class Vocabulary {
     return [...scores.values()].sort((a,b) => b.count - a.count || b.recent - a.recent)
       .slice(0,12).map(x => x.word)
   }
-  correct(scope, text, context=[]) {
+  correct(scope, text, context=[], final=false) {
+    if (final) text=text.replace(/^(can you|could we|could you|how do we|what is|make a)\s+\1(?=\s)/i,'$1')
     // Re-evaluate each hypothesis from scratch. Never match links, names in
     // addresses, or two competing spellings. Keep original punctuation.
     const words = [...new Set([...context,...this.get(scope)])]
@@ -50,9 +51,14 @@ class Vocabulary {
           break
         }
         if (j===i && joined.length>=7 && /^[a-z]+$/.test(joined)) {
-          const near = words.filter(w=>w.length===joined.length && /^[a-z]+$/i.test(w) &&
-            w.slice(0,2).toLowerCase()===joined.slice(0,2) &&
-            [...w.toLowerCase()].filter((c,k)=>c!==joined[k]).length===1)
+          const near = words.filter(word=>{
+            const w=word.toLowerCase()
+            if (!/^[a-z]+$/.test(w) || w.slice(0,2)!==joined.slice(0,2)) return false
+            if (w.length===joined.length) return [...w].filter((c,k)=>c!==joined[k]).length===1
+            if (!final || !/[A-Z]/.test(word) || Math.abs(w.length-joined.length)!==1) return false
+            const [long,short]=w.length>joined.length ? [w,joined] : [joined,w]
+            return [...long].some((_,k)=>long.slice(0,k)+long.slice(k+1)===short)
+          })
           if (near.length===1) tokens[i] = near[0]+match[2]
         }
         if (match[2]) break
@@ -330,13 +336,17 @@ class LiveStream {
     try {event=JSON.parse(raw)} catch {return this.close(true)}
     const request=this.pending.get(event.id)
     if (!request) return
+    if (typeof event.preview==='string') {
+      if (event.preview.length<=600) request.onPreview?.(event.preview)
+      return
+    }
     this.pending.delete(event.id)
     clearTimeout(request.timer)
     if (event.error) request.reject(Error(event.error))
     else request.resolve(event.data)
   }
 
-  request(path,body={}) {
+  request(path,body={},onPreview) {
     return new Promise((resolve,reject)=>{
       if (this.ws.readyState!==1 || this.pending.size>=16 || this.ws.bufferedAmount>262144) {
         return reject(Error('Live stream unavailable.'))
@@ -359,7 +369,7 @@ class LiveStream {
         this.pending.delete(id)
         reject(Error('Local voice request timed out.'))
       },path==='/status'?8000:40000)
-      this.pending.set(id,{resolve,reject,timer})
+      this.pending.set(id,{resolve,reject,timer,onPreview})
     })
   }
 
@@ -420,7 +430,11 @@ class Voice {
   chain = Promise.resolve()
   constructor(ctx, owner, prefs, vocabulary, show) {
     Object.assign(this, {ctx, owner, prefs, vocabulary})
-    this.show = value => { this.phase = value.state; show(value) }
+    this.show = value => {
+      this.phase = value.state
+      if (this.phase==='Listening' && !this.turn) this.preview()
+      show(value)
+    }
     this.meter = value => show({state:this.phase,level:value,
       caption:this.idle ? 'Paused · say “Hermes”' : this.turn?.caption || (Date.now()<this.hintUntil ? this.hint : undefined)})
     this.meterTick = 0
@@ -431,9 +445,17 @@ class Voice {
   current(revision = this.revision) {
     return !this.stopped && !this.moving && this.revision === revision && snapshot().key === this.owner.key
   }
-  post(path, body) {
+  preview(user,assistant='') {
+    this.transcript=user || assistant ? {user,assistant} : null
+  }
+  lineFor(sessionId,storedId) {
+    if (!this.transcript || !sessionId || sessionId!==this.owner.chat ||
+        (storedId && this.owner.stored && storedId!==this.owner.stored) || !this.current()) return null
+    return this.transcript
+  }
+  post(path, body, onPreview) {
     if (!this.current()) throw Error('Voice session ended.')
-    if (this.live) return this.live.request(path,body)
+    if (this.live) return this.live.request(path,body,onPreview)
     return this.ctx.rest(path, {method:'POST', body, timeoutMs:40000})
   }
   loadTerms() {
@@ -441,6 +463,12 @@ class Voice {
       this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({terms,title})=>{
         if (!this.current()) return
         this.localTerms = terms
+        const turn=this.turn
+        if (turn?.raw && !turn.candidate && this.current(turn.rev)) {
+          turn.caption=this.vocabulary.correct(this.owner.scope,turn.raw,terms)
+          this.preview(turn.caption)
+          this.show({state:this.phase,caption:turn.caption})
+        }
         if (title) this.owner.label = title
       }).catch(()=>{}) // Live vocabulary remains available without stored history.
     }
@@ -448,7 +476,7 @@ class Voice {
   async listen() {
     try {
       // Load the offline model in parallel with opening the mic.
-      if (this.gated) this.post('/warm',{}).catch(()=>{})
+      if (this.gated) this.post('/warm',{predictive:!!this.prefs.predictive}).catch(()=>{})
       if (this.prefs.output) {
         await this.checkOutput()
         if (!this.current()) return
@@ -517,6 +545,7 @@ class Voice {
     }
   }
   silence() {
+    this.preview()
     this.finishSpeech(true)
     if (this.playingNotice?.thinking) this.playingNotice.delivered(false)
     if (this.player) {
@@ -724,7 +753,7 @@ class Voice {
         if (!this.current(turn.rev)) return
         try {
           const predict=this.prefs.predictive && !this.idle && !turn.echo && !turn.retried &&
-            !this.player && Date.now() >= (this.echoUntil || 0)+4200
+            !this.player && Date.now() >= (this.echoUntil || 0)
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
             ...(predict ? {predictive:true} : {}),
             ...(this.prefs.semantic ? {semantic:true} : {}), ...(this.prefs.enrolled ? {require_voice:true} : {})})
@@ -742,7 +771,8 @@ class Voice {
     if (end) this.id = null
     const key = end ? 'text' : 'partial'
     if (this.gated && data[key] && this.prefs.hints !== false) {
-      data[key] = this.vocabulary.correct(this.owner.scope, data[key], this.localTerms)
+      if (!end) turn.raw=data[key]
+      data[key] = this.vocabulary.correct(this.owner.scope, data[key], this.localTerms, end && !turn.preview)
     }
     if (!end && this.turn === turn && this.prefs.semantic && Number.isInteger(data.quiet)) {
       turn.pause = {at:turn.offset+frames.length,quiet:data.quiet,complete:data.complete}
@@ -786,6 +816,7 @@ class Voice {
       if (data.partial && this.current(turn.rev)) {
         if (!turn.endpoint) turn.first ??= performance.now()-turn.onset
         turn.caption = data.partial
+        this.preview(turn.caption)
         this.show({state:this.phase,caption:turn.caption})
       }
       return
@@ -795,6 +826,7 @@ class Voice {
       const caption = data.text?.trim()
       if (caption && (this.turn === turn.source || this.phase === 'Transcribing…')) {
         turn.source.caption = caption
+        this.preview(caption)
         this.show({state:this.phase,caption})
       }
       return
@@ -878,6 +910,7 @@ class Voice {
     if (hint || decision==='answer') return handoff()
     if (goal && this.work) return delegate(goal,'explicit')
     this.holdNotices = false
+    this.preview(text)
     this.show({state:'Replying…',caption:text})
     this.history = [...this.history.slice(-6), {role:'user',content:text}]
     if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
@@ -885,11 +918,16 @@ class Voice {
       {state:job.state, finding:job.finding || '', result:(job.result || '').slice(0,1500)} : null
     try {
       const allow_delegate = !native && !!this.work && !working(job) && !interrupted
-      if (native && !this.prefs.predictive && !interrupted && !decision) cue=this.waitCue(move,revision)
+      if (native && !interrupted && !decision) cue=this.waitCue(move,revision)
       const phrases = native && this.live && this.prefs.output && this.prefs.voice==='mac' &&
         /qwen/i.test(model) && !this.pendingNotice()
       const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate,native:!!native,
-        ...(phrases ? {phrases:true} : {})})
+        ...(phrases ? {phrases:true} : {})},line=>{
+          if (!phrases || !this.current(revision) || needsContext(line)) return
+          cue?.cancel()
+          this.preview(text,line)
+          this.show({state:'Replying…',caption:text})
+        })
         .finally(()=>{
           cue?.cancel()
           if (cue && this.playingNotice===cue) return cue.done
@@ -928,7 +966,8 @@ class Voice {
       !this.pendingNotice() && Date.now() >= (this.nextCue || 0)
   }
   waitCue(move,revision) {
-    const line = cues[move]
+    if (this.prefs.predictive && !['question','followup'].includes(move)) return
+    const line = this.prefs.predictive ? cues.followup : cues[move]
     if (!line) return
     // Only fill an actual wait. A ready answer invalidates unplayed synthesis.
     let waiting=true
@@ -938,7 +977,7 @@ class Voice {
       cancel:()=>{waiting=false;clearTimeout(timer)}}
     const timer=setTimeout(()=>{
       if (this.phase==='Replying…' && !this.queued && cue.valid()) this.speak('',revision,cue)
-    },650)
+    },this.prefs.predictive ? 1100 : 650)
     return cue
   }
   pendingNotice() {
@@ -956,6 +995,7 @@ class Voice {
   async speak(text, revision, notice=null, words=null, started=null, lead=null) {
     if (!notice?.thinking && !notice?.midturn) {
       this.draft = text || null
+      if (words && text) this.preview(words,lead?.text && text.startsWith(lead.text+' ') ? lead.text : text)
       this.show({state:'Preparing audio',caption:text})
     }
     try {
@@ -1024,6 +1064,10 @@ class Voice {
           // Reuse the chosen sink. A correction or chat switch invalidates
           // both clips. Only the complete reply owns a chat receipt.
           if (this.receipt) this.receipt.boundary=split
+          if (words) {
+            this.preview(words,text)
+            this.show({state:'Speaking',caption:content})
+          }
           const next = await remainder
           if (!current()) return
           remainder=null
@@ -1483,6 +1527,9 @@ function voiceProvider(app,ctx) {
   const active=()=>Boolean(app.state.state || app.state.checking)
   return {
     name:'Full Duplex',
+    renderTranscript(sessionId,storedId) {
+      return h(LiveLine,{app,sessionId,storedId})
+    },
     renderSettings(Field) {
       const profile=snapshot().name
       return h(DeviceSettings,{key:profile,ctx,profile,Field,app})
@@ -1528,8 +1575,24 @@ function speechText(text,boundary) {
   return h('span',null,text.slice(0,boundary),h('span',{style:{opacity:0.54}},text.slice(boundary)))
 }
 
+function LiveLine({app,sessionId,storedId}) {
+  const {boundary}=useVoice(app)
+  useEffect(()=>{
+    app.inline ??= new Set()
+    app.inline.add(sessionId)
+    return ()=>{app.inline.delete(sessionId)}
+  },[app,sessionId])
+  const line=app.voice?.lineFor(sessionId,storedId)
+  if (!line) return null
+  return h('div',{'data-slot':'live-voice-transcript',style:{
+    marginBlock:'1em',borderInlineStart:'2px solid var(--ui-border, #8886)',paddingInlineStart:14,
+    lineHeight:1.55,overflowWrap:'anywhere',whiteSpace:'pre-wrap'}},
+    h('div',{style:{opacity:0.72}},line.user),
+    line.assistant && h('div',{style:{marginTop:6}},speechText(line.assistant,boundary)))
+}
+
 function Strip({app}) {
-  const cut=app.voice?.cut
+  const inline=app.voice?.transcript && app.inline?.has(app.voice.owner.chat)
   const {error, state, caption, boundary, checking, local, level=0} = useVoice(app)
   if (!error && !state && !checking) return null
   return h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',fontSize:13}},
@@ -1537,11 +1600,7 @@ function Strip({app}) {
       [6,14,10,16,7].map((height,i)=>h('i',{key:i,style:{width:2,borderRadius:2,
         background:'currentColor',height:3+height*level,transition:'height 80ms'}}))),
     h('span',{role:error?'alert':'status',style:{flex:1,overflowWrap:'anywhere'}},
-      error || (caption && speechText(caption,boundary)) || state || 'Connecting…'),
-    cut && h('details',{style:{maxWidth:'50%',maxHeight:114,overflow:'auto'}},
-      h('summary',{style:{cursor:'pointer'}},cut.boundary!=null ? 'Interrupted' :
-        cut.seconds!=null ? 'Interrupted at '+cut.seconds.toFixed(1)+' s' : 'Interrupted · position unknown'),
-      speechText(cut.content,cut.boundary)),
+      error || (!inline && caption && speechText(caption,boundary)) || state || 'Connecting…'),
     app.nativeTalk && (state || checking) && h(Controls,{app}),
     local && h(Button,{size:'sm',onClick:()=>app.useLocal()},'Use once'),
     error && h(Button,{size:'sm',variant:'ghost',onClick:()=>app.stop()},'Dismiss'))

@@ -918,11 +918,11 @@ test('a delayed cue is cancelled across chats and a stopped session never replay
   assert.deepEqual(spoken,[])
 })
 
-test('predictive mode waits for real acoustic evidence and suppresses automatic fillers',async t=>{
+test('predictive mode skips a wait acknowledgment when a quick answer is ready',async t=>{
   const {voice,finish,tick,spoken}=slowTalker(t)
   voice.prefs.predictive=true
   const answer=voice.answer('Why is the sky blue?',0)
-  await tick(2000)
+  await tick(500)
   assert.deepEqual(spoken,[])
   finish({text:'Air scatters blue light.'})
   await answer
@@ -998,4 +998,60 @@ test('a burst of saved voice turns refreshes the same chat only once',async t=>{
   ctx.rest=async()=>({row:42})
   await Promise.all(['one','two','three'].map(nonce=>app.desk.save(voice,{nonce})))
   assert.deepEqual(opened,['a'])
+})
+
+test('inline speech revises the current chat, drops stale words and never submits partials',t=>{
+  const {app,voice,sent}=fixture()
+  t.after(()=>app.stop())
+  voice.preview('What about para')
+  voice.preview('What about Parakeet?')
+  assert.deepEqual(voice.lineFor('live-a','a'),{user:'What about Parakeet?',assistant:''})
+  assert.equal(voice.lineFor('live-b','b'),null)
+  assert.equal(voice.lineFor('live-a','b'),null)
+  voice.preview('What about Parakeet?','It supports streaming.')
+  assert.equal(voice.lineFor('live-a','a').assistant,'It supports streaming.')
+  voice.silence()
+  assert.equal(voice.lineFor('live-a','a'),null)
+  assert.deepEqual(sent,[])
+  assert.doesNotMatch(source,/Interrupted at /)
+})
+
+test('a new final hypothesis can repair joined names and a simple restart without dropping an emphasis',()=>{
+  const V=Function(source+'\nreturn Vocabulary')()
+  const v=new V()
+  const hints=['Parakeet','Nemotron','Hermes','Kokoro']
+  assert.equal(v.correct('a','Try para keet and kok oro.',hints,true),'Try Parakeet and Kokoro.')
+  assert.equal(v.correct('a','Could we could we test Nemtron?',hints,true),'Could we test Nemotron?')
+  assert.equal(v.correct('a','Could we could we test Nemtron?',hints,false),'Could we could we test Nemtron?')
+  assert.equal(v.correct('a','No, no. Very very fast.',hints,true),'No, no. Very very fast.')
+  assert.equal(v.correct('b','Test Nemtron.',[],true),'Test Nemtron.')
+  assert.equal(v.correct('a','Use Nemtron today.',[...hints,'Nemtrons'],true),'Use Nemtron today.')
+  assert.equal(v.correct('a','Run run tests on branch foo.',hints,true),'Run run tests on branch foo.')
+})
+
+test('a predictive listener can acknowledge a long wait without holding a ready answer', async t=>{
+  const {voice,tick,spoken,finish}=slowTalker(t)
+  voice.prefs.predictive=true
+  const answering=voice.answer('Can you explain how the Moon changes shape?',0)
+  await tick(500)
+  assert.deepEqual(spoken,[])
+  await tick(900)
+  assert.deepEqual(spoken,['Hmm.'])
+  voice.player.onended()
+  finish({text:'We see different parts.'})
+  await answering
+  assert.deepEqual(spoken,['Hmm.','We see different parts.'])
+})
+
+test('a follow-up can use the predictor once playback echo clears, never during the echo guard',async t=>{
+  const {app,voice,calls}=fixture()
+  t.after(()=>app.stop())
+  Object.assign(voice.prefs,{semantic:true,enrolled:true,predictive:true,voice:'mac'})
+  voice.live={close(){},request:async(path,body)=>{calls.push([path,body]);return path==='/start'?{id:'x'}:{}}}
+  for (const delta of [500,-500]) {
+    voice.echoUntil=Date.now()+delta
+    const turn=voice.turn={frames:[],offset:0,sequence:0,rev:0,candidate:true}
+    await voice.send(turn,[new Int16Array(512)],false)
+    assert.equal(!!calls.at(-2)[1].predictive,delta<0)
+  }
 })

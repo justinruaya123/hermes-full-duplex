@@ -1,0 +1,87 @@
+--- a/apps/desktop/src/components/assistant-ui/thread/list.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/list.tsx
+@@ -50,6 +50,7 @@
+ import { PendingApprovalStack } from '../tool/approval'
+
+ import { spliceBranchForkMarker, useThreadBranchFork } from './fork-marker'
++import { LiveVoiceTranscript } from './voice-spoken-lines'
+ import { threadJumpAnimation } from './jump-scroll'
+ import { prependLandingFromBottom, shouldAnchorBeforePrepend } from './prepend-anchor'
+ import { readingAnchorTop } from './reading-anchor'
+@@ -1920,6 +1921,7 @@
+           ) : (
+             <TranscriptRows ledger={rowKeyLedger}>{rows}</TranscriptRows>
+           )}
++          {!isHistorical && <LiveVoiceTranscript />}
+           <TranscriptEdgeButton
+             label={t.assistant.thread.showNewer}
+             marginClass="mt-(--conversation-turn-gap)"
+--- a/apps/desktop/src/store/plugin-voice.ts
++++ b/apps/desktop/src/store/plugin-voice.ts
+@@ -8,6 +8,7 @@
+ export interface VoiceProvider {
+   name: string
+   matches: (scope: Scope) => boolean
++  renderTranscript?: (session: string | null, stored: string | null) => ReactNode
+   renderSettings?: (Field: typeof ConfigField) => ReactNode
+   enabled: () => boolean
+   active: () => boolean
+--- a/apps/desktop/src/components/assistant-ui/thread/voice-spoken-lines.test.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/voice-spoken-lines.test.tsx
+@@ -12,7 +12,9 @@
+   voiceTurnKey
+ } from '@/store/voice-spoken-lines'
+
+-import { VoiceCallLines } from './voice-spoken-lines'
++import { registerVoiceProvider } from '@/store/plugin-voice'
++
++import { LiveVoiceTranscript, VoiceCallLines } from './voice-spoken-lines'
+
+ beforeEach(() => {
+   window.localStorage.clear()
+@@ -54,3 +56,22 @@
+     expect(screen.queryByRole('listitem')).toBeNull()
+   })
+ })
++
++it('passes both chat identities to a transient transcript and removes it on unload', () => {
++  const unregister = registerVoiceProvider({
++    name: 'Test', matches: () => true, enabled: () => true, active: () => true,
++    setEnabled: () => {}, toggle: () => {},
++    renderTranscript: (session, stored) => <span>{session}/{stored}</span>
++  })
++  try {
++    render(
++      <SessionViewProvider value={{ ...PRIMARY_SESSION_VIEW, $runtimeId: atom('live-a'), $transcriptStoredId: atom('a') }}>
++        <LiveVoiceTranscript />
++      </SessionViewProvider>
++    )
++    expect(screen.getByText('live-a/a')).toBeTruthy()
++  } finally {
++    act(unregister)
++  }
++  expect(screen.queryByText('live-a/a')).toBeNull()
++})
+--- a/apps/desktop/src/components/assistant-ui/thread/voice-spoken-lines.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/voice-spoken-lines.tsx
+@@ -6,6 +6,7 @@
+ import { useI18n } from '@/i18n'
+ import { AudioLines, Mic } from '@/lib/icons'
+ import { cn } from '@/lib/utils'
++import { $pluginVoice } from '@/store/plugin-voice'
+ import {
+   $voiceSpokenLines,
+   VOICE_CALL_TURN,
+@@ -82,3 +83,12 @@
+       turnId={voiceTurnKey(chatId, VOICE_CALL_TURN)}
+     /> : null
+ })
++
++// A provisional voice turn is presentation only. Never put partials in the message store.
++export const LiveVoiceTranscript = memo(function LiveVoiceTranscript() {
++  const view = useSessionView()
++  const session = useStore(view.$runtimeId)
++  const stored = useStore(view.$transcriptStoredId)
++  const provider = useStore($pluginVoice)
++  return provider?.renderTranscript?.(session, stored) ?? null
++})

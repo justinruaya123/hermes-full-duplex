@@ -103,14 +103,18 @@ def ready():
                 enrolled=api.voice_path().is_file(), reenroll=api.needs_enrollment())
 
 
-def warm_imports():
-    # Load code only. Provider selection and any network I/O require a real turn.
+def warm_imports(predictive=False):
+    # Local code and optional listener only. The talker waits for a real turn.
     for module in ("faster_whisper.vad", "agent.auxiliary_client", "openai.resources.chat.completions"):
         with suppress(ImportError):
             import_module(module)
+    if predictive:
+        # Errors surface on the first turn, without blocking speech startup.
+        with suppress(Exception):
+            api.listener_model()
 
 
-async def phrase_reply(question, voice, resolve):
+async def phrase_reply(question, voice, resolve, preview=None):
     """Prepare one clause privately while the provider finishes its JSON."""
     loop = asyncio.get_running_loop()
     audio = lead = None
@@ -123,6 +127,9 @@ async def phrase_reply(question, voice, resolve):
     try:
         reply = await asyncio.to_thread(api.talk, question, prepare, resolve)
         if audio and reply.get("text", "").startswith(lead + " "):
+            # Only publish after the entire public answer passed validation.
+            if preview:
+                await preview(lead)
             reply["lead"] = {"text": lead, "audio": await asyncio.wrap_future(audio)}
         return reply
     finally:
@@ -163,7 +170,7 @@ async def session(ws, key):
         except ConnectionClosed:
             pass
 
-    async def dispatch(action, data):
+    async def dispatch(action, data, index):
         nonlocal turn_id, warming
         if action == "session.open" and data.get("profile") == "default":
             return await asyncio.to_thread(ready)
@@ -175,7 +182,7 @@ async def session(ws, key):
         if action == "session.warm":
             result = await api.warm()
             if warming is None:
-                warming = asyncio.create_task(asyncio.to_thread(warm_imports))
+                warming = asyncio.create_task(asyncio.to_thread(warm_imports, data.get("predictive") is True))
             return result
         if action == "turn.start" and data.get("asr") == "nemotron":
             result = await api.start(api.Start(**data))
@@ -186,7 +193,10 @@ async def session(ws, key):
             if question.native and not question.allow_delegate:
                 if data.get("phrases") is True and voice and not question.brief:
                     try:
-                        return await phrase_reply(question, voice, resolve)
+                        async def preview(text):
+                            await ws.send(json.dumps({"id": index, "preview": text}))
+
+                        return await phrase_reply(question, voice, resolve, preview)
                     except Exception:
                         resolve.cache_clear()
                         raise
@@ -229,11 +239,11 @@ async def session(ws, key):
                 if len(pending) >= 8:
                     await ws.send(json.dumps({"id": index, "error": "Live is busy."}))
                     continue
-                task = asyncio.create_task(respond(index, dispatch(action, data)))
+                task = asyncio.create_task(respond(index, dispatch(action, data, index)))
                 pending.add(task)
                 task.add_done_callback(pending.discard)
             else:
-                await respond(index, dispatch(action, data))
+                await respond(index, dispatch(action, data, index))
     except (ConnectionClosed, KeyError, ValueError, TypeError, struct.error):
         pass
     finally:

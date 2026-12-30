@@ -81,3 +81,20 @@ class PredictiveTests(unittest.IsolatedAsyncioTestCase):
             engine.predictor.read(engine.pause)
         self.assertTrue(engine.pause["listener_unavailable"])
         self.assertEqual(await engine.feed(b"", True), "words")
+
+    async def test_overrun_skips_stale_cue_but_next_packet_can_recover(self):
+        predictor = api.ListenerCue()
+        blocked = asyncio.get_running_loop().create_future()
+        predictor.worker = blocked
+        predictor.sent = api.monotonic()
+        predictor.submit(bytes(5120))
+        self.assertFalse(predictor.failed)
+        blocked.set_result(0)
+        pause = {"quiet": 0}
+        predictor.read(pause)
+        self.assertNotIn("listener", pause)
+        with patch.object(predictor, "feed", return_value=0):
+            predictor.submit(bytes(5120))
+            await predictor.worker
+            predictor.read(pause)
+            self.assertTrue(pause.get("listener"))

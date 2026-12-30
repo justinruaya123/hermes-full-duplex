@@ -186,12 +186,29 @@ test('phrases play in order, one receipt, and interruption drops pending audio',
     played.length=0
     await v.speak(text,v.revision,null,'Why?',null,{text:first,audio:'lead'})
     assert.deepEqual(played,['lead'])
+    assert.deepEqual(v.transcript,{user:'Why?',assistant:first})
     const oldEnd=v.player.onended
     if(stop)v.silence()
     oldEnd()
     await new Promise(resolve=>setImmediate(resolve))
     assert.deepEqual(played,stop?['lead']:['lead','tail'])
+    assert.deepEqual(v.transcript,stop?null:{user:'Why?',assistant:text})
     if(!stop)v.player.onended()
   }
   assert.deepEqual(saved.map(x=>[x.answer,x.interrupted]),[[text,false],[text,true]])
+})
+
+test('a voice phrase can update chat before audio, without settling or reviving a request',async()=>{
+  const LiveStream=Function(source+'\nreturn LiveStream')()
+  const socket=new LiveStream()
+  socket.ws={readyState:1,bufferedAmount:0,send(){}}
+  const preview=[]
+  const answer=socket.request('/reply',{},line=>preview.push(line))
+  const frame=JSON.stringify({id:1,preview:'Yellow.'})
+  socket.receive(frame)
+  assert.equal(socket.pending.size,1)
+  socket.receive(JSON.stringify({id:1,data:{text:'Yellow.'}}))
+  socket.receive(frame)
+  assert.deepEqual(preview,['Yellow.'])
+  assert.deepEqual(await answer,{text:'Yellow.'})
 })

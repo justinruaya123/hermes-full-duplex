@@ -71,6 +71,31 @@ The pinned Mac route can prepare one local phrase from the structured Qwen strea
 
 A separate installed-service check deliberately skipped Desktop's usual warm request. The first connection took 1,218 ms for setup and a further 15,802 ms through the first WAV. Reconnecting took 33 ms plus 3,432 ms. After moving code imports to the enabled helper's startup and restarting it, a new connection took 14 ms plus 2,054 ms. The three runs used the same question without microphone input. Different system load and OS caches limit the comparison. Loading code early costs memory. The helper occupied approximately 206 MiB RSS after preloading, before the model request. No local speech model or TTS process starts on login. No cloud inference is requested by preloading.
 
+### P5.1i · Streaming recognition and local voices
+
+On the same M2 Air with 16 GB, keep Nemotron for now. Parakeet was quicker on 15 of 23 paired captions, with a median paired lead of 180 ms. It missed “mhm yeah” entirely. Neither recognizer revised an earlier prefix during these short turns. The chat must handle corrections independently.
+
+| Recognizer | Nonempty | First text p50 / p95 | Final delay p50 / p95 | Word edits / 182 | Exact clips |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nemotron Streaming, MLX | 24/24 | 1194 / 1838 ms | 108 / 138 ms | 12 (6.6%) | 16 |
+| Parakeet Realtime EOU 120M v1, INT8 CPU | 23/24 | 1013 / 1650 ms | 67 / 76 ms | 15 (8.2%) | 15 |
+
+This is a recognizer replay. It excludes the microphone, echo cancellation, voice matching, transport, endpoint decision and talker. Each engine received one warm-up and the same 24 English clips from the local Full-Duplex-Bench suite. Take the first six contexts and six interruptions from v1_interrupt and the first six overlaps each from v15_backchannel and v15_interruption. Play signed 16 kHz mono PCM in paced 160 ms packets, ending with 448 ms of silence. Measure first nonempty text from clip start, excluding missing captions from that percentile only. Measure final delay beyond the common padding. Score lowercase alphanumeric words after dropping apostrophes. Count missing utterances as deletions. These small, correlated samples cannot establish a population ranking or Taglish accuracy.
+
+Nemotron used the installed English stream with attention context (56, 3). [NVIDIA Parakeet Realtime EOU](https://huggingface.co/nvidia/parakeet_realtime_eou_120m-v1) used the [Talat split export](https://huggingface.co/talatapp/parakeet-realtime-eou-120m-onnx-split) at b874261b, two CPU threads, greedy RNN-T and persistent encoder and decoder state. Advance 5,120 samples per 10,080-sample window and decode four new encoder positions. The other four overlap the next window. The earlier overlapping TDT v3 experiment is separate. The replay used a shared close time, ignoring EOU as a stop signal.
+
+| Text to complete WAV, ms | macOS | Kokoro Heart | Kokoro George |
+| --- | ---: | ---: | ---: |
+| First Hmm. after load | 651 | 3163 | 4504 |
+| Hmm. | 23 | 152 | 189 |
+| Yellow. | 24 | 157 | 168 |
+| The Moon reflects sunlight. | 31 | 218 | 278 |
+| As it moves around Earth, we see different parts of its sunlit side. | 44 | 409 | 456 |
+| I found the problem. Do you want me to change it? | 42 | 320 | 353 |
+| Peak process RSS, MiB | 136 | 766 | 757 |
+
+After the first synthesis, each row shows the median of three renders per phrase, with the same sentence order for each voice. Measured the existing in-process AVFoundation renderer and [kokoro-mlx](https://github.com/gabrimatic/kokoro-mlx) 0.1.4 with [Kokoro 82M BF16](https://huggingface.co/mlx-community/Kokoro-82M-bf16) at a71e4d38 and 24 kHz output. Each engine ran independently with local files. Model initialization, sound device latency and acoustic playback are excluded. Heart was the faster Kokoro voice. Its warm Moon sentence took an additional 187 ms. “Hmm” lasts 1.32 s with Heart and 0.20 s on macOS, so a direct swap would change conversational timing. No listening preference was inferred.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

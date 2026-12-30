@@ -83,6 +83,9 @@ flowchart TD
     Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
     Terms["Scoped project vocabulary"] -.-> ASR
     ASR --> Partial["Show first words on verified audio"]
+    Partial -.-> Preview["Replace provisional text in the selected thread"]
+    Monitor -.->|Eligible verified speech| Predict["Local predictive listener"]
+    Predict -.->|Fresh opportunity| Speech
     Verify -->|Accepted Nemotron speech| Monitor["Listening meter and continuing Silero VAD"]
     Monitor -->|Quiet for 160 ms| Pause["Local Smart Turn scores one pause"]
     Pause -->|448 ms complete or 1280 ms unfinished| Gate
@@ -93,12 +96,13 @@ flowchart TD
     Gate -->|Listener sound| Continue["Keep the current reply"]
     Gate -->|Unfinished clause| Listen["Retain context without submitting work"]
     Listen -.->|Optional listening cue| Speech
-    Reply -.->|Still waiting after 650 ms| Cue["One optional cue"]
+    Reply -.->|Slow reply and user quiet| Cue["One optional cue"]
     Cue -.-> Speech
     Gate -->|Verified| Reply["Foreground reply or approved handoff"]
     Reply -->|Pinned Mac output and Qwen| Lead["Prepare one local phrase during generation"]
     Lead --> Check{"Complete public answer validated?"}
     Check -->|No| Discard["Discard audio and report failure or route to chat"]
+    Check -.->|Validated phrase| Preview
     Check -->|Yes| Speech["One speech scheduler"]
     Reply -->|Other routes| Speech
     Speech -->|Default macOS voice| Browser["Local Web Speech"]
@@ -106,8 +110,7 @@ flowchart TD
     Browser --> Device["Cancelable playback on selected output"]
     Render --> Device
     Speech -->|Other configured voice| Device
-    Device -->|Reported boundary or unknown| Marker["Playback marker"]
-    Marker --> History["Quick exchange in the owning thread"]
+    Device -->|Finished or interrupted| History["Quick exchange in the owning thread"]
     Reply -->|Complete quick answer| History
     Verify -.->|Verified Nemotron interruption| Speech
 ```
@@ -151,7 +154,7 @@ flowchart TD
 
 **D9 · Backchannels.** For the native chat, the audio model estimates completion. A small local rule uses the final transcript, completion and recent conversational context to choose a short cue. The talker still interprets the full question. A cue cannot start work. A trailing open clause with an incomplete acoustic result stays in voice context. Brief listener sounds preserve playback. Longer corrections take the usual interruption path.
 
-After 650 ms of model wait the single speaker can fill the gap once, with a six-second cooldown. Fresh speech, a pending update, a quick answer or a different chat invalidates an unplayed cue. An answer waits for an audible cue to finish. A model handoff after that cue skips the extra acknowledgment. Checking language requires composer acceptance. Acknowledgments have no chat receipt and contribute no substantive playback sample.
+After 650 ms of model wait in standard mode, or 1.1 seconds for a question or follow-up in predictive mode, the single speaker can fill the gap once, with a six-second cooldown. Fresh speech, a pending update, a quick answer or a different chat invalidates an unplayed cue. An answer waits for an audible cue to finish. A model handoff after that cue skips the extra acknowledgment. Checking language requires composer acceptance. Acknowledgments have no chat receipt and contribute no substantive playback sample.
 
 **D9 experiment.** [Predictive listener design and local measurements](PREDICTIVE_BACKCHANNELS.md) describe the optional audio predictor, separate from endpoint detection and task acknowledgments.
 
@@ -194,11 +197,13 @@ sequenceDiagram
     participant C as Selected Hermes chat
     participant S as Native subagent
     U->>P: Compare the quotes in the background
+    P-->>C: Replace transient caption in this view only
+    Note over P,C: Recheck project terms and turn ownership at commit
     break Gateway disconnected
         P-->>U: Task not sent. Quick conversation remains available.
         Note over P,C: Resume updates on reconnect. Never replay work.
     end
-    P->>C: Submit those words unchanged
+    P->>C: Submit the final utterance once
     C-->>P: Composer accepted
     opt No answer yet after 400 ms and user is quiet
         P-->>U: I’ll get back to you on that.
@@ -208,6 +213,7 @@ sequenceDiagram
     end
     par Continue the conversation
         U->>P: What is ten percent of fifty?
+        P-->>C: Display validated voice text in the pending block
         P-->>U: Five.
         P->>C: Save quick exchange without submitting a prompt
     and Keep the full result in chat
@@ -242,7 +248,7 @@ The installed Hermes Live policy sends substantive questions to the thread. Here
 | Worker finishes | Save its result and update the visible status | Pending user speech defers any spoken offer |
 | Voice disconnects | Release queues and media resources | Reattach by job identity without resubmitting |
 
-P4 in the local build. Quick exchanges append as one pair after playback ends or is interrupted. The chat retains all generated words and marks the reported word, elapsed time or unknown position. During playback the remaining caption fades when a word boundary is available. Native summaries keep their own temporary marker. The writer defers when Hermes owns the turn and refuses a different profile. A bounded in-memory queue cannot guarantee delivery after quitting.
+P4 in the local build. Quick exchanges append as one pair after playback ends or is interrupted. The chat retains the complete answer. A current playback boundary can fade remaining words in the live block. New exchanges omit interruption labels. The writer defers when Hermes owns the turn and refuses a different profile. A bounded in-memory queue cannot guarantee delivery after quitting.
 
 ### R38 · Proactive suggestions and steering
 
@@ -294,9 +300,9 @@ When a question ends that sentence, blend the notice naturally into the answer. 
 
 P5 in the local build. The same talker remains the baseline. Clear build, review and test commands have an optional direct path to the selected chat. Anonymous timings distinguish idle and busy cases. A playback-start callback measures the first quick response. Acknowledgments and notices stay outside that measurement. Use the controlled probe for routing accuracy and the Mac for acoustic tests.
 
-### R26 · Chat history and interruption markers
+### R26 · Chat history and live captions
 
-**Agreed.** Save committed user words and Hermes’ full answer in the owning chat. Mark where playback was interrupted. Keep the complete available text distinct from what was heard.
+**Agreed.** Save committed user words and Hermes’ full answer in the owning chat. During speech, show the current partial in a temporary block scoped to the selected thread. Advance the validated reply with the leading phrase and remaining audio. Clear the block on interruption, transfer or stop. Keep earlier saved history intact.
 
 **Agreed.** If you interrupt playback, finish writing the answer silently unless your correction replaces it. Fade unplayed text so the speaking position is visible. A stopped or superseded reply cannot start speaking again on its own.
 

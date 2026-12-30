@@ -184,9 +184,11 @@ class VoicePrefetchTests(unittest.IsolatedAsyncioTestCase):
             prepare(line)
             return question
         with patch.object(api, 'talk', talk):
-            answer = await realtime.phrase_reply({'text': line+' It moves.'}, speaker, None)
+            preview = AsyncMock()
+            answer = await realtime.phrase_reply({'text': line+' It moves.'}, speaker, None, preview)
             self.assertEqual(answer['lead'], {'text': line, 'audio': 'wav'})
-            route = await realtime.phrase_reply({'route': 'chat'}, speaker, None)
+            route = await realtime.phrase_reply({'route': 'chat'}, speaker, None, preview)
+            preview.assert_awaited_once_with(line)
             self.assertEqual(route, {'route': 'chat'})
 
     async def test_enabled_helper_preloads_code_after_publishing_without_model_io(self):

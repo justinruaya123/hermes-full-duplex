@@ -528,6 +528,7 @@ class ListenerCue:
         self.worker = None
         self.last = 0
         self.failed = False
+        self.gap = False
 
     def step(self, pcm):
         import numpy as np
@@ -563,9 +564,12 @@ class ListenerCue:
 
     def submit(self, data):
         self.collect()
-        if self.worker or self.failed:
-            # No queue. A gap invalidates the recurrent state for this turn.
-            self.failed = True
+        if self.failed:
+            return
+        if self.worker:
+            # Drop the packet. Only the worker may touch recurrent state until done.
+            self.gap = True
+            self.last = 0
             return
         self.sent = monotonic()
         self.worker = asyncio.get_running_loop().run_in_executor(None, self.feed, data)
@@ -581,7 +585,11 @@ class ListenerCue:
         if self.worker and self.worker.done():
             try:
                 age = self.worker.result()
-                if age is not None:
+                if self.gap:
+                    self.state = {}
+                    self.tail = b""
+                    self.gap = self.high = False
+                elif age is not None:
                     self.last = self.sent - age
             except Exception:
                 self.failed = True
@@ -1212,15 +1220,6 @@ def save_exchange(request: Exchange):
     if request.profile != (home.name if home.parent.name == "profiles" else "default"):
         raise HTTPException(403, "Return to the original profile.")
     answer = request.answer
-    if request.interrupted:
-        marker = "position unknown"
-        if request.boundary is not None:
-            # Web Speech reports UTF-16 offsets, including surrogate pairs.
-            prefix = answer.encode("utf-16-le")[:request.boundary * 2].decode("utf-16-le", "ignore")
-            marker = f"near word {len(prefix.split()) + 1}"
-        elif request.seconds is not None:
-            marker = f"at {request.seconds:.1f} s"
-        answer += f"\n\n*Interrupted · {marker}*"
     uid = "live-" + request.nonce
     with open_persistence(profile_scope(home=home)) as store:
         chat = store.sessions.get(request.chat)
