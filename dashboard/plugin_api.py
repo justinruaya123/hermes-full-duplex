@@ -512,6 +512,13 @@ class Work(Lookup):
     confirmed: bool = False
 
 
+class Guidance(Lookup):
+    child: str = Field(min_length=1, max_length=200)
+    revision: int = Field(ge=0)
+    text: str = Field(min_length=1, max_length=1000)
+    confirmed: bool = False
+
+
 def make_parent(request, relay):
     """Give the job its own tool-free Hermes parent so voice remains available."""
     from agent.subagent_lifecycle import SubagentLifecycleService
@@ -544,6 +551,8 @@ def make_parent(request, relay):
 class Job:
     def __init__(self, request):
         self.nonce = request.nonce
+        self.revision = 0
+        self.guidance = None
         self.state = "starting"
         self.handle = self.parent = self.service = None
         self.prefix = self.finding = self.result = ""
@@ -563,6 +572,8 @@ class Job:
                 self.finding = first[9:].strip()[:280]
 
     def finish(self, state, summary=""):
+        if self.guidance == "queued":
+            self.guidance = "unconfirmed"
         self.state, self.result = state, summary or ""
         self.finished = monotonic()
         if self.parent:
@@ -586,6 +597,8 @@ class Job:
                     self.finish("lost")
             return {
                 "state": self.state,
+                "revision": self.revision,
+                "guidance": self.guidance,
                 "finding": self.finding,
                 "result": self.result,
                 "id": self.handle.subagent_id if self.handle else None,
@@ -653,6 +666,29 @@ def launch(request: Work):
 @router.post("/progress")
 def progress(request: Lookup):
     return find_job(request).view()
+
+
+@router.post("/steer")
+def steer(request: Guidance):
+    """Only a confirmed user correction may use the child's user-message queue."""
+    if not request.confirmed or not request.text.strip():
+        raise HTTPException(400, "Confirm the correction first.")
+    job = find_job(request)
+    with job.lock:
+        state = job.view()
+        if state["id"] != request.child or job.revision != request.revision:
+            raise HTTPException(409, "Review the current task again.")
+        if job.state != "running":
+            return state | {"guidance": "missed"}
+        # Consume this revision even if the transport loses the acknowledgment.
+        job.revision += 1
+        job.guidance = "unconfirmed"
+        try:
+            queued = job.service.steer(job.handle, request.text.strip())
+        except Exception:
+            return job.view()
+        job.guidance = "queued" if queued else "missed"
+        return job.view()
 
 
 @router.post("/stop-work")

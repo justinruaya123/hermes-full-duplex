@@ -221,6 +221,7 @@ class Voice {
     }
   }
   silence() {
+    this.resumePlayback = null
     if (this.held) {
       this.held.player.removeAttribute('src')
       this.held = null
@@ -274,7 +275,7 @@ class Voice {
         const player = this.player
         player.onended = player.onerror = null
         player.pause()
-        this.held = {player, resume:this.resumePlayback, text:this.interrupted}
+        this.held = {player, resume:this.resumePlayback}
         this.player = null
       } else this.silence()
       this.resumePlayback = null
@@ -353,6 +354,17 @@ class Voice {
     }
     this.holdNotices = false
     const job = this.work?.active()
+    const change = text.match(/^update (?:the )?task[,:.\s-]+(.+)$/i)?.[1].trim()
+    if (change) {
+      if (job?.state !== 'running' || !job.id || job.change || change.length > 1000) {
+        this.show({state:'Listening',caption:'Check the running task before updating it.'})
+        return
+      }
+      job.change = change
+      job.changeRevision = job.revision
+      this.show({state:'Listening'})
+      return
+    }
     this.history = [...this.history.slice(-6), {role:'user',content:text}]
     if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
     const task = job && job.state!=='proposal' ?
@@ -441,24 +453,36 @@ function background(ctx, app) {
   async function update(job, path) {
     if (!job || disposed || active() !== job) return
     // Cancellation may overtake a poll. Its late state must never undo the stop.
-    if (job.busy && !(path === '/stop-work' && job.busy === '/progress')) return
+    const canOvertake = (path === '/stop-work' && ['/progress','/steer'].includes(job.busy)) ||
+      (path === '/steer' && job.busy === '/progress')
+    if (job.busy && !canOvertake) return
     if (path === '/work' && job.state !== 'proposal') return
+    if (path === '/steer' && (!job.change || job.state !== 'running' ||
+        job.changeRevision !== job.revision)) return
     job.busy = path
-    const revision = job.revision = (job.revision || 0) + 1
+    const serial = job.serial = (job.serial || 0) + 1
     const {chat,nonce,model,provider,goal} = job
     const body = path === '/work' ? {chat,nonce,goal,model,provider,confirmed:true} : {chat,nonce}
+    if (path === '/steer') {
+      Object.assign(body,{child:job.id,text:job.change,revision:job.changeRevision,confirmed:true})
+      job.change = null
+    }
     if (path === '/work') job.state = 'starting'
     if (path === '/stop-work') job.state = 'stopping'
     refresh()
     try {
       const result = await ctx.rest(path, {method:'POST',body,timeoutMs:45000})
-      if (job.revision !== revision) return
+      if (job.serial !== serial) return
       if (job.id && job.id !== result.id) throw Error('Task changed')
       Object.assign(job,result)
+      if (job.change && (job.state !== 'running' || job.changeRevision !== job.revision)) {
+        job.change = null
+        job.guidance = 'missed'
+      }
     } catch {
-      if (job.revision === revision) job.state = 'disconnected'
+      if (job.serial === serial) job.state = 'disconnected'
     } finally {
-      if (job.revision === revision) {
+      if (job.serial === serial) {
         job.busy = null
         refresh()
       }
@@ -503,6 +527,14 @@ function WorkStrip({app}) {
       state==='disconnected' && button('Check again','/progress'),
       !working(task) && button(state==='proposal'?'Cancel':'Dismiss')),
     state==='proposal' && h('div',{style:{maxHeight:120,overflow:'auto'}},goal),
+    task.change && state==='running' && h('div',null,task.change,
+      button('Send update','/steer'),h(Button,{size:'sm',variant:'ghost',
+        onClick:()=>{task.change=null;app.work.refresh()}},'Discard')),
+    task.guidance && h('div',{role:'status'},{
+      queued:'Update queued for Hermes.',
+      missed:'Update missed the task. Review the result before following up.',
+      unconfirmed:'Hermes did not confirm applying the update.'
+    }[task.guidance]),
     result && h('details',null,h('summary',{style:{cursor:'pointer'}},'View result'),
       h('div',{style:{whiteSpace:'pre-wrap',maxHeight:190,overflow:'auto'}},result)))
 }
@@ -579,6 +611,7 @@ function Controls({app}) {
 
 function Strip({app}) {
   const {offer, error, state, caption, checking, local} = useVoice(app)
+  const cut = app.voice?.cut
   if (!offer && !error && !state && !checking) return null
   return h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',fontSize:13}},
     h('span',{role:error?'alert':'status',style:{flex:1,overflowWrap:'anywhere'}},
@@ -588,6 +621,10 @@ function Strip({app}) {
         '. Text goes to ' + offer.model + ' (' + offer.provider + ') and ' + offer.tts + '.'
       : error || caption || state || 'Checking voice settings…'),
     local && h(Button,{size:'sm',onClick:()=>app.useLocal()},'Use once'),
+    cut && h('details',{style:{maxWidth:'48%',maxHeight:120,overflow:'auto'}},
+      h('summary',{style:{cursor:'pointer'}},cut.seconds == null
+        ? 'Interrupted · position unknown' : 'Interrupted at ' + cut.seconds.toFixed(1) + ' s'),
+      h('div',{style:{whiteSpace:'pre-wrap'}},cut.text)),
     offer && h(Button,{size:'sm',onClick:()=>app.begin()},'Start'),
     (offer || error) && h(Button,{size:'sm',variant:'ghost',onClick:()=>app.stop()},error?'Dismiss':'Cancel'))
 }

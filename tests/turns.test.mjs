@@ -69,3 +69,49 @@ test('stop and expired revisions cannot resume held audio',async t=>{
   assert.ok(player.discarded)
   assert.equal(player.plays,1)
 })
+
+test('only a reviewed task update reaches the bound child and revision',async t=>{
+  const {voice,requests}=setup(t)
+  const {background}=Function('host',source.replace('export default','const plugin =')+
+    '\nreturn {background}')(host)
+  const calls=[]
+  const work=background({rest:async (path,{body})=>{
+    calls.push([path,body])
+    return {id:'child',state:'running',revision:path==='/steer'?1:0}
+  }},{show(){}})
+  t.after(()=>work.dispose())
+  voice.work=work
+  work.propose(snapshot(),'Compare quotes',{workerModel:'test'})
+  const job=work.active()
+  await work.update(job,'/work')
+  await voice.answer('Update the task, include delivery.',voice.revision)
+  assert.equal(job.change,'include delivery.')
+  assert.deepEqual(requests,[])
+  assert.equal(calls.length,1)
+  await work.update(job,'/steer')
+  await work.update(job,'/steer')
+  assert.equal(calls.length,2)
+  assert.equal(calls[1][0],'/steer')
+  assert.deepEqual(calls[1][1],{child:'child',chat:'a',nonce:job.nonce,
+    text:'include delivery.',revision:0,confirmed:true})
+})
+
+test('cancellation remains available while the queue receipt is pending',async t=>{
+  const {background}=Function('host',source.replace('export default','const plugin =')+
+    '\nreturn {background}')(host)
+  let finish
+  const work=background({rest:async path=>{
+    if(path==='/steer')return new Promise(resolve=>finish=resolve)
+    return {id:'child',state:path==='/stop-work'?'stopping':'running',revision:0}
+  }},{show(){}})
+  t.after(()=>work.dispose())
+  work.propose(snapshot(),'Compare quotes',{workerModel:'test'})
+  const job=work.active()
+  await work.update(job,'/work')
+  Object.assign(job,{change:'Only the prices.',changeRevision:0})
+  const pending=work.update(job,'/steer')
+  await work.update(job,'/stop-work')
+  finish({id:'child',state:'running',revision:1})
+  await pending
+  assert.equal(job.state,'stopping')
+})

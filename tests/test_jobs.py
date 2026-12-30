@@ -83,3 +83,60 @@ class Jobs(unittest.TestCase):
             ready=True, terminal_state=SimpleNamespace(value="SUCCEEDED"), summary=full
         )
         self.assertEqual(api.progress(self.request)["result"], full)
+
+    def steer_request(self, **changes):
+        data = dict(chat="chat-a", nonce="test-1", child="kid", revision=0,
+                    text="Use total costs.", confirmed=True)
+        return api.Guidance(**(data | changes))
+
+    def test_queue_once_without_claiming_application(self):
+        api.launch(self.request)
+        calls = []
+        self.service.steer = lambda handle, text: calls.append(text) or True
+        request = self.steer_request()
+        result = api.steer(request)
+        self.assertEqual(result["guidance"], "queued")
+        self.assertEqual(result["revision"], 1)
+        with self.assertRaises(HTTPException):
+            api.steer(request)
+        self.assertEqual(calls, ["Use total costs."])
+        self.service.result = lambda _: SimpleNamespace(
+            ready=True, terminal_state=SimpleNamespace(value="SUCCEEDED"), summary="Old"
+        )
+        self.assertEqual(api.progress(request)["guidance"], "unconfirmed")
+
+    def test_no_steering_wrong_child_revision_or_missing_confirmation(self):
+        api.launch(self.request)
+        self.service.steer = lambda *_: self.fail("must not steer")
+        for change in ({"child": "other"}, {"confirmed": False}, {"revision": 1},
+                       {"nonce": "old"}, {"chat": "other"}, {"text": " "}):
+            with self.assertRaises(HTTPException):
+                api.steer(self.steer_request(**change))
+
+    def test_closed_steering_window_is_reported(self):
+        api.launch(self.request)
+        self.service.steer = lambda *_: False
+        result = api.steer(self.steer_request())
+        self.assertEqual(result["guidance"], "missed")
+        self.assertEqual(result["state"], "running")
+
+    def test_lost_steering_receipt_is_never_retried(self):
+        api.launch(self.request)
+        from unittest.mock import Mock
+
+        self.service.steer = Mock(side_effect=TimeoutError)
+        request = self.steer_request()
+        self.assertEqual(api.steer(request)["guidance"], "unconfirmed")
+        with self.assertRaises(HTTPException):
+            api.steer(request)
+        self.service.steer.assert_called_once()
+
+    def test_finished_before_review(self):
+        api.launch(self.request)
+        self.service.steer = lambda *_: self.fail("must not steer")
+        self.service.result = lambda _: SimpleNamespace(
+            ready=True, terminal_state=SimpleNamespace(value="SUCCEEDED"), summary="Original."
+        )
+        state = api.steer(self.steer_request())
+        self.assertEqual(state["guidance"], "missed")
+        self.assertEqual(state["result"], "Original.")
