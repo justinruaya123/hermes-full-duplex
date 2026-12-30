@@ -90,6 +90,11 @@ flowchart TD
     Reset --> Monitor
     Partial --> Gate{"Owner, addressee and complete turn?"}
     Gate -->|Uncertain| Hold["Wait or clarify without acting"]
+    Gate -->|Listener sound| Continue["Keep the current reply"]
+    Gate -->|Unfinished clause| Listen["Retain context without submitting work"]
+    Listen -.->|Optional listening cue| Speech
+    Reply -.->|Still waiting after 650 ms| Cue["One optional cue"]
+    Cue -.-> Speech
     Gate -->|Verified| Reply["Foreground reply or approved handoff"]
     Reply --> Speech["One speech scheduler"]
     Speech --> Device["Cancelable playback on selected output"]
@@ -133,6 +138,10 @@ flowchart TD
 ### R21 · Corrections and acknowledgments
 
 **Agreed.** Immediately quiet playback when the user starts to interrupt. On “Wait, make it shorter,” retire the old reply and give the shorter one. On “mm-hmm,” resume where the user last heard it. Never resume the old audio after a replacement or a stop.
+
+**D9 · Backchannels.** For the native chat, the audio model estimates completion. A small local rule uses the final transcript, completion and recent conversational context to choose a short cue. The talker still interprets the full question. A cue cannot start work. A trailing open clause with an incomplete acoustic result stays in voice context. Brief listener sounds preserve playback. Longer corrections take the usual interruption path.
+
+After 650 ms of model wait the single speaker can fill the gap once, with a six-second cooldown. Fresh speech, a pending update, a quick answer or a different chat invalidates an unplayed cue. An answer waits for an audible cue to finish. A model handoff after that cue skips the extra acknowledgment. Checking language requires composer acceptance. Acknowledgments have no chat receipt and contribute no substantive playback sample.
 
 ### R22 · Privacy and provider settings
 

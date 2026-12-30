@@ -404,6 +404,9 @@ function encode(frames,binary=false) {
   return binary ? bytes : bytes.toBase64()
 }
 
+const cues = {question:'Let me think.',followup:'Hmm.',checking:'Let me check on that.',
+  context:'Got it.',unfinished:'Mm-hmm.'}
+
 class Voice {
   idle = false
   lastActivity = performance.now()
@@ -464,10 +467,23 @@ class Voice {
       this.node.port.onmessage = event => this.frame(event.data)
       this.input.connect(this.node).connect(audio.destination)
       this.desk?.sync()
+      if (this.desk) this.warmCues()
       this.show({state:'Listening'})
       this.notice()
     } catch (error) {
       if (this.current()) this.stop(microphoneError(error,this.prefs.input))
+    }
+  }
+  async warmCues() {
+    // Only fixed phrases from local synthesis. Never cache a conversation.
+    if (!this.prefs.output || this.prefs.voice!=='mac') return
+    this.cueAudio=new Map()
+    for (const content of Object.values(cues)) {
+      if (!this.current() || !this.stream) return
+      try {
+        const result=await this.post('/speak',{role:'assistant',voice:'mac',content})
+        this.cueAudio.set(content,result)
+      } catch { return } // Regular playback can still synthesize on demand.
     }
   }
   async checkOutput() {
@@ -499,6 +515,7 @@ class Voice {
   }
   silence() {
     this.finishSpeech(true)
+    if (this.playingNotice?.thinking) this.playingNotice.delivered(false)
     if (this.player) {
       this.player.onended = this.player.onerror = null
       this.player.pause()
@@ -584,7 +601,7 @@ class Voice {
     const turn = this.turn
     if (++turn.n > 930) return this.stop('That turn was too long. Try a shorter question.')
     const end = event === 'end'
-    if (end) turn.endpoint={at:performance.now(),lastVoiced:this.lastVoiced,first:turn.first}
+    if (end) turn.endpoint={at:performance.now(),lastVoiced:this.lastVoiced,first:turn.first,complete:pause?.complete}
     if (this.mlx) {
       // Whisper takes complete snapshots. Never queue multiple speculative decodes.
       if (end) {
@@ -725,7 +742,9 @@ class Voice {
       if (!this.current(turn.rev)) return
       const words = (end ? data.text : data.partial)?.trim()
       const echo = words && (this.matchesPlayback(turn, words) ||
-        (turn.echo && backchannel(words)))
+        (this.desk && backchannel(words)))
+      // A listener response during a pending answer must not advance its revision.
+      if (this.desk && !end && !words && !this.player && this.phase !== 'Listening') return
       const clearWords = words && (end || !turn.echo || words.split(/\s+/).length >= 2)
       // A voiceprint tells us who spoke. Wait for words before cancelling
       // playback so a brief "mm-hmm" can resume the same utterance.
@@ -794,6 +813,15 @@ class Voice {
       return
     }
     const job = native ? native.context(this.owner) : this.work?.active?.()
+    const move=native && conversationMove(text,!!(job || this.history.length || interrupted),endpoint?.complete)
+    if (move==='unfinished') {
+      // Keep an open clause in this conversation only. Never submit it as work.
+      this.history=[...this.history.slice(-6),{role:'user',content:text}]
+      this.show({state:'Listening'})
+      if (this.canCue()) return this.speak('',revision,{line:cues.unfinished,listening:true})
+      return
+    }
+    let cue
     const timing=native?.timings.begin(endpoint,working(job))
     const hint=native && routeHint(text,working(job),!!interrupted,!!this.prefs.shortcuts)
     const decision=native?.decision(this.owner,text)
@@ -810,7 +838,8 @@ class Voice {
         return
       }
       native.timings.record(timing,correcting?'change':'chat')
-      const line = correcting || decision==='answer' ? 'Got it.' : /[?]$/.test(text) ? 'I’ll check.' : 'I’ll get back to you on that.'
+      const line = cue?.played ? null : correcting || decision==='answer' ? cues.context :
+        move==='question' || move==='followup' ? cues.checking : 'I’ll get back to you on that.'
       this.desk.acknowledge(this.owner,line,correcting)
     }
     const delegate = (goal, dispatch) => {
@@ -840,7 +869,12 @@ class Voice {
       {state:job.state, finding:job.finding || '', result:(job.result || '').slice(0,1500)} : null
     try {
       const allow_delegate = !native && !!this.work && !working(job) && !interrupted
+      if (native && !interrupted && !decision) cue=this.waitCue(move,revision)
       const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate,native:!!native})
+        .finally(()=>{
+          cue?.cancel()
+          if (cue && this.playingNotice===cue) return cue.done
+        })
       if (!this.current(revision)) return
       if (native) {
         if (reply.route==='task' || reply.route==='chat' || reply.delegate || needsContext(reply.text)) return handoff()
@@ -857,6 +891,24 @@ class Voice {
       this.show({state:'Listening',caption:this.hint})
     }
   }
+  canCue() {
+    return this.stream && !this.idle && !this.player && !this.turn && !this.detector.loud &&
+      !this.pendingNotice() && Date.now() >= (this.nextCue || 0)
+  }
+  waitCue(move,revision) {
+    const line = cues[move]
+    if (!line) return
+    // Only fill an actual wait. A ready answer invalidates unplayed synthesis.
+    let waiting=true
+    const {promise,resolve}=Promise.withResolvers()
+    const cue={line,thinking:true,done:promise,delivered:resolve,
+      valid:()=>waiting && this.current(revision) && this.canCue(),
+      cancel:()=>{waiting=false;clearTimeout(timer)}}
+    const timer=setTimeout(()=>{
+      if (this.phase==='Replying…' && !this.queued && cue.valid()) this.speak('',revision,cue)
+    },650)
+    return cue
+  }
   pendingNotice() {
     if (this.holdNotices) return null
     if (this.desk) return this.desk.pending(this.owner)
@@ -870,8 +922,10 @@ class Voice {
     if (job) this.speak('', this.revision, job)
   }
   async speak(text, revision, notice=null, words=null, started=null) {
-    this.draft = text || null
-    this.show({state:'Preparing audio',caption:text})
+    if (!notice?.thinking) {
+      this.draft = text || null
+      this.show({state:'Preparing audio',caption:text})
+    }
     try {
       const message = {role:'assistant',content:text}
       const prefix = notice?.line ? notice.line + ' ' : 'Your background task is complete. '
@@ -884,7 +938,8 @@ class Voice {
       // the same local speech to WAV and select the sink before playing it.
       let player = !this.prefs.output && this.prefs.voice === 'mac' && localPlayer(content)
       if (!player) {
-        const result = await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
+        const result = this.cueAudio?.get(content) ||
+          await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
         if (!this.current(revision)) return
         player = new Audio(result.audio)
         if (this.prefs.output) {
@@ -901,6 +956,7 @@ class Voice {
       }
       if (!this.current(revision)) return
       if (notice?.valid && !notice.valid()) {
+        if (notice.thinking) return
         this.receipt=this.draft=null
         this.show({state:'Listening'})
         if (text) return this.speak(text,revision,null,words,started)
@@ -913,7 +969,12 @@ class Voice {
       this.lastSpeech = content
       const current=()=>this.player===player && this.current(revision)
       player.onplaying = () => {
-        if (current() && started && !notice) started()
+        if (!current()) return
+        if (notice?.thinking || notice?.listening) {
+          notice.played=true
+          this.nextCue=Date.now()+6000
+        }
+        if (started && !notice) started()
       }
       player.onboundary = event => {
         const i=event.charIndex
@@ -935,6 +996,7 @@ class Voice {
           this.history.push(message)
         }
         this.player = null
+        if (notice?.thinking) return this.show({state:'Replying…'})
         this.show({state:'Listening'})
         this.notice()
       }
@@ -942,6 +1004,7 @@ class Voice {
       this.show({state:'Speaking', caption:content})
       await player.play()
     } catch {
+      if (notice?.thinking && this.playingNotice!==notice) return
       if (this.current(revision)) this.stop('Playback failed. Check the selected voice.')
     }
   }
@@ -975,7 +1038,20 @@ function localPlayer(content) {
   }
 }
 
-const backchannel = text => /^(?:mhm|mm[- ]?hmm|uh[- ]?huh|hmm+)[.!?]*$/i.test(text)
+// Match the entire utterance. “Okay, but…” and “Right?” need a response.
+const backchannel = text => /^(?:mm+|m+h+m+|mm?[- ]hmm?|uh[- ]?huh|hmm+|okay|ok|i see|got it|ah[,]? okay|uhum|ah[,]? sige)[.!…]*$/i.test(text.trim())
+
+// Smart Turn decides whether the thought sounds complete. Final words and
+// recent context choose a listening cue only. They never authorize a tool.
+function conversationMove(text,context,complete) {
+  const words=text.trim()
+  if (complete===false && !words.endsWith('?') &&
+      /\b(?:about|because|and|or|but|if|we should|i was going to|kasi|pero)[,.… ]*$/i.test(words)) return 'unfinished'
+  if (context && /^(?:(?:okay|ok|yeah)[, ]+)?(?:and|but|so|what about|how about|what if|paano naman|eh kung)\b|^(?:why|how|then what|bakit)[?.!]*$/i.test(words)) return 'followup'
+  if (/^(?:(?:please|so)[, ]+)?(?:what|how|why|when|where|who|whose|which|is|are|do|does|did|can|could|will|would|should|ano|bakit|paano|saan|sino|kailan)\b/i.test(words) || words.endsWith('?')) return 'question'
+  if (/^(?:i prefer|i mean|i meant|my preference|for context|actually|ang ibig kong sabihin)\b/i.test(words)) return 'context'
+  return 'direct'
+}
 
 function needsContext(text='') {
   return /\b(?:i (?:don['’]t|do not) (?:know|have|see)|i (?:can['’]t|cannot|am unable to) (?:see|tell|access|check|open)|i['’]m (?:not sure|unsure|drawing a blank)|which (?:project|file|repo)|could you (?:clarify|share|provide|paste))\b/i.test(text)
@@ -1491,7 +1567,7 @@ function nativeDesk(app) {
       item.result=''
     }
     // Let a fast answer replace the filler. The mic loop revisits pending notices.
-    item.ack={kind:'ack',text:line,revision:app.voice.revision,after:Date.now()+(correcting ? 0 : 400)}
+    item.ack=line && {kind:'ack',text:line,revision:app.voice.revision,after:Date.now()+(correcting ? 0 : 400)}
     item.updating=true
     repaint()
     app.voice.notice()

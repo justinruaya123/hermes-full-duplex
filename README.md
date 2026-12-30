@@ -33,6 +33,8 @@ The plugin uses the addressed Desktop composer. Hermes can steer or queue a mess
 
 **What you hear.** Live acknowledges an accepted handoff. Simple answers can play immediately. The same talker turns a structured result into a sentence or two while you keep talking. A child finishing alone is silent. Live waits for public text from the parent. The original result, code and equations stay in chat. Quick exchanges save your final words and the complete generated reply to the owning local chat. Interrupted quick replies include a playback marker. An interrupted spoken summary has a marker in Live only because the full native answer already exists. An acknowledgment means the composer accepted your words. Check the native roster for actual execution.
 
+**Backchannels.** Say “Mm-hmm” or “Okay” to keep listening. “Okay, but make it shorter” still interrupts. A long pause after “Can you tell me about…” can get an “Mm-hmm” while the talker keeps your fragment in context. A fast answer goes straight to the point. A longer wait can get “Let me think” or “Hmm” on a follow-up. “Let me check on that” means the selected chat accepted the question. Short cues stay out of the transcript. A pinned macOS output prepares five fixed phrases locally in memory once the microphone is open.
+
 ### Corrections and timing
 
 [Try the ten spoken prompts and rate each turn](docs/live-check.html). The sheet runs locally in a browser.

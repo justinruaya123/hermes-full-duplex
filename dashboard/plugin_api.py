@@ -872,7 +872,10 @@ def reply(question: Question):
             else:
                 system["content"] += (
                     "Answer short factual and explanatory questions directly, including "
-                    "general questions about software. Use recent turns for follow-ups. "
+                    "general questions about software. Infer a question even without punctuation. "
+                    "For a follow-up, use recent turns and answer only what changed. "
+                    "A preference alone deserves a brief, specific acknowledgment. "
+                    "Skip waiting phrases and generic acknowledgments before an answer. "
                     "Answer immediately when a brief answer is reliable, including status "
                     "from the supplied chat update. Otherwise return exactly [[CHAT]]. "
                     "Use [[CHAT]] for actions, changes to ongoing work, deliverables, "
@@ -923,7 +926,10 @@ def reply(question: Question):
         if voice and not question.brief:
             system["content"] += (
                 ' Speak directly to the person. For a microphone check like "You hear me.", '
-                'say "Yes, I can hear you." Never describe what the person said or how to respond.'
+                'say "Yes, I can hear you." Never describe what the person said or how to respond. '
+                'Default to one sentence under 25 words. For "make it shorter", use fewer words '
+                'than before, usually under six. For a preference like metric units, '
+                'say "I’ll use metric." Avoid starting with "Sure" or "Got it".'
             )
         if structured:
             system["content"] += (

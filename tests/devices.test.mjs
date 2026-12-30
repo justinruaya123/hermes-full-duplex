@@ -105,3 +105,32 @@ test('a disconnected pinned speaker stops the live session even between replies'
   assert.equal(stopped,true)
   assert.match(states.at(-1).error,/output.*unavailable/i)
 })
+
+test('only pinned Mac audio warms fixed cues and reuses them on the configured output',async t=>{
+  const {voice,events}=fixture(t,{voice:'mac',output:'desk'})
+  voice.stream={}
+  const phrases=[]
+  voice.ctx.rest=async(path,{body})=>{
+    assert.equal(path,'/speak')
+    assert.equal(body.voice,'mac')
+    phrases.push(body.content)
+    return {audio:'wav'}
+  }
+  await voice.warmCues()
+  assert.deepEqual(events,[])
+  assert.equal(phrases.length,5)
+  await voice.speak('',0,{line:'Hmm.'})
+  assert.equal(phrases.length,5)
+  assert.deepEqual(events,['desk','play'])
+  await voice.speak('Something specific to the conversation.',0)
+  assert.equal(phrases.length,6)
+})
+
+test('no speculative speech calls for remote providers or system output',async t=>{
+  const {voice,events}=fixture(t,{voice:'hermes',output:'desk'})
+  voice.stream={}
+  await voice.warmCues()
+  voice.prefs={voice:'mac'}
+  await voice.warmCues()
+  assert.deepEqual(events,[])
+})

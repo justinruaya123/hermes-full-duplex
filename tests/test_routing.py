@@ -104,3 +104,17 @@ class Routing(unittest.TestCase):
                                     task={"state":"completed", "finding":"", "result":line},
                                     messages=[dict(role="user", content="Any update?")])
             self.assertEqual(api.reply(question), {"text":line})
+
+    def test_talker_handles_context_without_repeating_the_live_wait_cue(self):
+        client = Mock()
+        client.chat.completions.create.return_value.choices = [
+            Mock(message=Mock(content="Short replies, with no introduction."))
+        ]
+        question = api.Question(provider="test", model="fast", native=True,
+                                messages=[dict(role="user", content="I prefer shorter replies.")])
+        with patch("agent.auxiliary_client.resolve_provider_client", return_value=(client, "fast")):
+            api.reply(question)
+        prompt = client.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+        self.assertIn("preference", prompt)
+        self.assertIn("waiting", prompt)
+        self.assertIn("fewer words", prompt)

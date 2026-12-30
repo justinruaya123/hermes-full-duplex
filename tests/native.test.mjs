@@ -748,3 +748,172 @@ test('a final packet awaiting verification keeps a pending announcement quiet',(
   assert.deepEqual(lines,['The guide is ready.'])
   app.stop()
 })
+
+test('conversation moves distinguish continuations, questions and listener sounds',()=>{
+  const move=Function(source+'\nreturn conversationMove')()
+  assert.equal(move('How does it work.',false),'question')
+  assert.equal(move('And what about at night?',true),'followup')
+  assert.equal(move('Why?',true),'followup')
+  assert.equal(move('What about a second option?',false),'question')
+  assert.equal(move('I prefer the shorter version.',true),'context')
+  assert.equal(move('Okay, but what happens next?',true),'followup')
+  assert.equal(move('I think we should.',true,false),'unfinished')
+  assert.equal(move('What are you talking about?',true,false),'question')
+  assert.equal(move('Wait, make it shorter.',true),'direct')
+  assert.equal(move('You hear me.',false),'direct')
+})
+
+test('a long semantic pause after an open clause invites continuation without submitting work',async()=>{
+  const {app,voice,calls,sent}=fixture()
+  const spoken=[]
+  voice.speak=async(text,rev,note)=>spoken.push(note?.line||text)
+  await voice.answer('Can you tell me about',0,{complete:false,at:performance.now()})
+  assert.deepEqual(spoken,['Mm-hmm.'])
+  assert.deepEqual(calls,[])
+  assert.deepEqual(sent,[])
+  await voice.answer('the phases of the Moon?',0,{complete:true,at:performance.now()})
+  assert.deepEqual(calls[0][1].messages.map(m=>m.content),['Can you tell me about','the phases of the Moon?'])
+  app.stop()
+})
+
+test('a question without ASR punctuation gets a checking cue only after a real handoff',async()=>{
+  const {app,voice,sent}=fixture()
+  const spoken=[]
+  voice.speak=async(_,r,n)=>{spoken.push(n.line);n.delivered()}
+  await voice.answer('What changed in this project.',0)
+  await afterAck(voice)
+  assert.deepEqual(sent,[['a','What changed in this project.']])
+  assert.deepEqual(spoken,['Let me check on that.'])
+  app.stop()
+})
+
+function slowTalker(t){
+  const f=fixture()
+  const {voice,ctx,app}=f
+  t.mock.timers.enable({apis:['setTimeout']})
+  const old=globalThis.Audio, spoken=[], saved=[]
+  globalThis.Audio=class {
+    constructor(text){this.text=text}
+    play(){spoken.push(this.text);this.onplaying?.()}
+    pause(){}
+    removeAttribute(){}
+  }
+  t.after(()=>{app.stop();globalThis.Audio=old})
+  let finish
+  ctx.rest=async(path,{body})=>{
+    if(path==='/reply')return new Promise(resolve=>finish=resolve)
+    if(path==='/exchange'){saved.push(body);return {row:15}}
+    return {audio:body.content}
+  }
+  const tick=async(ms=850)=>{t.mock.timers.tick(ms);await new Promise(r=>setImmediate(r))}
+  return {...f,spoken,saved,finish:value=>finish(value),tick}
+}
+
+test('a slow follow-up gets one short cue, serialized ahead of the real answer and absent from history',async t=>{
+  const {voice,finish,tick,spoken,saved,app}=slowTalker(t)
+  voice.history=[{role:'assistant',content:'A ripe banana is yellow.'}]
+  const answer=voice.answer('And what happens when it gets overripe?',0)
+  await tick(200)
+  assert.deepEqual(spoken,[])
+  await tick()
+  assert.deepEqual(spoken,['Hmm.'])
+  const cue=voice.player
+  finish({text:'It turns brown.'})
+  await tick()
+  assert.equal(voice.player,cue)
+  cue.onended()
+  await answer
+  assert.deepEqual(spoken,['Hmm.','It turns brown.'])
+  voice.player.onended()
+  assert.equal(saved.length,1)
+  assert.equal(saved[0].answer,'It turns brown.')
+  assert.ok(!JSON.stringify(voice.history).includes('Hmm.'))
+  assert.equal(app.timings.rows.length,1)
+})
+
+test('fast answers win and a pending cue cannot interrupt user speech',async t=>{
+  const {voice,finish,tick,spoken}=slowTalker(t)
+  const answer=voice.answer('What is two plus two?',0)
+  finish({text:'Four.'})
+  await answer
+  voice.player.onended()
+  await tick()
+  assert.deepEqual(spoken,['Four.'])
+  const next=voice.answer('Why?',0)
+  voice.turn={candidate:true}
+  await tick()
+  voice.accept(voice.turn)
+  finish({text:'Too late.'})
+  await next
+  assert.deepEqual(spoken,['Four.'])
+})
+
+test('a thinking cue and a later native handoff never double acknowledge',async t=>{
+  const {voice,finish,tick,spoken,sent}=slowTalker(t)
+  const answer=voice.answer('Which dependencies are currently out of date?',0)
+  await tick()
+  assert.equal(spoken.length,1)
+  voice.player.onended()
+  finish({route:'chat'})
+  await answer
+  await afterAck(voice)
+  assert.equal(sent.length,1)
+  assert.equal(spoken.length,1)
+})
+
+test('a listener sound never cancels pending playback, a longer correction still interrupts',async()=>{
+  const {voice,app}=fixture()
+  voice.live={close(){},request:async(path,body)=>path==='/start'?{id:'t'}:
+    {verified:true,partial:body.sequence===0?'Okay.':'Okay, but use fewer words.'}}
+  voice.draft='The Moon reflects sunlight.'
+  voice.show({state:'Preparing audio'})
+  const turn={rev:0,sequence:0,echo:voice.draft,candidate:true}
+  await voice.send(turn,[new Int16Array(512)],false)
+  assert.equal(voice.revision,0)
+  await voice.send(turn,[new Int16Array(512)],false)
+  assert.equal(voice.revision,1)
+  app.stop()
+})
+
+test('a failed model during a cue recovers to Listening when the cue finishes',async t=>{
+  const {voice,ctx,tick}=slowTalker(t)
+  let fail
+  ctx.rest=async path=>path==='/reply'?new Promise((_,reject)=>fail=reject):{audio:'thinking'}
+  const answer=voice.answer('What might explain that?',0)
+  await tick()
+  fail(Error('unavailable'))
+  await tick()
+  voice.player.onended()
+  await answer
+  assert.equal(voice.phase,'Listening')
+  assert.match(voice.hint,/did not answer/)
+})
+
+test('a late synthesized cue cannot overwrite a ready answer or its playback receipt',async t=>{
+  const {voice,ctx,tick,spoken}=slowTalker(t)
+  let reply,late
+  ctx.rest=async(path,{body})=>{
+    if(path==='/reply')return new Promise(resolve=>reply=resolve)
+    if(body.content==='Let me think.')return new Promise(resolve=>late=resolve)
+    return {audio:body.content}
+  }
+  const answer=voice.answer('What causes an eclipse?',0)
+  await tick()
+  reply({text:'One body blocks the light.'})
+  await answer
+  late({audio:'Let me think.'})
+  await tick()
+  assert.deepEqual(spoken,['One body blocks the light.'])
+  assert.equal(voice.receipt.answer,spoken[0])
+  assert.equal(voice.phase,'Speaking')
+})
+
+test('a delayed cue is cancelled across chats and a stopped session never replays it',async t=>{
+  const {voice,finish,tick,spoken,change}=slowTalker(t)
+  const answer=voice.answer('When did this happen?',0)
+  change()
+  await tick()
+  finish({text:'Yesterday.'})
+  await answer
+  assert.deepEqual(spoken,[])
+})
