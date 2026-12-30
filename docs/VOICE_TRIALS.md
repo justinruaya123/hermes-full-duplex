@@ -88,3 +88,17 @@ The CPU verifier used the published WeSpeaker English VoxCeleb ResNet34 LM ONNX 
 In one direct handler test, enrollment took 2.31 s. Replaying the confirmation as 320 ms packets emitted a speaker match after 960 ms of input and 208 ms of computation. Two different speakers, generated macOS speech and clicks produced no match in the first 1.6 s. Deletion left the profile empty. These runs did not test live acoustic overlap. Earlier checks with severe system load took multiple seconds. Try the same desk tap, speaker-only reply, shorter correction and background task after enrollment. Check missed short utterances and how often nearby speakers cause a false interruption.
 
 A separate trial of the installed plugin used four generated English samples in a temporary profile and a fifth clip for recognition. The first two 320 ms packets produced no text. Packet three confirmed the voice, packet four returned “Wait, make it” and the final packet returned “Wait, make it shorter.” The test deleted its template. No user enrollment or speakerphone test is implied by that result.
+
+### P3 maintained speaker verifier
+
+On the M2 MacBook Air we compared three CPU models with sherpa-onnx 2.0.4 and two inference threads. The built-in microphone delivered 28.54 s of usable input in a timed 32 s check. Nine speech segments were separated by pauses. The first three created an independent temporary reference for each model. Six additional phrases tested a match. The negative controls were three other speakers from the sherpa-onnx release and five generated English clips. We held the similarity threshold at 0.42. No recordings or benchmark templates were saved. This is a small local comparison with one target speaker.
+
+| Model | Median / p95 verification | User accepted | Other clips accepted |
+| --- | ---: | ---: | ---: |
+| 3D-Speaker CAM++ | 22 / 23 ms | 5 of 6 | 0 of 8 |
+| WeSpeaker CAM++ LM | 51 / 61 ms | 5 of 6 | 0 of 8 |
+| WeSpeaker ResNet34 LM | 140 / 351 ms | 5 of 6 | 0 of 8 |
+
+Timings cover warm embedding extraction and comparison across 13 eligible windows, excluding capture and model load. The original 18-frame speech gate excluded the shortest phrase on all three paths. 3D-Speaker took about 0.99 s from the start of a trimmed sample to the first match in a 320 ms packet replay, including 0.96 s of buffered audio. This is an estimate, excluding Desktop transport and audible stopping time. Matching the code-switched sample tests the speaker only. Nemotron is still configured for English.
+
+The selected build now allows a speaker check at 12 high-confidence Silero frames (384 ms), while still requiring four strong frames out of five and the same independent Voice ID threshold. A separate replay with this build accepted the fixture speaker, rejected two other speakers, generated speech and clicks, and delivered the correct correction through Nemotron. The original microphone comparison cannot be rescored because its audio was discarded. Retest short phrases and simultaneous speaker output live after a fresh four-phrase enrollment.

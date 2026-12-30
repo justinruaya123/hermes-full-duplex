@@ -85,7 +85,8 @@ def status():
         "deepgram": bool(deepgram_key()),
         "parakeet": local_ready(),
         "nemotron": nemotron_ready(),
-        "speaker": SPEAKER_MODEL.is_file(),
+        "speaker": SPEAKER_MODEL.is_file() and (VOICE_RUNTIME / "lib/sherpa_onnx").is_dir(),
+        "reenroll": needs_enrollment(),
         "enrolled": voice_path().is_file(),
         "profile": owner().name if owner().parent.name == "profiles" else "default",
     }
@@ -320,18 +321,49 @@ def nemotron_ready():
     )
 
 
-SPEAKER_MODEL = Path.home() / ".hermes/voice/wespeaker_en_voxceleb_resnet34_LM.onnx"
+VOICE_RUNTIME = Path.home() / ".hermes/voice/speaker-id"
+SPEAKER_MODEL = VOICE_RUNTIME / "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
 VOICE_THRESHOLD = 0.42
 
 
 @lru_cache(maxsize=1)
-def speaker_model():
-    import onnxruntime as ort
+def verifier():
+    # Keep the optional macOS wheel separate from Hermes's managed environment.
+    import sys
 
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 2
-    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    return ort.InferenceSession(str(SPEAKER_MODEL), options, providers=["CPUExecutionProvider"])
+    folder = str(VOICE_RUNTIME / "lib")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    import sherpa_onnx
+
+    config = sherpa_onnx.SpeakerEmbeddingExtractorConfig(
+        model=str(SPEAKER_MODEL), provider="cpu", num_threads=2, debug=False
+    )
+    if not config.validate():
+        raise HTTPException(409, "Check the local Voice ID installation.")
+    return sherpa_onnx.SpeakerEmbeddingExtractor(config)
+
+
+def voice_vector(pcm):
+    import numpy as np
+
+    extractor = verifier()
+    stream = extractor.create_stream()
+    stream.accept_waveform(16000, np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768)
+    stream.input_finished()
+    if not extractor.is_ready(stream):
+        raise ValueError("Not enough speech")
+    return unit(extractor.compute(stream))
+
+
+def matches(reference, vector):
+    verifier()
+    from sherpa_onnx import SpeakerEmbeddingManager
+
+    manager = SpeakerEmbeddingManager(len(reference))
+    if not manager.add("owner", reference):
+        raise ValueError("Invalid voiceprint")
+    return manager.verify("owner", vector, VOICE_THRESHOLD)
 
 
 def unit(values):
@@ -341,45 +373,14 @@ def unit(values):
     return [float(x) / length for x in values]
 
 
-def similarity(a, b):
-    return sum(x * y for x, y in zip(a, b, strict=True))
-
-
 def voice_reference(samples):
     if len(samples) != 4:
         raise ValueError("Three samples and confirmation required")
     a, b, c, check = map(unit, samples)
     reference = unit([sum(column) for column in zip(a, b, c, strict=True)])
-    if min(similarity(a, b), similarity(a, c), similarity(b, c),
-           similarity(check, reference)) < VOICE_THRESHOLD:
+    if not all(matches(x, y) for x, y in ((a, b), (a, c), (b, c), (reference, check))):
         raise ValueError("Voice mismatch")
     return reference
-
-
-@lru_cache(maxsize=1)
-def filterbank():
-    import numpy as np
-
-    # Kaldi 80-bin triangular log-mel filters, 16 kHz, 512-point FFT.
-    freqs = np.log1p(np.fft.rfftfreq(512, 1 / 16000) / 700)
-    edges = np.linspace(np.log1p(20 / 700), np.log1p(8000 / 700), 82)
-    distance = (freqs[:, None] - edges[1:-1]) / (edges[1] - edges[0])
-    return np.maximum(1 - abs(distance), 0).astype(np.float32)
-
-
-def voice_vector(pcm):
-    import numpy as np
-
-    raw = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
-    frames = np.lib.stride_tricks.sliding_window_view(raw, 400)[::160].copy()
-    frames -= frames.mean(axis=1, keepdims=True)
-    frames[:, 1:] -= 0.97 * frames[:, :-1]
-    frames[:, 0] *= 0.03
-    frames *= np.hamming(400)
-    power = abs(np.fft.rfft(frames, n=512)) ** 2
-    features = np.log(np.maximum(power @ filterbank(), np.finfo(np.float32).eps))
-    features -= features.mean(axis=0, keepdims=True)
-    return unit(speaker_model().run(None, {"feats": features[None].astype(np.float32)})[0][0])
 
 
 def voice_path():
@@ -391,15 +392,24 @@ def load_voice():
         values = json.loads(voice_path().read_text())
     except FileNotFoundError:
         return None
-    if len(values) != 256:
-        raise ValueError("Invalid voiceprint")
-    return unit(values)
+    if (not isinstance(values, dict) or values.get("model") != SPEAKER_MODEL.name
+            or not isinstance(values.get("embedding"), list) or len(values["embedding"]) != 512):
+        raise HTTPException(409, "Record a new Voice ID in Full Duplex settings.")
+    return unit(values["embedding"])
+
+
+def needs_enrollment():
+    try:
+        load_voice()
+        return False
+    except (HTTPException, ValueError, TypeError):
+        return True
 
 
 def save_voice(values):
     dest = voice_path()
     with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False, mode="w") as f:
-        json.dump(values, f)
+        json.dump({"model": SPEAKER_MODEL.name, "embedding": values}, f)
     Path(f.name).replace(dest)
 
 
@@ -522,11 +532,11 @@ class Nemotron:
             # Retain up to 1.28 seconds for speaker matching. Do not decode non-speech.
             del self.pending[:-(40960 if self.reference else 32000)]
             if self.reference:
-                speech = await asyncio.to_thread(voiced_segment, bytes(self.pending), 18)
+                speech = await asyncio.to_thread(voiced_segment, bytes(self.pending), 12)
                 if not speech:
                     return "" if end else None
                 vector = await asyncio.to_thread(voice_vector, speech[-30720:])
-                if similarity(self.reference, vector) < VOICE_THRESHOLD:
+                if not matches(self.reference, vector):
                     return "" if end else None
             elif not await asyncio.to_thread(speech_present, bytes(self.pending)):
                 return "" if end else None

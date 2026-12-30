@@ -159,6 +159,7 @@ function prepare(info, prefs) {
   if (prefs.asr === 'whisper' && !status.whisper) throw Error('Local Whisper base is unavailable.')
   if ((prefs.voice !== 'mac' && !status.tts) || (prefs.asr === 'hermes' && !status.stt)) throw Error('Set up speech in Hermes settings first.')
   if (prefs.asr === 'deepgram' && !status.deepgram) throw Error('Set DEEPGRAM_API_KEY in this Hermes profile.')
+  if (status.reenroll) throw Error('Record a new Voice ID for the updated speaker model.')
   if (status.enrolled && (prefs.asr !== 'nemotron' || !status.speaker)) throw Error('Voice ID requires Nemotron and the local speaker model.')
   if (prefs.asr === 'nemotron' && !status.nemotron) throw Error('Nemotron needs the local MLX streaming worker. Check the installation and restart the gateway.')
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
@@ -614,7 +615,7 @@ const prompts = [
 
 function VoiceID({ctx, app, status, changed}) {
   const [samples,setSamples] = useState([])
-  const [enrolled,setEnrolled] = useState(status.enrolled)
+  const [enrolled,setEnrolled] = useState(status.enrolled && !status.reenroll)
   const [phase,setPhase] = useState('')
   const [error,setError] = useState('')
   const [capture] = useState(()=>({key:snapshot().key}))
@@ -703,6 +704,7 @@ function VoiceID({ctx, app, status, changed}) {
         capture.cancel?.()
         setSamples([])
       })),
+    status.reenroll && !phase && !step && button('Delete previous Voice ID',forget),
     error && h('span',{role:'alert'},error))
 }
 
@@ -757,7 +759,7 @@ function Settings({ctx, app}) {
     warning && h('p',{role:'alert'},warning),
     info && (info.status.enrolled || (prefs.asr === 'nemotron' && info.status.speaker)) &&
       h(VoiceID,{ctx,app,status:info.status,key:connection+':'+profile+':'+chat,
-        changed:enrolled=>setInfo(old=>old && ({...old,status:{...old.status,enrolled}}))}),
+        changed:enrolled=>setInfo(old=>old && ({...old,status:{...old.status,enrolled,reenroll:false}}))}),
     h('div',null,h(Button,{variant:'outline',size:'sm',onClick:()=>app.vocabulary.clear(snapshot().scope)},
       'Clear project terms')))
 }
