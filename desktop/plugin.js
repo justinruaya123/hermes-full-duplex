@@ -35,19 +35,21 @@ class Vocabulary {
   clear(scope) { this.scopes.delete(scope) }
 }
 
-// One 32 ms frame. Quiet playback on the first likely overlap, qualify it on the next.
+// Fast local onset only. The MLX worker separately checks speech with Silero.
 class Detector {
+  constructor(onset=2) { this.onset = onset }
   loud = 0
   quiet = 0
   frame(level) {
-    if (level > 0.022) {
+    if (level > (this.loud >= this.onset ? 0.012 : 0.022)) {
       this.quiet = 0
-      if (++this.loud === 1) return 'duck'
-      if (this.loud === 2) return 'start'
-    } else if (this.loud === 1) {
+      if (++this.loud === this.onset-1) return 'duck'
+      if (this.loud === this.onset) return 'start'
+    } else if (this.loud < this.onset) {
+      const ducked = this.loud === this.onset-1
       this.loud = 0
-      return 'resume'
-    } else if (this.loud && ++this.quiet >= 15) {
+      if (ducked) return 'resume'
+    } else if (this.loud && ++this.quiet >= 22) {
       this.loud = 0
       return 'end'
     }
@@ -84,7 +86,7 @@ function snapshot() {
 }
 
 function preferences(ctx, profile) {
-  return {asr:'hermes', voice:'hermes', hints:true, talker:'', ...ctx.storage.get('voice.' + profile, {})}
+  return {asr:'hermes', voice:'hermes', hints:true, talker:'', worker:'', ...ctx.storage.get('voice.' + profile, {})}
 }
 
 async function inspect(ctx, owner) {
@@ -137,10 +139,16 @@ async function inspect(ctx, owner) {
 
 function prepare(info, prefs) {
   const {status, options} = info
-  const [provider, model] = prefs.talker ? JSON.parse(prefs.talker) : [info.provider, info.model]
-  if (!model || !provider || ['auto','default'].includes(provider) || (prefs.talker && !options.has(prefs.talker))) {
-    throw Error('Choose an available conversation model in Full Duplex settings.')
+  function resolve(selection, role) {
+    const available = !selection || options?.has(selection)
+    const [provider,model] = available && selection ? JSON.parse(selection) : [info.provider,info.model]
+    if (!available || !model || !provider || ['auto','default'].includes(provider)) {
+      throw Error('Choose an available ' + role + ' model in Full Duplex settings.')
+    }
+    return [provider,model]
   }
+  const [provider,model] = resolve(prefs.talker,'conversation')
+  const [workerProvider,workerModel] = resolve(prefs.worker,'background')
   if (prefs.asr === 'hermes' && status.missing?.includes('stt')) {
     throw Error('Apple MLX is unavailable. Choose Local Whisper and a working voice in Full Duplex settings.')
   }
@@ -151,11 +159,13 @@ function prepare(info, prefs) {
   if (prefs.asr === 'whisper' && !status.whisper) throw Error('Local Whisper base is unavailable.')
   if ((prefs.voice !== 'mac' && !status.tts) || (prefs.asr === 'hermes' && !status.stt)) throw Error('Set up speech in Hermes settings first.')
   if (prefs.asr === 'deepgram' && !status.deepgram) throw Error('Set DEEPGRAM_API_KEY in this Hermes profile.')
+  if (status.enrolled && (prefs.asr !== 'nemotron' || !status.speaker)) throw Error('Voice ID requires Nemotron and the local speaker model.')
+  if (prefs.asr === 'nemotron' && !status.nemotron) throw Error('Nemotron needs the local MLX streaming worker. Check the installation and restart the gateway.')
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
-  const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', parakeet:'Local Parakeet · English only'}[prefs.asr]
+  const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
   const hints = prefs.asr === 'deepgram' && prefs.hints
   return {...prefs, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
-    workerProvider:info.provider,workerModel:info.model,profileModel:info.profileModel}
+    workerProvider,workerModel,profileModel:info.profileModel}
 }
 
 function speechChoice(info, prefs) {
@@ -179,7 +189,6 @@ function encode(frames) {
 }
 
 class Voice {
-  detector = new Detector()
   pre = []
   history = []
   revision = 0
@@ -188,6 +197,11 @@ class Voice {
   constructor(ctx, owner, prefs, vocabulary, show) {
     Object.assign(this, {ctx, owner, prefs, vocabulary})
     this.show = value => { this.phase = value.state; show(value) }
+    this.meter = value => show({state:this.phase,caption:this.turn?.caption,level:value})
+    this.meterTick = 0
+    this.gated = prefs.asr === 'nemotron'
+    this.mlx = prefs.asr === 'hermes' && prefs.recognition === 'mlx_stt'
+    this.detector = new Detector(this.mlx || prefs.asr === 'nemotron' ? 3 : 2)
   }
   current(revision = this.revision) {
     return !this.stopped && this.revision === revision && snapshot().key === this.owner.key
@@ -253,9 +267,13 @@ class Voice {
     if (!this.current()) return this.stop()
     let power = 0
     for (const sample of frame) power += sample * sample
-    const event = this.detector.frame(Math.sqrt(power/frame.length)/32768)
-    if (this.player && event === 'duck') this.player.volume = 0.06
-    if (event === 'resume') {
+    const level = Math.sqrt(power/frame.length)/32768
+    const event = this.detector.frame(level)
+    if (this.phase === 'Listening' && this.meterTick++ % 3 === 0) {
+      this.meter(Math.min(1,level * 16))
+    }
+    if (!this.gated && this.player && event === 'duck') this.player.volume = 0.06
+    if (!this.gated && event === 'resume') {
       if (this.player) this.player.volume = 1
       else this.notice()
     }
@@ -263,24 +281,66 @@ class Voice {
       this.pre.push(frame)
       if (this.pre.length > 8) this.pre.shift()
       if (event !== 'start') return
-      if (this.draft) this.interrupted = this.draft
-      this.draft = null
-      this.silence()
-      this.show({state:'Listening'})
-      this.turn = {frames:this.pre, n:0, rev:++this.revision, sequence:0}
+      this.turn = {frames:this.pre, n:0, rev:this.revision, sequence:0}
+      if (this.gated) {
+        this.turn.candidate = true
+        this.turn.echo = (this.player && this.lastSpeech) || this.draft || (Date.now() < this.echoUntil ? this.lastSpeech : '')
+        this.candidate = this.turn
+      } else this.accept(this.turn)
       this.pre = []
     } else this.turn.frames.push(frame)
     const turn = this.turn
     if (++turn.n > 930) return this.stop('That turn was too long. Try a shorter question.')
     const end = event === 'end'
-    if (turn.frames.length < 5 && !end) return
+    if (this.mlx) {
+      // Whisper takes complete snapshots. Never queue multiple speculative decodes.
+      if (end) {
+        this.turn = null
+        this.show({state:'Transcribing…',caption:turn.caption})
+      } else if (this.queued || this.detector.quiet || turn.n > 400 ||
+                 turn.n - (turn.lastPreview || 0) < (this.slowPreview ? 120 : 44)) return
+      turn.lastPreview = turn.n
+      const audio = turn.frames.slice()
+      this.enqueue(turn, async () => {
+        if (!this.current(turn.rev) || (!end && this.turn !== turn)) return
+        const start = Date.now()
+        const request = {rev:turn.rev, sequence:0, preview:!end, source:turn}
+        for (let i=0; i<audio.length; i+=40) {
+          if (!this.current(turn.rev)) return this.cancel()
+          await this.send(request, audio.slice(i,i+40), i+40>=audio.length)
+        }
+        if (!end) this.slowPreview = Date.now()-start > 2000
+      })
+      return
+    }
+    // Hermes only transcribes completed turns. Batch its PCM to avoid filling
+    // the send queue while a previous local transcription is finishing.
+    const batch = this.prefs.asr === 'hermes' ? 40 : this.prefs.asr === 'nemotron' ? 10 : 5
+    if (turn.frames.length < batch && !end) return
     const frames = turn.frames.splice(0)
     if (end) {
       this.turn = null
-      this.show({state:'Thinking'})
+      if (!turn.candidate || this.phase === 'Listening') this.show({state:'Transcribing…',caption:turn.caption})
     }
+    this.enqueue(turn,()=>this.send(turn,frames,end))
+  }
+  accept(turn) {
+    if (this.draft) this.interrupted = this.draft
+    this.draft = null
+    this.silence()
+    turn.rev = ++this.revision
+    turn.candidate = false
+    this.show({state:'Listening'})
+  }
+  matchesPlayback(turn, text) {
+    const clean = s => s.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/ +/g,' ').trim()
+    const phrase = clean(text)
+    return !!turn.echo && (!phrase || clean(turn.echo).includes(phrase))
+  }
+  enqueue(turn,run) {
     if (++this.queued > 24) return this.stop('Recognition fell behind. Try again.')
-    this.chain = this.chain.then(() => this.send(turn, frames, end)).catch(() => {
+    this.chain = this.chain.then(run).catch(() => {
+      this.cancel()
       if (this.current(turn.rev)) this.stop('Recognition failed. Check your speech provider.')
     }).finally(() => { this.queued-- })
   }
@@ -289,15 +349,53 @@ class Voice {
     if (turn.sequence === 0) {
       if (!this.current(turn.rev)) return
       const terms = this.prefs.hints ? this.vocabulary.get(this.owner.scope) : []
-      const {id} = await this.post('/start', {asr:this.prefs.asr, terms})
-      turn.id = this.id = id
+      // Retry only an explicitly refused start. Never replay an audio packet.
+      for (let attempt = 0; ; attempt++) {
+        if (!this.current(turn.rev)) return
+        try {
+          const {id} = await this.post('/start', {asr:this.prefs.asr, terms})
+          turn.id = this.id = id
+          break
+        } catch (error) {
+          if (attempt >= 10 || !error?.message?.includes('Finish the active voice turn first.')) throw error
+          await new Promise(resolve=>setTimeout(resolve, Math.min(250 * 2 ** attempt, 2000)))
+        }
+      }
       if (!this.current()) return this.cancel()
     }
     if (!turn.id || turn.id !== this.id) return
     const data = await this.post('/chunk', {id:this.id, sequence:turn.sequence++, audio:encode(frames), end})
-    if (!end) return
-    this.id = null
+    if (end) this.id = null
+    if (turn.candidate) {
+      if (this.candidate !== turn || !this.current(turn.rev)) return
+      const words = (end ? data.text : data.partial)?.trim()
+      const echo = words && (this.matchesPlayback(turn, words) ||
+        (turn.echo && /^(?:mhm|mm[- ]?hmm|uh[- ]?huh)[.!]?$/i.test(words)))
+      const clearWords = words && (end || !turn.echo || words.split(/\s+/).length >= 2)
+      if (!echo && (data.verified || clearWords)) {
+        this.accept(turn)
+      } else {
+        if (end && this.phase === 'Transcribing…') this.show({state:'Listening'})
+        if (end) this.notice()
+        return
+      }
+    }
+    if (!end) {
+      if (data.partial && this.current(turn.rev)) {
+        turn.caption = data.partial
+        this.show({state:this.phase,caption:turn.caption})
+      }
+      return
+    }
     if (!this.current(turn.rev)) return
+    if (turn.preview) {
+      const caption = data.text?.trim()
+      if (caption && (this.turn === turn.source || this.phase === 'Transcribing…')) {
+        turn.source.caption = caption
+        this.show({state:this.phase,caption})
+      }
+      return
+    }
     if (!data.text?.trim()) { this.show({state:'Listening'}); this.notice(); return }
     this.answer(data.text.trim(), turn.rev)
   }
@@ -315,10 +413,12 @@ class Voice {
     const goal = taskFrom(text)
     if (goal && this.work) {
       const ok = this.work.propose(this.owner,goal,this.prefs)
-      this.show({state:'Listening',caption:ok ? '' : 'Finish or dismiss the current task first.'})
+      this.show({state:'Listening'})
+      if (!ok) this.show({state:'Listening',caption:'Finish or dismiss the current task first.'})
       return
     }
     this.holdNotices = false
+    this.show({state:'Replying…',caption:text})
     const job = this.work?.active()
     this.history = [...this.history.slice(-6), {role:'user',content:text}]
     if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
@@ -345,18 +445,24 @@ class Voice {
   }
   async speak(text, revision, notice=null) {
     this.draft = text || null
-    this.show({state:'Preparing audio'})
+    this.show({state:'Preparing audio',caption:text})
     try {
       const message = {role:'assistant',content:text}
       const prefix = 'Your background task is complete. '
       if (prefix.length + text.length > 4000) notice = null
       const content = notice ? (prefix + text).trim() : text
-      const result = await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
-      if (!this.current(revision)) return
-      const player = this.player = new Audio(result.audio)
+      let player = this.prefs.voice === 'mac' && localPlayer(content)
+      if (!player) {
+        const result = await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
+        if (!this.current(revision)) return
+        player = new Audio(result.audio)
+      }
+      this.player = player
+      this.lastSpeech = content
       player.onended = () => {
         if (!this.current(revision)) return
         this.draft = null
+        this.echoUntil = Date.now()+800
         if (notice) notice.announced = true
         if (text) {
           if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
@@ -372,6 +478,32 @@ class Voice {
     } catch {
       if (this.current(revision)) this.stop('Playback failed. Check the selected voice.')
     }
+  }
+}
+
+// Use only a local system voice. Never cancel an existing speech queue.
+function localPlayer(content) {
+  const synth = globalThis.speechSynthesis
+  if (!synth || synth.speaking || synth.pending || !globalThis.SpeechSynthesisUtterance) return
+  const voices = synth.getVoices().filter(v=>v.localService && /^en[-_]/i.test(v.lang))
+  const voice = voices.find(v=>v.default) || voices.find(v=>v.lang==='en-US') || voices[0]
+  if (!voice) return
+  const utterance = new SpeechSynthesisUtterance(content)
+  utterance.voice = voice
+  utterance.lang = voice.lang
+  return {
+    set volume(value) { if (value < 1) synth.pause?.(); else synth.resume?.() },
+    play() {
+      utterance.onend = ()=>this.onended?.()
+      utterance.onerror = ()=>this.onerror?.()
+      synth.speak(utterance)
+    },
+    pause() {
+      utterance.onend = utterance.onerror = null
+      synth.cancel()
+      if (synth.paused) synth.resume()
+    },
+    removeAttribute() {}
   }
 }
 
@@ -467,9 +599,111 @@ function WorkStrip({app}) {
       h('div',{style:{whiteSpace:'pre-wrap',maxHeight:190,overflow:'auto'}},result)))
 }
 
+const prompts = [
+  'My voice should sound clear at this distance.',
+  'The morning light comes through the window.',
+  'Please make the next answer a little shorter.',
+  'Hermes, what time does the meeting begin?'
+]
+
+function VoiceID({ctx, app, status, changed}) {
+  const [samples,setSamples] = useState([])
+  const [enrolled,setEnrolled] = useState(status.enrolled)
+  const [phase,setPhase] = useState('')
+  const [error,setError] = useState('')
+  const [capture] = useState(()=>({key:snapshot().key}))
+  useEffect(()=>{ capture.closed=false; return ()=>{ capture.closed=true; capture.cancel?.() } },[capture])
+  const step = samples.length
+  async function record() {
+    if (phase) return
+    app.stop()
+    const valid = () => !capture.closed && capture.key === snapshot().key
+    if (!valid()) return setError('Reopen Full Duplex in the original local profile.')
+    setError('')
+    setPhase('Opening microphone…')
+    let stream, audio, node, timer
+    function release() {
+      clearTimeout(timer)
+      node?.port.close()
+      node?.disconnect()
+      stream?.getTracks().forEach(t=>t.stop())
+      audio?.close().catch(()=>{})
+      capture.cancel = null
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({audio:{
+        channelCount:1, echoCancellation:true, noiseSuppression:true}})
+      if (!valid()) return
+      audio = new AudioContext({sampleRate:16000})
+      const url = URL.createObjectURL(new Blob([worklet],{type:'text/javascript'}))
+      try { await audio.audioWorklet.addModule(url) } finally { URL.revokeObjectURL(url) }
+      await audio.resume()
+      if (!valid()) return
+      node = new AudioWorkletNode(audio,'voice-frames')
+      const frames = []
+      const clip = await new Promise((resolve,reject)=>{
+        capture.cancel = ()=>reject(Error('Cancelled'))
+        timer = setTimeout(()=>reject(Error('Timeout')),7500)
+        stream.getAudioTracks()[0].onended = capture.cancel
+        node.port.onmessage = ({data})=>{
+          frames.push(data)
+          if (frames.length===140) resolve(encode(frames))
+        }
+        audio.createMediaStreamSource(stream).connect(node).connect(audio.destination)
+        setPhase('Listening…')
+      })
+      release()
+      if (!valid()) return
+      const next = [...samples,clip]
+      if (next.length < prompts.length) return setSamples(next)
+      setPhase('Checking your voice…')
+      const result = await ctx.rest('/voice-id',{method:'POST',timeoutMs:45000,
+        body:{profile:status.profile,samples:next}})
+      if (valid()) {
+        setEnrolled(result.enrolled)
+        changed(result.enrolled)
+        setSamples([])
+      }
+    } catch (e) {
+      if (valid()) {
+        setSamples([])
+        if (e.message !== 'Cancelled') setError(!stream ?
+          'Check microphone access.' : 'Couldn’t verify your voice. Try again in a quiet room.')
+      }
+    } finally {
+      if (capture.cancel || stream?.active) release()
+      if (valid()) setPhase('')
+    }
+  }
+  async function forget() {
+    app.stop()
+    setPhase('Deleting…')
+    try {
+      await ctx.rest('/voice-id/delete',{method:'POST',body:{profile:status.profile}})
+      if (!capture.closed) {setEnrolled(false);changed(false);setError('')}
+    } catch { setError('Couldn’t delete Voice ID. Check the local connection.') }
+    finally { if (!capture.closed) setPhase('') }
+  }
+  const button = (label,onClick,disabled=false)=>h(Button,{variant:'outline',size:'sm',onClick,disabled},label)
+  return h('section',{style:{display:'grid',gap:8}},
+    h('strong',null,enrolled?'Voice ID · On':'Voice ID'),
+    h('span',null,enrolled?'Nemotron checks your voice before interrupting.':
+      'Read four phrases in a quiet room. Only your voiceprint is saved on this Mac, for this profile.'),
+    !enrolled && h('span',null,(step===3?'Check':(step+1)+' of 3')+' · “'+prompts[step]+'”'),
+    h('div',{style:{display:'flex',gap:8}},
+      enrolled ? button(phase||'Delete Voice ID',forget,!!phase) :
+        button(phase||(step===3?'Verify voice':'Record phrase'),record,!!phase),
+      (phase==='Listening…'||(step>0 && !phase)) && button('Cancel',()=>{
+        capture.cancel?.()
+        setSamples([])
+      })),
+    error && h('span',{role:'alert'},error))
+}
+
 function Settings({ctx, app}) {
   const profile = useValue(host.state.profile)
   const chat = useValue(host.state.focusedSessionId)
+  const connection = useValue(host.state.connectionId)
   const [prefs, setPrefs] = useState(() => preferences(ctx,profile))
   const [info, setInfo] = useState(null)
   const [error, setError] = useState('')
@@ -481,7 +715,7 @@ function Settings({ctx, app}) {
     inspect(ctx,snapshot()).then(result => { if (alive) setInfo(result) })
       .catch(e => { if (alive) setError(e.message) })
     return () => { alive = false }
-  },[profile,chat])
+  },[profile,chat,connection])
   function save(key, value) {
     app.stop()
     const next = {...prefs,[key]:value}
@@ -495,16 +729,18 @@ function Settings({ctx, app}) {
           background:'transparent',padding:8,borderRadius:8,width:'100%'}},
         options.map(([value,label])=>h('option',{key:value,value},label))))
   }
+  const inherited = info?.profileModel ? 'Use profile model' : 'Use chat model'
+  const models = [['', inherited + (info?.model ? ' · ' + info.model : '')], ...(info?.options ?? [])]
   let warning = error
   if (info) try { prepare(info,prefs) } catch (e) { warning = e.message }
   return h('section',{style:{display:'grid',gap:18,maxWidth:520,padding:16,fontSize:14}},
-    select('Conversation model','talker',[
-      ['', (info?.profileModel ? 'Use profile model' : 'Use chat model') +
-        (info?.model ? ' · ' + info.model : '')], ...(info?.options ?? [])]),
+    select('Conversation model','talker',models),
+    select('Background agent','worker',models),
     select('Recognition','asr',[
       ['hermes','Hermes' + (info?.status.stt ? ' · ' + info.status.stt : '')],
       ['whisper','Local Whisper · English'],
       ['deepgram','Deepgram Nova-3 · English and Tagalog'],
+      ['nemotron','Nemotron streaming · English only'],
       ['parakeet','Local Parakeet · English only']]),
     prefs.asr === 'deepgram' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.hints,onChange:e=>save('hints',e.target.checked)}),
@@ -513,6 +749,9 @@ function Settings({ctx, app}) {
       ['hermes','Hermes' + (info?.status.tts ? ' · ' + info.status.tts : '')],
       ['mac','macOS system voice']]),
     warning && h('p',{role:'alert'},warning),
+    info && (info.status.enrolled || (prefs.asr === 'nemotron' && info.status.speaker)) &&
+      h(VoiceID,{ctx,app,status:info.status,key:connection+':'+profile+':'+chat,
+        changed:enrolled=>setInfo(old=>old && ({...old,status:{...old.status,enrolled}}))}),
     h('div',null,h(Button,{variant:'outline',size:'sm',onClick:()=>app.vocabulary.clear(snapshot().scope)},
       'Clear project terms')))
 }
@@ -525,7 +764,7 @@ function useVoice(app) {
 
 function Controls({app}) {
   const state = useVoice(app)
-  const active = Boolean(state.state || state.checking || state.offer)
+  const active = Boolean(state.state || state.checking)
   const title = active ? 'End Live voice' : 'Live voice'
   return h('button',{type:'button','aria-label':title,'aria-pressed':active,title,
     onClick:()=>active ? app.stop() : app.check(),
@@ -538,18 +777,16 @@ function Controls({app}) {
 }
 
 function Strip({app}) {
-  const {offer, error, state, caption, checking, local} = useVoice(app)
-  if (!offer && !error && !state && !checking) return null
+  const {error, state, caption, checking, local, level=0} = useVoice(app)
+  if (!error && !state && !checking) return null
   return h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',fontSize:13}},
+    state==='Listening' && h('span',{'aria-hidden':true,style:{display:'flex',alignItems:'center',height:18,gap:2}},
+      [6,14,10,16,7].map((height,i)=>h('i',{key:i,style:{width:2,borderRadius:2,
+        background:'currentColor',height:3+height*level,transition:'height 80ms'}}))),
     h('span',{role:error?'alert':'status',style:{flex:1,overflowWrap:'anywhere'}},
-      offer ? (offer.profileModel ? 'Chat model unavailable. Profile model is ' + offer.workerModel + '. ' : '') +
-        'Use your microphone until stopped? Audio goes to ' + offer.recognition +
-        (offer.hints ? ' with up to 12 project terms' : '') +
-        '. Text goes to ' + offer.model + ' (' + offer.provider + ') and ' + offer.tts + '.'
-      : error || caption || state || 'Checking voice settings…'),
+      error || caption || state || 'Connecting…'),
     local && h(Button,{size:'sm',onClick:()=>app.useLocal()},'Use once'),
-    offer && h(Button,{size:'sm',onClick:()=>app.begin()},'Start'),
-    (offer || error) && h(Button,{size:'sm',variant:'ghost',onClick:()=>app.stop()},error?'Dismiss':'Cancel'))
+    error && h(Button,{size:'sm',variant:'ghost',onClick:()=>app.stop()},'Dismiss'))
 }
 
 function session(ctx) {
@@ -573,7 +810,9 @@ function session(ctx) {
       try {
         const info = await inspect(ctx,owner)
         if (owner === app.owner && owner.key === snapshot().key) {
-          app.show(speechChoice(info,preferences(ctx,owner.name)))
+          const choice = speechChoice(info,preferences(ctx,owner.name))
+          if (choice.offer) app.begin(choice.offer)
+          else app.show(choice)
         }
       } catch (e) {
         if (owner === app.owner) app.show({error:e.message})
@@ -581,11 +820,11 @@ function session(ctx) {
     },
     useLocal() {
       if (!app.state.local || snapshot().key !== app.owner?.key) return app.stop()
-      app.show({offer:app.state.local})
+      app.begin(app.state.local)
     },
-    begin() {
-      if (!app.state.offer || snapshot().key !== app.owner?.key) return app.stop()
-      const voice = app.voice = new Voice(ctx,app.owner,app.state.offer,app.vocabulary,value=>app.show(value))
+    begin(offer) {
+      if (!offer || snapshot().key !== app.owner?.key) return app.stop()
+      const voice = app.voice = new Voice(ctx,app.owner,offer,app.vocabulary,value=>app.show(value))
       app.show({state:'Connecting microphone…'})
       voice.work = app.work
       voice.listen()

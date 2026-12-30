@@ -4,6 +4,9 @@ import asyncio
 import base64
 import io
 import json
+import math
+import tempfile
+from functools import lru_cache
 import re
 import secrets
 import wave
@@ -81,6 +84,9 @@ def status():
         "mac": Path("/usr/bin/say").is_file(),
         "deepgram": bool(deepgram_key()),
         "parakeet": local_ready(),
+        "nemotron": nemotron_ready(),
+        "speaker": SPEAKER_MODEL.is_file(),
+        "enrolled": voice_path().is_file(),
         "profile": owner().name if owner().parent.name == "profiles" else "default",
     }
 
@@ -300,8 +306,252 @@ class Parakeet:
             await asyncio.to_thread(self.stream.__exit__, None, None, None)
 
 
+NEMOTRON = Path.home() / ".hermes" / "voice" / "nemotron"
+
+
+def nemotron_ready():
+    return (
+        (NEMOTRON / "env/bin/python").is_file()
+        and (NEMOTRON / "model/config.json").is_file()
+        and (NEMOTRON / "model/model.safetensors").is_file()
+        and Path(__file__).with_name("nemotron_worker.py").is_file()
+        and find_spec("faster_whisper") is not None
+        and find_spec("onnxruntime") is not None
+    )
+
+
+SPEAKER_MODEL = Path.home() / ".hermes/voice/wespeaker_en_voxceleb_resnet34_LM.onnx"
+VOICE_THRESHOLD = 0.42
+
+
+@lru_cache(maxsize=1)
+def speaker_model():
+    import onnxruntime as ort
+
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 2
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    return ort.InferenceSession(str(SPEAKER_MODEL), options, providers=["CPUExecutionProvider"])
+
+
+def unit(values):
+    length = math.hypot(*values)
+    if not length or not math.isfinite(length):
+        raise ValueError("Invalid speaker sample")
+    return [float(x) / length for x in values]
+
+
+def similarity(a, b):
+    return sum(x * y for x, y in zip(a, b, strict=True))
+
+
+def voice_reference(samples):
+    if len(samples) != 4:
+        raise ValueError("Three samples and confirmation required")
+    a, b, c, check = map(unit, samples)
+    reference = unit([sum(column) for column in zip(a, b, c, strict=True)])
+    if min(similarity(a, b), similarity(a, c), similarity(b, c),
+           similarity(check, reference)) < VOICE_THRESHOLD:
+        raise ValueError("Voice mismatch")
+    return reference
+
+
+@lru_cache(maxsize=1)
+def filterbank():
+    import numpy as np
+
+    # Kaldi 80-bin triangular log-mel filters, 16 kHz, 512-point FFT.
+    freqs = np.log1p(np.fft.rfftfreq(512, 1 / 16000) / 700)
+    edges = np.linspace(np.log1p(20 / 700), np.log1p(8000 / 700), 82)
+    distance = (freqs[:, None] - edges[1:-1]) / (edges[1] - edges[0])
+    return np.maximum(1 - abs(distance), 0).astype(np.float32)
+
+
+def voice_vector(pcm):
+    import numpy as np
+
+    raw = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
+    frames = np.lib.stride_tricks.sliding_window_view(raw, 400)[::160].copy()
+    frames -= frames.mean(axis=1, keepdims=True)
+    frames[:, 1:] -= 0.97 * frames[:, :-1]
+    frames[:, 0] *= 0.03
+    frames *= np.hamming(400)
+    power = abs(np.fft.rfft(frames, n=512)) ** 2
+    features = np.log(np.maximum(power @ filterbank(), np.finfo(np.float32).eps))
+    features -= features.mean(axis=0, keepdims=True)
+    return unit(speaker_model().run(None, {"feats": features[None].astype(np.float32)})[0][0])
+
+
+def voice_path():
+    return owner() / "full-duplex-voice-v1.json"
+
+
+def load_voice():
+    try:
+        values = json.loads(voice_path().read_text())
+    except FileNotFoundError:
+        return None
+    if len(values) != 256:
+        raise ValueError("Invalid voiceprint")
+    return unit(values)
+
+
+def save_voice(values):
+    dest = voice_path()
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False, mode="w") as f:
+        json.dump(values, f)
+    Path(f.name).replace(dest)
+
+
+class Profile(BaseModel):
+    profile: str = Field(max_length=128)
+
+
+class Enrollment(Profile):
+    samples: list[str] = Field(min_length=4, max_length=4)
+
+
+def check_profile(request):
+    if request.profile != (owner().name if owner().parent.name == "profiles" else "default"):
+        raise HTTPException(403, "Return to the original profile.")
+    if any(t.owner == owner() for t in turns.values()):
+        raise HTTPException(409, "Stop Live voice first.")
+
+
+@router.post("/voice-id")
+def enroll_voice(request: Enrollment):
+    import numpy as np
+
+    check_profile(request)
+    if not SPEAKER_MODEL.is_file():
+        raise HTTPException(409, "Install the local voice verifier first.")
+    samples = []
+    try:
+        for encoded in request.samples:
+            if len(encoded) > 260000:
+                raise ValueError()
+            pcm = base64.b64decode(encoded, validate=True)
+            if not 32000 <= len(pcm) <= 192000 or len(pcm) % 2:
+                raise ValueError()
+            if np.mean(abs(np.frombuffer(pcm, "<i2").astype(np.float32)) > 32700) > .005:
+                raise ValueError()
+            speech = voiced_segment(pcm, 28)
+            if not speech:
+                raise ValueError()
+            samples.append(voice_vector(speech[:64000]))
+        reference = voice_reference(samples)
+    except ValueError:
+        raise HTTPException(422, "Use one clear voice and repeat all four phrases.") from None
+    check_profile(request)
+    save_voice(reference)
+    return {"enrolled": True}
+
+
+@router.post("/voice-id/delete")
+def delete_voice(request: Profile):
+    check_profile(request)
+    voice_path().unlink(missing_ok=True)
+    return {"enrolled": False}
+
+
+def voiced_segment(data, required):
+    import numpy as np
+    from faster_whisper.vad import get_vad_model
+
+    samples = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768
+    if len(samples) < required * 512:
+        return b""
+    frames = np.pad(samples, (0, (-len(samples)) % 512))
+    scores = get_vad_model()(frames).ravel()
+    active = np.flatnonzero(scores >= 0.7)
+    if len(active) < required or not np.any(np.convolve(scores >= 0.7, np.ones(5)) >= 4):
+        return b""
+    return data[max(0, active[0] - 2) * 1024:(active[-1] + 2) * 1024]
+
+
+def speech_present(data):
+    return bool(voiced_segment(data, 4))
+
+
+class Nemotron:
+    """Reuse a clean decoder between completed turns. Discard unfinished sessions."""
+
+    idle = None
+
+    def __init__(self):
+        self.pending = bytearray()
+        self.reference = None
+        self.started = False
+        self.process = None
+
+    async def open(self):
+        self.reference = load_voice()
+        if self.reference and not SPEAKER_MODEL.is_file():
+            raise HTTPException(409, "Voice verifier unavailable.")
+        if not nemotron_ready():
+            raise HTTPException(409, "Nemotron streaming is unavailable on this Mac.")
+
+    async def decode(self, data, end):
+        if self.process is None:
+            proc, Nemotron.idle = Nemotron.idle, None
+            if proc is None or proc.returncode is not None:
+                proc = await asyncio.create_subprocess_exec(
+                    str(NEMOTRON / "env/bin/python"), "-I", "-B", "-u",
+                    str(Path(__file__).with_name("nemotron_worker.py")),
+                    str(NEMOTRON / "model"),
+                    env={"HOME": str(Path.home()), "HF_HUB_OFFLINE": "1",
+                         "PATH": "/usr/bin:/bin:/opt/homebrew/bin"},
+                    stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+            self.process = proc
+        proc = self.process
+        request = {"audio": base64.b64encode(data).decode(), "end": end}
+        proc.stdin.write(json.dumps(request).encode() + b"\n")
+        await proc.stdin.drain()
+        reply = json.loads(await asyncio.wait_for(proc.stdout.readline(), 20))
+        if not isinstance(reply, str) or len(reply) > 4000:
+            raise ValueError("Invalid transcription")
+        if end and Nemotron.idle is None:
+            Nemotron.idle, self.process = proc, None
+        return reply
+
+    async def feed(self, data, end):
+        if not self.started:
+            self.pending.extend(data)
+            # Retain up to 1.28 seconds for speaker matching. Do not decode non-speech.
+            del self.pending[:-(40960 if self.reference else 32000)]
+            if self.reference:
+                speech = await asyncio.to_thread(voiced_segment, bytes(self.pending), 18)
+                if not speech:
+                    return "" if end else None
+                vector = await asyncio.to_thread(voice_vector, speech[-30720:])
+                if similarity(self.reference, vector) < VOICE_THRESHOLD:
+                    return "" if end else None
+            elif not await asyncio.to_thread(speech_present, bytes(self.pending)):
+                return "" if end else None
+            self.started = True
+            # Notify the renderer before loading or waiting for the decoder.
+            if self.reference and not end:
+                return None
+            data = bytes(self.pending)
+            self.pending.clear()
+        elif self.pending:
+            data = bytes(self.pending) + data
+            self.pending.clear()
+        return await self.decode(data, end)
+
+    async def close(self):
+        self.pending.clear()
+        if self.process and self.process.returncode is None:
+            with suppress(ProcessLookupError):
+                self.process.kill()
+            await self.process.wait()
+        self.process = None
+
+
 class Start(BaseModel):
-    asr: Literal["hermes", "deepgram", "parakeet", "whisper"]
+    asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron"]
     terms: list[str] = Field(default_factory=list, max_length=12)
 
 
@@ -346,9 +596,12 @@ async def start(request: Start):
         raise HTTPException(409, "Finish the active voice turn first.")
     if any(not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9]{2,23}", t) for t in request.terms):
         raise HTTPException(422, "Invalid speech hint.")
+    if request.asr != "nemotron" and voice_path().exists():
+        raise HTTPException(409, "Use Nemotron or delete Voice ID first.")
     engines = {
         "hermes": Hermes,
         "parakeet": Parakeet,
+        "nemotron": Nemotron,
         "whisper": Whisper,
         "deepgram": lambda: Deepgram(request.terms),
     }
@@ -400,7 +653,10 @@ async def chunk(packet: Packet):
             if packet.end:
                 await turn.close()
                 return {"text": text}
-            return {}
+            result = {"partial": text} if text else {}
+            if getattr(turn.engine, "started", None) is True and turn.engine.reference:
+                result["verified"] = True
+            return result
         except (Exception, asyncio.CancelledError) as exc:
             await turn.close()
             if isinstance(exc, (HTTPException, asyncio.CancelledError)):

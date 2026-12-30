@@ -66,14 +66,14 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Profile{"Local profile and speech ready?"} -->|Yes| Consent["Review destinations and choose Start"]
+    Toggle["Click Live voice"] --> Profile{"Local profile and speech ready?"}
+    Profile -->|Yes| Mic["Microphone with playback reference"]
     Profile -->|Missing Apple workers| Once["Offer available local speech for this session"]
-    Once -->|Use once| Consent
-    Consent --> Mic["Microphone with playback reference"]
+    Once -->|Use once| Mic
     Mic --> Local["Local VAD and echo handling"]
     Local --> Verify{"Local speaker and addressee check"}
     Verify -->|Unknown| Hold
-    Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper or Parakeet"]
+    Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
     Terms["Scoped project vocabulary"] -.-> ASR
     ASR --> Partial["Revisable transcript"]
     Partial --> Gate{"Owner, addressee and complete turn?"}
@@ -82,10 +82,14 @@ flowchart TD
     Reply --> Speech["One speech scheduler"]
     Speech --> Device["Cancelable playback"]
     Device -->|Played prefix only| History["Spoken history"]
-    Local -.->|Quiet immediately on likely overlap| Speech
+    Verify -.->|Verified Nemotron interruption| Speech
 ```
 
 **Implemented in 0.2.1.** Validate the local profile and model before asking for microphone access. When both speech selections follow Hermes and Apple workers are missing, offer **Use once** only when English Whisper and macOS synthesis are available. It changes no saved preferences. Switching chats ends capture and invalidates late output. A completed “Stop talking” utterance ends the reply quietly. Speaker and addressee verification remain P3 work.
+
+**Local update to D9.** The waveform is the activation gesture. Configured sessions start after validation. Errors offer recovery and macOS controls first-use microphone permission. Settings show conversation, background, recognition and playback choices. The local MLX command provider accepts rolling audio snapshots for revisable text. Nemotron uses a local Silero gate before opening an offline MLX streaming decoder. Captions are provisional on both paths. Only the final pass may dispatch a turn.
+
+**P3 local trial.** Nemotron treats microphone energy as a candidate. Playback continues. With Voice ID enrolled, Silero first qualifies speech, then the local WeSpeaker model compares up to 960 ms of speech to a profile reference. A match can interrupt playback before recognition finishes. Unmatched audio ages out of the bounded buffer without starting the decoder. Without enrollment, the renderer waits for words and filters likely echoes against the reply. Other recognizers keep their previous behavior and are unavailable while enrolled. The addressee, idle resume and reliable mixed-speaker handling in the design remain open.
 
 **Design.** Keep one capture and playback loop per active voice session.
 
