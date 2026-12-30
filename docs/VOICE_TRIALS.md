@@ -189,6 +189,10 @@ Final words matched the previous build on all six turns after ignoring case and 
 
 A repeat with the installed files during gateway startup measured 737 ms warm median and a 3,109 ms worst warm caption. Additional high-load attempts included a 503 and an expired turn. In the latter, a decoder response arrived after 18 seconds. The 15-second idle timer ran during decoding. The fix disarms it during processing and rearms it after each nonfinal packet. A regression test checks both states and cleanup. A separate run of the installed handlers with an artificial 16-second first decode accepted the final packet and released the turn after 16.06 seconds. The worker read timeout is still 20 seconds. A busy Mac can still miss turns. One failure remains unexplained. Do not infer a reliable p95 from these runs.
 
+### Loaded Mac after the timer fix
+
+A final replay with the installed files and the gateway running completed five of six clips. The first caption took 6.37 seconds on the initial question. The short correction produced only a final transcript. The four other warm captions arrived after 2.62 to 3.83 seconds. Five final transcripts arrived 8.17 to 22.13 seconds after clip start. The last clip exceeded the separate 20-second worker read limit and returned a 503. No in-flight turn expired as idle. The bridge was synthetic and the system was heavily loaded. The one-minute system load average reached 115.77 near the failure with roughly 1.2 GB disk free. These conditions do not identify a single cause. No user apps were stopped. The busy-Mac acceptance check remains open.
+
 ### Acceptance
 
 Run the same prompts once with default settings and once with only sentence-dependent pauses enabled. Compare the caption, silence, recognition tail, routing and first useful playback in the same window. Keep the full native result and task history for inspecting steering. Record false interruptions, ignored corrections and duplicate or missed notices. Real built-in audio, a concurrent native child, non-owner speech and Taglish remain separate checks. Nemotron in this build uses English. A bilingual acoustic comparison needs a supported recognizer.
