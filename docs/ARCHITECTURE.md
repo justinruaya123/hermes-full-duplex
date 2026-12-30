@@ -9,9 +9,8 @@ Talk to Hermes while it works. Interrupt a reply without losing the task.
 ```mermaid
 flowchart LR
     V["Live voice"] <--> P["Duplex plugin · one speaker"]
-    P <-->|Conversation| M["Fast talker"]
-    P -.->|Optional advice| D["Decision model"]
-    P <-->|Requests and findings| H["Local Hermes"]
+    P <-->|Fast answers and spoken summaries| M["One talker"]
+    P <-->|Final requests and public updates| H["Selected Hermes chat"]
     T["Typed requests"] --> H
     H <-->|Steering and updates| S["Background subagent"]
     H --> G{"Computer use approved?"}
@@ -43,7 +42,7 @@ flowchart LR
 
 **Architecture v1.** D8–D10 supersede the earlier Freefall-first plan. Agreed decisions define the product. Proposed methods and timing targets still require validation.
 
-**Preview 0.2.0.** D9 now includes offline Whisper and an optional macOS voice. D10 uses a tool-free Hermes child. The remaining diagrams describe product goals. See the [verification record](https://github.com/justinruaya123/hermes-full-duplex/blob/main/docs/VOICE_TRIALS.md) for exactly which paths were exercised.
+**Preview 0.2.0.** D9 now includes offline Whisper and an optional macOS voice. D10 uses one talker and the native Desktop composer. The selected chat owns all execution. The remaining diagrams describe product goals. See the [verification record](https://github.com/justinruaya123/hermes-full-duplex/blob/main/docs/VOICE_TRIALS.md) for exactly which paths were exercised.
 
 ### R18 · First release
 
@@ -144,38 +143,37 @@ flowchart TD
 
 ### D10 · Keep the conversation available
 
-**Implemented subset.** After final recognition, “In the background, …” starts a tool-free job immediately. Otherwise the conversation model may answer, ask for missing input, or return a single handoff signal for a longer task. Only the original finalized request can become the job goal. A stale decision, partial caption or active job blocks a new launch. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. If the task completes before synthesis starts, the next answer can include the notice. Otherwise the notice waits for a quiet gap. The player marks delivery on completion. An explicit cancellation takes priority over an older progress check. The card survives stopping voice in the same window. A backend waiter saves the final goal and full successful answer in one Hermes transcript batch, independent of the microphone and status checks. The Desktop SDK refreshes the original saved local chat in place. The card retains a selectable copy on delivery failure. Foreground voice transcript persistence and steering remain future work.
+**Implemented in the local build.** One configured talker answers quick questions and turns public updates into speech asynchronously. It has no tools. The selected chat gets the original committed words for work, changes and questions requiring investigation. Only Hermes can choose the working model, steer, queue, seek approval or delegate. A failed submission is shown once. A spoken acknowledgment confirms receipt only.
 
 ```mermaid
 sequenceDiagram
     participant U as User
-    participant P as Talker and local controller
-    participant H as Local Hermes
-    participant S as Hermes subagent
-    participant C as Owning Hermes chat
-    U->>P: Compare the quotes
-    P->>H: Explicit request or talker handoff, once per request ID
-    H->>S: Start a hard task in this chat
-    H-->>P: Accepted with child ID and revision
-    S-->>H: Two of three quotes checked
-    H-->>P: Update context silently
-    U->>P: Which one is cheapest so far?
-    P-->>U: Answer from verified findings only
-    S-->>H: One quote omits delivery
-    H-->>P: Finding that changes the plan
-    P-->>U: Include delivery in both totals?
-    U->>P: Yes
-    P->>H: Apply confirmed correction to this task
-    H->>S: Queue steering at next safe boundary
-    S-->>H: Confirm revised scope or report missed change
-    H-->>P: Record actual outcome
-    U->>P: Stop talking
-    Note over P,S: Playback stops. The task continues.
-    S-->>H: Result with applied scope
-    H->>C: Save final goal and full answer once
-    H-->>P: Current result ready
-    P-->>U: Blend notice into the next natural reply
+    participant P as Talker and local speaker
+    participant C as Selected Hermes chat
+    participant S as Native subagent
+    U->>P: Compare the quotes in the background
+    P->>C: Submit those words unchanged
+    C-->>P: Composer accepted
+    P-->>U: I’ll get back to you on that.
+    opt Hermes chooses to delegate
+        C->>S: Investigate
+    end
+    par Continue the conversation
+        U->>P: What is ten percent of fifty?
+        P-->>U: Five.
+    and Keep the full result in chat
+        S-->>C: Findings
+        C-->>P: Public report
+        P->>P: Prepare a spoken summary asynchronously
+    end
+    P-->>U: One quote excludes delivery. Include it in both?
+    U->>P: Include it in both.
+    P->>C: Include it in both.
+    C->>S: Steer if still running and appropriate
+    Note over P,S: Interrupting playback leaves the task running.
 ```
+
+The installed Hermes Live policy sends substantive questions to the thread. Here the same talker also handles reliable short answers using the selected provider. One speaker waits for a pause. An approval or clarification takes priority. The child roster signals activity. Only public parent replies supply spoken facts. Simple replies can go straight to speech. For technical results the same talker explains the outcome in plain words, with equations and logs left in the thread. A newer result supersedes a pending summary. Changing chats discards that chat’s spoken context. Other visited chats can signal an update by name. The selected thread can recover missed replies from its recent transcript while work is active.
 
 **Design.** Local Hermes owns work, tools, memory and artifacts. The plugin tracks the association with the voice session. Prove that a supported Hermes path can submit, observe, revise and cancel work without blocking a second user turn. A plugin-owned coroutine alone cannot guarantee survival after unload. If the host lacks a required operation, expose the limitation and revisit that operation before adding another scheduler.
 
@@ -280,7 +278,7 @@ When a question ends that sentence, blend the notice naturally into the answer. 
 
 **Agreed.** Live voice follows the active chat automatically within a profile. Histories remain separate. Whole-desktop access stays enabled across chats in the same profile until switched off. Every chat shows the active grant.
 
-**Proposed.** When focus changes, stop the old playback, discard uncommitted audio and advance the session revision before accepting the new chat’s input. Wait for a valid chat ID. A job accepted in A stays in A. Its result cannot speak over B. If focus changes mid-sentence, ask for a repeat without submitting the fragment to either chat. The screen grant follows the profile. A pending approval or an old screen frame cannot move to another chat. Revalidate the target for each action. Test a rapid A → B → A switch while recognition and audio are in flight.
+**Implemented in the local build.** Within the same local profile and connection, retire old audio, pending decisions and conversation history. Reuse capture between chats in one window. A focused pop-out can request a handoff after the prior owner releases the mic. Retain at most 32 visited chats for activity, with no previous answer in another chat’s model context. Show a subtle inset glow on the owning chat and speak a short update at a pause. Requests for input take priority. Clear a delivered update on playback completion or intentional interruption. A profile or device boundary ends Live.
 
 ### R40 · Minimized Hermes
 

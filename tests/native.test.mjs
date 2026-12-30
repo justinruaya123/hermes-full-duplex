@@ -1,0 +1,364 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+
+const source=readFileSync('desktop/plugin.js','utf8').replace(/^import .*$/gm,'').replace('export default','const plugin =')
+function fixture() {
+  const state={focusedSessionId:'live-a',focusedStoredSessionId:'a',profile:'local',connectionId:'mac',cwd:'/A'}
+  const sent=[],calls=[]
+  const host={state:Object.fromEntries(Object.keys(state).map(k=>[k,{get:()=>state[k]}])),
+    composer:{submit:(id,text)=>{sent.push([id,text]);return true}}}
+  const {session,snapshot,Voice}=Function('host',source+'\nreturn {session,snapshot,Voice}')(host)
+  const ctx={rest:async(path,{body})=>{calls.push([path,body]);return path==='/reply'?{text:'Okay.'}:{audio:'ok'}}}
+  const app=session(ctx)
+  const owner=app.owner=snapshot()
+  const voice=app.voice=new Voice(ctx,owner,{native:true,asr:'nemotron'},app.vocabulary,x=>app.show(x))
+  voice.stream={getTracks:()=>[]}
+  voice.show({state:'Listening'})
+  voice.desk=app.desk
+  app.desk.watch(owner)
+  const event=(type,payload={},extra={})=>app.desk.event({session_id:'live-a',profile:'local',connectionId:'mac',type,payload,...extra})
+  const change=()=>{Object.assign(state,{focusedSessionId:'live-b',focusedStoredSessionId:'b',cwd:'/B'});app.follow()}
+  return {app,state,host,sent,calls,ctx,voice,event,change,snapshot}
+}
+
+test('project questions and limitation replies go directly to the selected native composer',async()=>{
+  const {app,ctx,voice,sent,calls}=fixture()
+  voice.speak=async(_,rev,note)=>note.delivered()
+  await voice.answer('What is this project about?',0)
+  assert.equal(calls.length,0)
+  ctx.rest=async()=>({text:"I don't have any project details or access to your files, so which project do you mean?"})
+  await voice.answer('What are we building?',0)
+  assert.deepEqual(sent,[['a','What is this project about?'],['a','What are we building?']])
+  assert.equal(voice.phase,'Listening')
+  app.stop()
+})
+
+test('explicit jobs retain the original wording, including background intent',async()=>{
+  const {app,voice,sent,calls}=fixture()
+  voice.speak=async(_,rev,note)=>note.delivered()
+  await voice.answer('In the background, compare these drafts.',0)
+  assert.equal(sent.length,1)
+  assert.equal(sent[0][0],'a')
+  assert.equal(sent[0][1],'In the background, compare these drafts.')
+  assert.deepEqual(calls,[])
+  app.stop()
+})
+
+test('an unavailable composer never falls through to the private worker or a different chat',async()=>{
+  const {app,voice,host,calls}=fixture()
+  host.composer.submit=()=>false
+  await voice.answer('In the background, compare drafts.',0)
+  assert.equal(voice.phase,'Listening')
+  assert.match(app.state.caption,/send|chat/i)
+  assert.deepEqual(calls,[])
+  app.stop()
+})
+
+test('chat switch retains capture, clears old speech and rejects late router decisions',async()=>{
+  const {app,voice,ctx,change,state,sent}=fixture()
+  let resolve
+  ctx.rest=()=>new Promise(r=>resolve=r)
+  const pending=voice.answer('How does it work?',0)
+  const stream=voice.stream
+  voice.localTerms=['PrivateProject']
+  voice.turn={frames:[1]}
+  change()
+  resolve({route:'task'})
+  await pending
+  assert.equal(app.voice.stream,stream)
+  assert.equal(app.voice.owner.stored,'b')
+  assert.deepEqual(app.voice.history,[])
+  assert.ok(!app.voice.localTerms?.length)
+  assert.ok(!app.voice.turn)
+  assert.equal(sent.length,0)
+  state.profile='other'
+  app.follow()
+  assert.equal(app.voice,null)
+})
+
+test('only the owner glows and other projects receive metadata, never the original answer',async()=>{
+  const {app,event,change,ctx,calls}=fixture()
+  const Audio=globalThis.Audio
+  globalThis.Audio=class { play(){} }
+  try {
+    event('subagent.start',{subagent_id:'kid'})
+    assert.ok(app.desk.lit('live-a'))
+    change()
+    event('message.complete',{text:'Private response from A.'},{replayed:true})
+    event('message.complete',{text:'Private response from A.'},{profile:'remote'})
+    assert.equal(calls.length,0)
+    event('message.complete',{text:'Private response from A.',status:'complete'})
+    assert.equal(calls.length,1)
+    assert.doesNotMatch(JSON.stringify(calls),/Private response/)
+    assert.ok(app.desk.lit('live-a'))
+    assert.ok(!app.desk.lit('live-b'))
+    await new Promise(r=>setImmediate(r))
+    app.voice.player.onended()
+    assert.ok(!app.desk.lit('live-a'))
+    assert.deepEqual(app.voice.history,[])
+  } finally {app.stop();globalThis.Audio=Audio}
+})
+
+test('requests for input survive a user sentence and clear if already resolved',()=>{
+  const {app,voice,event,calls}=fixture()
+  voice.detector.loud=5
+  event('approval.request',{prompt_id:'p',command:'never read this'})
+  assert.ok(app.desk.lit('live-a'))
+  assert.equal(calls.length,0)
+  event('approval.settled',{prompt_id:'p'})
+  voice.detector.loud=0
+  voice.notice()
+  assert.equal(calls.length,0)
+  assert.ok(!app.desk.lit('live-a'))
+  app.stop()
+})
+
+test('an interruption shortens the native answer instead of reading the same notice again',async()=>{
+  const {app,voice,event,calls}=fixture()
+  const Audio=globalThis.Audio
+  globalThis.Audio=class {play(){} pause(){} removeAttribute(){}}
+  try {
+    event('message.complete',{text:'The first part of our plan is complete.'})
+    await new Promise(r=>setImmediate(r))
+    voice.accept({candidate:true})
+    await voice.answer('Make it shorter.',voice.revision)
+    assert.match(calls.find(x=>x[0]==='/reply')[1].interrupted,/first part/)
+    assert.equal(calls.filter(x=>x[0]==='/speak').length,2)
+    assert.equal(calls.at(-1)[1].content,'Okay.')
+  } finally {app.stop();globalThis.Audio=Audio}
+})
+
+test('a blocked request has priority over an older completion and does not leak its question',async()=>{
+  const {app,voice,event,calls}=fixture()
+  voice.detector.loud=4
+  event('message.complete',{text:'Earlier reply.'})
+  event('clarify.request',{question:'Sensitive text',prompt_id:'n'})
+  voice.detector.loud=0
+  voice.notice()
+  assert.match(calls[0][1].content,/input/)
+  assert.doesNotMatch(calls[0][1].content,/Sensitive/)
+  app.stop()
+})
+
+test('session change drops the old turn even if focus briefly becomes empty',async()=>{
+  const {app,voice,state}=fixture()
+  state.focusedSessionId=null
+  state.focusedStoredSessionId=null
+  app.follow()
+  state.focusedSessionId='live-a'
+  state.focusedStoredSessionId='a'
+  app.follow()
+  assert.equal(app.voice.phase,'Listening')
+  assert.notEqual(app.voice,voice)
+  app.stop()
+})
+
+test('window handoff stops the old mic first, strips text and ignores other profiles',()=>{
+  const {app,event,voice,snapshot}=fixture()
+  const link=Function('host',source+'\nreturn linkWindows')({})
+  const sent=[]
+  const channel={postMessage:m=>sent.push(m),close(){}}
+  const win={document:{hasFocus:()=>false}}
+  const ctx={addEventListener(){},onDispose(){}}
+  let stops=0
+  voice.stream.getTracks=()=>[{stop(){stops++}}]
+  voice.detector.loud=3
+  event('message.complete',{text:'Private A'})
+  const log=link(ctx,app,channel,win)
+  const claim={type:'claim',id:'B',connection:'mac',name:'different'}
+  channel.onmessage({data:claim})
+  assert.equal(stops,0)
+  channel.onmessage({data:{...claim,name:'local'}})
+  assert.equal(stops,1)
+  assert.equal(sent.at(-1).type,'grant')
+  assert.equal(app.voice,null)
+  assert.doesNotMatch(JSON.stringify(sent),/Private A/)
+  log({type:'clarify.request',session_id:'live-a',payload:{question:'Private B'}})
+  assert.doesNotMatch(JSON.stringify(sent),/Private B/)
+})
+
+test('native desk uses the shell’s own direct submit even for a busy chat',async()=>{
+  const {app,voice,sent,ctx}=fixture()
+  voice.speak=async(_,rev,note)=>note.delivered()
+  ctx.rest=async()=>({route:'chat',text:'A rewritten instruction'})
+  await voice.answer('Include an appendix too.',0)
+  assert.deepEqual(sent,[['a','Include an appendix too.']])
+  app.stop()
+})
+
+test('a correction to a running subagent goes to the parent unchanged, without a routing round trip',async()=>{
+  const {app,voice,event,sent,calls}=fixture()
+  voice.speak=async(_,rev,note)=>note.delivered()
+  event('subagent.start',{subagent_id:'one'})
+  await voice.answer('Just a simple HTML website, please.',0)
+  assert.deepEqual(sent,[['a','Just a simple HTML website, please.']])
+  assert.deepEqual(calls,[])
+  app.stop()
+})
+
+test('a task classification is only a native chat handoff, never instructions to start a child',async()=>{
+  const {app,voice,ctx,sent}=fixture()
+  voice.speak=async(_,rev,note)=>note.delivered()
+  ctx.rest=async()=>({route:'task'})
+  await voice.answer('Make a website out of this.',0)
+  await voice.answer('Keep it simple.',0)
+  assert.deepEqual(sent,[['a','Make a website out of this.'],['a','Keep it simple.']])
+  app.stop()
+})
+
+test('an accepted handoff gets a short spoken acknowledgment but mm-hmm never becomes a chat turn',async()=>{
+  const {app,voice,sent,calls}=fixture()
+  const lines=[]
+  voice.speak=async(text,rev,note)=>{lines.push(note?.line || text);note?.delivered?.()}
+  await voice.answer('What is this project?',0)
+  assert.equal(lines.length,1)
+  assert.match(lines[0],/check/i)
+  await voice.answer('Mm-hmm.',0)
+  assert.equal(sent.length,1)
+  assert.equal(lines.length,1)
+  assert.equal(calls.length,0)
+  app.stop()
+})
+
+test('a public interim sentence is spoken once and status is scoped to the same chat',async()=>{
+  const {app,voice,event,change}=fixture()
+  const lines=[]
+  voice.speak=async(text,rev,note)=>{lines.push(note.line);note.delivered()}
+  event('subagent.start',{subagent_id:'kid',goal:'Create a website'})
+  event('message.interim',{text:'I have the layout ready.'})
+  event('message.complete',{status:'complete',text:'I have the layout ready.'})
+  assert.deepEqual(lines,['I have the layout ready.'])
+  assert.equal(app.desk.context(voice.owner).state,'running')
+  change()
+  assert.equal(app.desk.context(app.owner),null)
+  app.stop()
+})
+
+test('a missed completion is recovered once from the selected transcript without speaking old replies',async()=>{
+  const {app,voice,host}=fixture()
+  const lines=[]
+  voice.speak=async(text,rev,note)=>{lines.push(note.line);note.delivered()}
+  let rows=[{role:'assistant',text:'Old content',row_id:21,timestamp:1}]
+  host.requestProfile=async(route,verb,params)=>{
+    assert.equal(route.profile,'local')
+    if (verb==='subagent.list')return {subagents:[]}
+    assert.equal(verb,'session.transcript')
+    assert.equal(params.session_id,'a')
+    return {session_id:'a',rows}
+  }
+  voice.prefs.route={profile:'local'}
+  await app.desk.sync()
+  assert.deepEqual(lines,[])
+  rows.push({role:'assistant',text:'Beets.',row_id:23,timestamp:Date.now()/1000})
+  await app.desk.sync()
+  await app.desk.sync()
+  assert.deepEqual(lines,['Beets.'])
+  app.stop()
+})
+
+test('child completion waits for useful content and technical results become a spoken brief',async()=>{
+  const {app,voice,ctx,event}=fixture()
+  const lines=[]
+  voice.speak=async(text,rev,note)=>{lines.push(note.line);note.delivered()}
+  let brief
+  ctx.rest=async (path,{body})=>{
+    assert.equal(path,'/reply')
+    brief=body
+    return {text:'Your guide is ready. It works offline.'}
+  }
+  event('subagent.complete',{status:'completed',subagent_id:'kid'})
+  assert.equal(lines.length,0)
+  event('message.complete',{text:'**Guide built.** Works offline.\nMEDIA:/Users/private/out.html\n```\nTOKEN=secret\n```'})
+  await new Promise(r=>setImmediate(r))
+  assert.equal(brief.brief,'reply')
+  assert.doesNotMatch(JSON.stringify(brief),/private|secret/)
+  assert.deepEqual(lines,['Your guide is ready. It works offline.'])
+  app.stop()
+})
+
+test('a late summary cannot speak in the next project',async()=>{
+  const {app,voice,ctx,event,change}=fixture()
+  let finish
+  const lines=[]
+  voice.speak=async(text,rev,note)=>lines.push(note.line)
+  ctx.rest=async()=>new Promise(r=>finish=r)
+  event('message.complete',{text:'The equation is $x^2=4$.'})
+  change()
+  finish({text:'Private summary.'})
+  await new Promise(r=>setImmediate(r))
+  assert.deepEqual(lines,[])
+  app.stop()
+})
+
+test('Live uses only the native chat even with an old isolated setting',()=>{
+  const preferences=Function('host',source+'\nreturn preferences')({})
+  assert.equal(preferences({storage:{get:()=>({native:false})}},'local').native,true)
+})
+
+test('one talker answers while a summary is pending and a newer result supersedes it',async()=>{
+  const {app,voice,ctx,event,sent}=fixture()
+  const lines=[],models=[]
+  voice.prefs.model='fast'
+  voice.speak=async(text,rev,note)=>{lines.push(text || note.line);note?.delivered();voice.show({state:'Listening'})}
+  let finish
+  ctx.rest=async(path,{body})=>{
+    models.push(body.model)
+    if(body.brief) return new Promise(r=>finish=r)
+    return {text:'Four.'}
+  }
+  event('message.interim',{text:'**First** draft is ready.'})
+  await voice.answer('What is two plus two?',0)
+  event('message.complete',{text:'The final draft is ready.'})
+  finish({text:'First draft.'})
+  await new Promise(r=>setImmediate(r))
+  assert.deepEqual(lines,['Four.','The final draft is ready.'])
+  assert.deepEqual(models,['fast','fast'])
+  assert.deepEqual(sent,[])
+  app.stop()
+})
+
+test('verifying speech alone does not cancel an answer for a backchannel',async test=>{
+  if (!Uint8Array.prototype.toBase64) {
+    Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
+    test.after(()=>delete Uint8Array.prototype.toBase64)
+  }
+  const {voice,app,ctx}=fixture()
+  let stops=0
+  voice.player={pause(){stops++},removeAttribute(){},volume:1}
+  voice.lastSpeech='Here are your options.'
+  voice.show({state:'Speaking'})
+  const t={candidate:true,rev:0,sequence:0,echo:voice.lastSpeech}
+  ctx.rest=async(url,{body})=>url==='/start'?{id:'s'}:body.end?{text:'Mm-hmm.'}:{verified:true}
+  await voice.send(t,[new Int16Array(512)],false)
+  assert.equal(stops,0)
+  await voice.send(t,[new Int16Array(512)],true)
+  assert.equal(stops,0)
+  assert.equal(voice.player.volume,1)
+  assert.equal(voice.revision,0)
+  app.stop()
+})
+
+test('no stale summary after a correction and no stale private task on the next chat',async()=>{
+  const {app,voice,event,ctx,change}=fixture()
+  const lines=[]
+  let finish
+  ctx.rest=()=>new Promise(r=>finish=r)
+  voice.speak=async(text,rev,note)=>{lines.push(note.line);note.delivered()}
+  event('subagent.start',{subagent_id:'a1'})
+  event('message.interim',{text:'**Private** draft.'})
+  await voice.answer('Just an HTML page.',0)
+  finish({text:'The old draft is ready.'})
+  await new Promise(r=>setImmediate(r))
+  assert.deepEqual(lines,['Got it.'])
+  change()
+  assert.equal(app.desk.context(app.owner),null)
+  app.stop()
+})
+
+test('Live creates no parallel execution controller',()=>{
+  const {app,voice}=fixture()
+  assert.equal(app.work,undefined)
+  assert.equal(voice.work,undefined)
+  app.stop()
+})

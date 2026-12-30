@@ -1,4 +1,4 @@
-import { Button, COMPOSER_AREAS, host, useValue } from '@hermes/plugin-sdk'
+import { Button, COMPOSER_AREAS, CHAT_OVERLAY_AREA, useChatOverlay, host, useValue } from '@hermes/plugin-sdk'
 import { createElement as h, useEffect, useState } from 'react'
 
 // Terms stay in this renderer. A profile or workspace name never enters the hints.
@@ -111,11 +111,12 @@ function snapshot() {
   const folder = cwd.get()
   const project = folder && !/^\/(?:Users\/[^/]+)?\/?$/.test(folder) ? folder : stored || chat
   const scope = JSON.stringify([connection, name, project])
-  return {name, chat, stored, scope, connection, key: JSON.stringify([scope,stored || chat])}
+  const label = project===stored || project===chat ? '' : project?.split('/').filter(Boolean).pop()
+  return {name, chat, stored, label, scope, connection, key: JSON.stringify([scope,stored || chat])}
 }
 
 function preferences(ctx, profile) {
-  return {asr:'hermes', voice:'hermes', hints:true, talker:'', worker:'', ...ctx.storage.get('voice.' + profile, {})}
+  return {asr:'hermes', voice:'hermes', hints:true, talker:'', ...ctx.storage.get('voice.' + profile, {}), native:true}
 }
 
 async function inspect(ctx, owner) {
@@ -163,7 +164,7 @@ async function inspect(ctx, owner) {
       if (p.slug && id) options.set(JSON.stringify([p.slug,id]), (p.name || p.slug) + ' · ' + id)
     }
   }
-  return {status, options, provider:catalog.provider, model:catalog.model, profileModel}
+  return {status, options, route, provider:catalog.provider, model:catalog.model, profileModel}
 }
 
 function prepare(info, prefs) {
@@ -177,7 +178,7 @@ function prepare(info, prefs) {
     return [provider,model]
   }
   const [provider,model] = resolve(prefs.talker,'conversation')
-  const [workerProvider,workerModel] = resolve(prefs.worker,'background')
+  const [workerProvider,workerModel] = prefs.native ? [info.provider,info.model] : resolve(prefs.worker,'background')
   if (prefs.asr === 'hermes' && status.missing?.includes('stt')) {
     throw Error('Apple MLX is unavailable. Choose Local Whisper and a working voice in Full Duplex settings.')
   }
@@ -194,7 +195,7 @@ function prepare(info, prefs) {
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
   const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
   const hints = ['deepgram','nemotron'].includes(prefs.asr) && prefs.hints
-  return {...prefs, enrolled:status.enrolled, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
+  return {...prefs, route:info.route, enrolled:status.enrolled, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
     workerProvider,workerModel,profileModel:info.profileModel}
 }
 
@@ -235,11 +236,20 @@ class Voice {
     this.detector = new Detector(this.mlx || this.gated ? 3 : 2, this.gated && prefs.enrolled ? 0.5 : 1)
   }
   current(revision = this.revision) {
-    return !this.stopped && this.revision === revision && snapshot().key === this.owner.key
+    return !this.stopped && !this.moving && this.revision === revision && snapshot().key === this.owner.key
   }
   post(path, body) {
     if (!this.current()) throw Error('Voice session ended.')
     return this.ctx.rest(path, {method:'POST', body, timeoutMs:40000})
+  }
+  loadTerms() {
+    if (this.gated && this.prefs.hints && this.owner.stored) {
+      this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({terms,title})=>{
+        if (!this.current()) return
+        this.localTerms = terms
+        if (title) this.owner.label = title
+      }).catch(()=>{}) // Live vocabulary remains available without stored history.
+    }
   }
   async listen() {
     try {
@@ -251,11 +261,7 @@ class Voice {
       // Like Desktop Live prewarm, keep startup off the first sentence.
       // Normal decoder admission still reports any missing provider.
       if (this.gated) this.post('/warm',{}).catch(()=>{})
-      if (this.gated && this.prefs.hints && this.owner.stored) {
-        this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({terms})=>{
-          if (this.current()) this.localTerms = terms
-        }).catch(()=>{}) // Live vocabulary remains available without stored history.
-      }
+      this.loadTerms()
       if (this.prefs.voice === 'mac') globalThis.speechSynthesis?.getVoices?.()
       stream.getAudioTracks()[0].onended = () => this.stop('Microphone disconnected.')
       const audio = this.audio = new AudioContext({sampleRate:16000})
@@ -268,6 +274,7 @@ class Voice {
       this.node = new AudioWorkletNode(audio, 'voice-frames')
       this.node.port.onmessage = event => this.frame(event.data)
       this.input.connect(this.node).connect(audio.destination)
+      this.desk?.sync()
       this.show({state:'Listening'})
       this.notice()
     } catch {
@@ -304,12 +311,13 @@ class Voice {
     this.id = null
   }
   frame(frame) {
-    if (!this.current()) return this.stop()
+    if (!this.current()) return
     let power = 0
     for (const sample of frame) power += sample * sample
     const level = Math.sqrt(power/frame.length)/32768
     const event = this.detector.frame(level)
     if (this.phase === 'Listening' && this.meterTick++ % 3 === 0) {
+      if (!this.turn && !this.detector.loud && this.desk) this.notice()
       this.meter(Math.min(1,level * 16))
     }
     if (!this.gated && this.player && event === 'duck') this.player.volume = 0.06
@@ -413,6 +421,8 @@ class Voice {
   }
   accept(turn) {
     if (this.draft) this.interrupted = this.draft
+    if (this.player) this.playingNotice?.delivered?.()
+    this.playingNotice = null
     this.draft = null
     this.silence()
     turn.rev = ++this.revision
@@ -461,9 +471,17 @@ class Voice {
       if (!this.current(turn.rev)) return
       const words = (end ? data.text : data.partial)?.trim()
       const echo = words && (this.matchesPlayback(turn, words) ||
-        (turn.echo && /^(?:mhm|mm[- ]?hmm|uh[- ]?huh)[.!]?$/i.test(words)))
+        (turn.echo && backchannel(words)))
       const clearWords = words && (end || !turn.echo || words.split(/\s+/).length >= 2)
-      if (!echo && (data.verified || clearWords)) {
+      // A voiceprint tells us who spoke. Wait for words before cancelling
+      // playback so a brief "mm-hmm" can resume the same utterance.
+      if (this.desk && this.player && turn.echo && !words && data.verified && !end) {
+        this.player.volume=0.06
+        turn.ducked=true
+        return
+      }
+      if (turn.ducked && this.player && (echo || end)) this.player.volume=1
+      if (!echo && ((data.verified && (!this.desk || !turn.echo || words)) || clearWords)) {
         this.accept(turn)
       } else {
         if (end && !turn.echo && this.phase === 'Listening' && turn.n >= 45 && this.prefs.enrolled) {
@@ -505,32 +523,64 @@ class Voice {
       this.show({state:'Listening'})
       return
     }
+    const native = this.desk
+    if (native && backchannel(text)) {
+      this.show({state:'Listening'})
+      this.notice()
+      return
+    }
+    const job = native ? native.context(this.owner) : this.work?.active?.()
+    const correcting = native && working(job) && !interrupted && /^(?:just|instead|keep|make it|also|change|actually|add|include|use|no|wait)\b/i.test(text)
+    const handoff = () => {
+      if (!this.current(revision)) return
+      this.holdNotices = false
+      this.show({state:'Listening'})
+      if (!this.desk.submit(this.owner,text)) {
+        this.hint = 'Couldn’t send to this chat. Check the connection.'
+        this.hintUntil = Date.now()+4000
+        this.show({state:'Listening',caption:this.hint})
+        return
+      }
+      const line = correcting ? 'Got it.' : /[?]$/.test(text) ? 'I’ll check.' : 'I’ll get back to you on that.'
+      this.desk.acknowledge(this.owner,line,correcting)
+    }
     const delegate = (goal, dispatch) => {
       this.holdNotices = false
       this.show({state:'Listening'})
       return this.work.start(this.owner,goal,this.prefs,dispatch)
     }
     const goal = taskFrom(text)
+    if (native && (goal || correcting)) return handoff()
+    if (native && /\b(?:this|the current|our|my|selected) (?:project|repo(?:sitory)?|codebase|workspace|chat|folder|branch)\b/i.test(text)) {
+      return handoff()
+    }
     if (goal && this.work) return delegate(goal,'explicit')
     this.holdNotices = false
     this.show({state:'Replying…',caption:text})
-    const job = this.work?.active()
     this.history = [...this.history.slice(-6), {role:'user',content:text}]
     if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
     const task = job ?
       {state:job.state, finding:job.finding || '', result:(job.result || '').slice(0,1500)} : null
     try {
-      const allow_delegate = !!this.work && !working(job) && !interrupted
-      const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate})
+      const allow_delegate = !native && !!this.work && !working(job) && !interrupted
+      const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate,native:!!native})
       if (!this.current(revision)) return
+      if (native) {
+        if (reply.route==='task' || reply.route==='chat' || reply.delegate || needsContext(reply.text)) return handoff()
+      }
       if (allow_delegate && reply.delegate === true) return delegate(text,'router')
       await this.speak(reply.text, revision, this.pendingNotice())
     } catch {
-      if (this.current(revision)) this.stop('The conversation model did not answer. Check Full Duplex settings.')
+      if (!this.current(revision)) return
+      if (!native) return this.stop('The conversation model did not answer. Check Full Duplex settings.')
+      this.hint='The conversation model did not answer. Check Full Duplex settings.'
+      this.hintUntil=Date.now()+5000
+      this.show({state:'Listening',caption:this.hint})
     }
   }
   pendingNotice() {
     if (this.holdNotices) return null
+    if (this.desk) return this.desk.pending(this.owner)
     const job = this.work?.active()
     return job?.state === 'completed' && !job.announced ? job : null
   }
@@ -545,7 +595,7 @@ class Voice {
     this.show({state:'Preparing audio',caption:text})
     try {
       const message = {role:'assistant',content:text}
-      const prefix = 'Your background task is complete. '
+      const prefix = notice?.line ? notice.line + ' ' : 'Your background task is complete. '
       if (prefix.length + text.length > 4000) notice = null
       const content = notice ? (prefix + text).trim() : text
       let player = this.prefs.voice === 'mac' && localPlayer(content)
@@ -554,13 +604,17 @@ class Voice {
         if (!this.current(revision)) return
         player = new Audio(result.audio)
       }
+      this.playingNotice = notice
+      if (!text && notice?.answer) this.draft = notice.answer
       this.player = player
       this.lastSpeech = content
       player.onended = () => {
         if (!this.current(revision)) return
         this.draft = null
+        this.playingNotice = null
         this.echoUntil = Date.now()+800
-        if (notice) notice.announced = true
+        if (notice?.delivered) notice.delivered()
+        else if (notice) notice.announced = true
         if (text) {
           if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
           this.history.push(message)
@@ -602,6 +656,12 @@ function localPlayer(content) {
     },
     removeAttribute() {}
   }
+}
+
+const backchannel = text => /^(?:mhm|mm[- ]?hmm|uh[- ]?huh|hmm+)[.!?]*$/i.test(text)
+
+function needsContext(text='') {
+  return /\b(?:i (?:don['’]t|do not) (?:know|have|see)|i (?:can['’]t|cannot|am unable to) (?:see|tell|access|check|open)|i['’]m (?:not sure|unsure|drawing a blank)|which (?:project|file|repo)|could you (?:clarify|share|provide|paste))\b/i.test(text)
 }
 
 function taskFrom(text) {
@@ -685,39 +745,6 @@ function background(ctx, app) {
     dispose() { disposed=true; clearTimeout(timer); byChat.clear() }
   }
 }
-
-function WorkStrip({app}) {
-  useVoice(app)
-  const task = app.work.active()
-  if (!task) return null
-  const {state,goal,result,finding,model} = task
-  const label = {
-    starting:model + ' · Starting…', running:model + ' · Working',
-    completed:'Task complete', cancelled:'Task cancelled', stopping:'Stopping task…',
-    failed:'Task failed', lost:'Task unavailable', disconnected:task.failures < 6 ? 'Reconnecting to ' + model + '…' : 'Cannot check task status'
-  }[state]
-  const button = (name, path) => h(Button,{size:'sm',variant:'ghost',
-    onClick:()=>path ? app.work.update(task,path) : app.work.dismiss(task)},name)
-  return h('div',{style:{padding:'6px 12px',fontSize:13}},
-    h('div',{style:{display:'flex',gap:6,alignItems:'center'}},
-      h('span',{role:'status',style:{flex:1}},label),
-      state==='running' && button('Cancel task','/stop-work'),
-      state==='disconnected' && button('Check again','/progress'),
-      !working(task) && button('Dismiss')),
-    h('div',{title:goal,style:{overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis',opacity:0.8}},goal),
-    state==='running' && finding && h('div',null,finding),
-    result && !task.saved && h('div',null,'Couldn’t save to chat. Copy the result before closing.'),
-    task.refreshFailed && h('div',null,'Saved. Reopen this chat to see the result.'),
-    result && h('details',null,h('summary',{style:{cursor:'pointer'}},'View result'),
-      h('div',{style:{whiteSpace:'pre-wrap',userSelect:'text',WebkitUserSelect:'text',maxHeight:190,overflow:'auto'}},result)))
-}
-
-const prompts = [
-  'My voice should sound clear at this distance.',
-  'The morning light comes through the window.',
-  'Please make the next answer a little shorter.',
-  'Hermes, what time does the meeting begin?'
-]
 
 function VoiceID({ctx, app, status, changed}) {
   const [samples,setSamples] = useState([])
@@ -849,7 +876,6 @@ function Settings({ctx, app}) {
   if (info) try { prepare(info,prefs) } catch (e) { warning = e.message }
   return h('section',{style:{display:'grid',gap:18,maxWidth:520,padding:16,fontSize:14}},
     select('Conversation model','talker',models),
-    select('Background agent','worker',models),
     select('Recognition','asr',[
       ['hermes','Hermes' + (info?.status.stt ? ' · ' + info.status.stt : '')],
       ['whisper','Local Whisper · English'],
@@ -908,6 +934,253 @@ function Strip({app}) {
     error && h(Button,{size:'sm',variant:'ghost',onClick:()=>app.stop()},'Dismiss'))
 }
 
+// The host owns the transcript, queue, steering and child roster. We only
+// submit finalized speech and track public updates from chats visited in Live.
+function nativeDesk(app) {
+  const chats = new Map()
+  const listeners = new Set()
+  const repaint = () => listeners.forEach(fn=>fn())
+  function watch(owner) {
+    const id = owner.stored || owner.chat
+    const item = chats.get(id) || {children:new Set(),since:Date.now()/1000,row:0}
+    chats.delete(id)
+    chats.set(id,Object.assign(item,{owner}))
+    if (chats.size > 32) chats.delete(chats.keys().next().value)
+  }
+  function find(id) {
+    if (!id) return
+    return chats.get(id) || [...chats.values()].find(item=>item.owner.chat===id)
+  }
+  function submit(owner,text) {
+    if (!owner.chat || owner.key!==snapshot().key || !text.trim() || /^\s*\//.test(text)) return false
+    try {
+      return host.composer.submit(owner.stored || owner.chat,text) === true
+    } catch { return false }
+  }
+  function acknowledge(owner,line,correcting) {
+    const item=find(owner.chat)
+    if (correcting) {
+      item.token=item.update=null
+      item.result=''
+    }
+    item.ack={kind:'ack',text:line}
+    item.updating=true
+    repaint()
+    app.voice.notice()
+  }
+  function context(owner) {
+    const item=find(owner.chat)
+    if (!item || owner.key!==app.owner?.key) return null
+    const busy=item.updating || item.children.size || host.state.busyBySession?.get()?.[owner.chat]
+    if (!busy && !item.result && !item.failed) return null
+    return {state:busy?'running':item.failed?'failed':'completed', result:item.result || ''}
+  }
+  // Only public output from the selected thread reaches the configured talker.
+  // Each newer result replaces any earlier brief still in flight.
+  async function publish(item,kind,raw) {
+    const voice=app.voice
+    const here=app.owner?.key===item.owner.key
+    const text=here ? publicUpdate(raw) : ''
+    if (text && item.last===text && item.failed===(kind==='failed')) return
+    item.ack=null
+    item.last=text
+    item.kind=kind
+    item.failed=kind==='failed'
+    item.result=text.slice(0,1500)
+    const token=item.token={}
+    item.update=null
+    let line=text
+    if (text && !plainSpeech(text)) {
+      repaint()
+      const {provider,model}=voice.prefs
+      try {
+        const reply=await voice.post('/reply',{provider,model,native:true,brief:kind,
+          messages:[{role:'user',content:text}]})
+        line=publicUpdate(reply.text)
+        if (!line || line.length>600 || /\[\[|[\\$`]/.test(line)) throw Error('Invalid speech')
+      } catch {
+        line=kind==='failed' ? 'I hit a problem. Can you check the details in the chat?' :
+          'I left the details in the chat.'
+      }
+      if (item.token!==token || app.voice!==voice || !voice.current()) return
+    }
+    item.token=null
+    item.update={kind,text:line}
+    repaint()
+    voice.notice()
+  }
+  function event(e) {
+    if (!app.voice || app.voice.stopped || e.replayed) return
+    const item = find(e.session_id)
+    if (!item || (e.connectionId && item.owner.connection!==e.connectionId) ||
+        (e.profile && item.owner.name!==e.profile)) return
+    const p = e.payload || {}
+    if (e.type==='session.info' || e.type==='session.title') {
+      item.label = (p.title || p.project?.name || item.label || '').slice(0,64)
+      return
+    }
+    if (e.seq != null) {
+      const epoch = e.replay_epoch ?? e.replayEpoch
+      if (epoch===item.epoch && e.seq<=item.seq) return
+      item.epoch = epoch
+      item.seq = e.seq
+    }
+    const failed=['error','failed','timeout'].includes(p.status)
+    switch (e.type) {
+      case 'message.start':
+        item.last=''
+        item.updating=true
+        break
+      case 'subagent.start':
+      case 'subagent.progress':
+        item.children.add(p.subagent_id)
+        if (item.updating) return
+        item.updating=true
+        break
+      case 'subagent.complete':
+        item.children.delete(p.subagent_id)
+        // Hermes follows the child event with its public, user-facing reply.
+        item.updating=false
+        item.awaiting=Date.now()+30000
+        if (failed) item.failed=true
+        break
+      case 'clarify.request':
+      case 'approval.request':
+        item.ack=null
+        item.input = {kind:'input',id:p.prompt_id}
+        break
+      case 'request.cancel':
+      case 'approval.cancelled':
+      case 'approval.settled':
+      case 'clarify.settled':
+        if (item.input && (!p.prompt_id || item.input.id===p.prompt_id)) item.input = null
+        break
+      case 'message.interim':
+      case 'message.complete':
+      case 'background.complete': {
+        const interim=e.type==='message.interim'
+        item.updating=interim
+        if (p.paused || ['interrupted','cancelled'].includes(p.status) || p.partial) {
+          item.token=item.update=item.ack=null
+          break
+        }
+        if (!interim) {
+          item.awaiting=0
+          item.row=Math.max(item.row,p.persisted_turn?.final_assistant_row_id || 0)
+        }
+        if (interim && app.owner?.key!==item.owner.key) break
+        if (!p.text && !failed && app.owner?.key===item.owner.key) {
+          item.awaiting=Date.now()+30000
+          break
+        }
+        publish(item,failed?'failed':interim?'progress':'reply',p.text)
+        break
+      }
+      default:return
+    }
+    repaint()
+    app.voice.notice()
+  }
+  // Recover a missed terminal event without replaying history on Live start.
+  async function sync(onlyBusy=false) {
+    const voice=app.voice, owner=app.owner
+    const item=find(owner?.chat), route=voice?.prefs.route
+    if (!voice?.desk || !item || !route || !voice.current() || item.syncing) return
+    if (onlyBusy && context(owner)?.state!=='running' && !(item.awaiting>Date.now())) return
+    const id=owner.stored || owner.chat
+    item.syncing=true
+    const seq=item.seq
+    try {
+      const [transcript,roster]=await Promise.all([
+        host.requestProfile(route,'session.transcript',{session_id:id,limit:6,order:'latest'},8000),
+        host.requestProfile(route,'subagent.list',{session_id:owner.chat},8000).catch(()=>null)
+      ])
+      if (app.voice!==voice || !voice.current() || seq!==item.seq || transcript.session_id!==id) return
+      if (roster?.subagents) item.children=new Set(roster.subagents
+        .filter(child=>['running','queued'].includes(child.status)).map(child=>child.subagent_id))
+      const row=transcript.rows?.findLast(r=>r.role==='assistant' && r.text && !r.tool_calls?.length &&
+        (!r.display_kind || r.display_kind==='message'))
+      if (!row || row.row_id<=item.row) return
+      item.row=row.row_id
+      if (row.timestamp>=item.since) {
+        event({type:'message.complete',session_id:owner.chat,payload:{text:row.text}})
+      }
+    } catch { /* The live subscription remains authoritative while reconnecting. */ }
+    finally { item.syncing=false }
+  }
+  function pending(owner) {
+    for (const key of ['input','update','ack']) {
+      for (const item of chats.values()) {
+        const note = item[key]
+        if (!note) continue
+        const here = item.owner.key===owner.key
+        const place = here ? 'this chat' : item.label || item.owner.label || 'another chat'
+        const line = here && note.text ? note.text :
+          note.kind==='input' ? 'I need your input in ' + place + '.' :
+          note.kind==='failed' ? 'Something needs attention in ' + place + '.' :
+          'I’ve left a reply in ' + place + '.'
+        return {line,answer:here && note.kind==='reply' ? note.text : null, delivered() {
+          if (item[key]===note) item[key]=null
+          repaint()
+        }}
+      }
+    }
+  }
+  return {
+    watch,submit,event,pending,context,acknowledge,sync,
+    roster() {
+      return [...chats.values()].map(({owner,label,input,update,seq,epoch,updating,since,row,children})=>({
+        owner,label,input,since,row,children,update:update && {kind:update.kind},seq,epoch,updating
+      }))
+    },
+    restore(roster) {
+      for (const item of roster) {
+        const {owner}=item
+        if (owner.name!==app.owner.name || owner.connection!==app.owner.connection) continue
+        const id=owner.stored || owner.chat
+        chats.set(id,{...item,owner:chats.get(id)?.owner || owner})
+      }
+      repaint()
+      app.voice.notice()
+    },
+    leave(owner) {
+      const item=find(owner.chat)
+      if (!item) return
+      if (item.update || item.token) item.update={kind:item.kind}
+      item.token=item.ack=null
+      item.last=item.result=''
+    },
+    lit(id) {
+      const item=find(id)
+      return !!(item?.updating || item?.token || item?.input || item?.update)
+    },
+    subscribe(fn) { listeners.add(fn);return ()=>listeners.delete(fn) },
+    clear() { chats.clear();repaint() }
+  }
+}
+
+function publicUpdate(raw) {
+  if (typeof raw!=='string') return ''
+  return raw.replace(/^s*MEDIA:.*$/gim,' ').replace(/```[\s\S]*?(?:```|$)/g,' ')
+    .replace(/https?:\/\/\S+|\/(?:Users|home|var|tmp)\/\S+/g,' ')
+    .replace(/(?:bearer\s+|(?:token|api[_-]?key|secret|password)\s*[:=]\s*)\S+/gi,'[redacted]')
+    .replace(/\s+/g,' ').trim().slice(0,3000)
+}
+
+function plainSpeech(text) {
+  return text.length<=100 && !/[<>{}\[\]#*_`$\\^=|]|\b(?:ERROR|WARN|Exception|Traceback|[Ss]ubagent|[Dd]elegate)\b/.test(text)
+}
+
+function Glow({app}) {
+  const {sessionId}=useChatOverlay()
+  const [,setTick]=useState(0)
+  useEffect(()=>app.desk.subscribe(()=>setTick(n=>n+1)),[app])
+  return h('div',{'aria-hidden':true,style:{
+    position:'absolute',inset:0,pointerEvents:'none',borderRadius:12,
+    boxShadow:'inset 0 0 26px 1px rgba(118,128,255,0.18)',
+    opacity:app.desk.lit(sessionId)?1:0,transition:'opacity 220ms ease-out'}})
+}
+
 function session(ctx) {
   const app = {
     state:{}, vocabulary:new Vocabulary(), listeners:new Set(),
@@ -916,10 +1189,46 @@ function session(ctx) {
       for (const listener of app.listeners) listener(value)
     },
     stop() {
+      clearTimeout(app.moving)
+      app.desk.clear()
       app.owner = null
       app.voice?.stop()
       app.voice = null
       app.show({})
+    },
+    follow() {
+      const next = snapshot()
+      const old = app.voice
+      if (!app.owner || (!old?.moving && app.owner.key===next.key && app.owner.chat===next.chat)) return
+      if (!old?.prefs.native || old.stopped || !old.stream ||
+          next.name!==app.owner.name || next.connection!==app.owner.connection) return app.stop()
+      if (!next.chat) {
+        old.moving = true
+        old.silence()
+        old.cancel()
+        app.show({state:'Waiting for a chat…'})
+        return
+      }
+      app.desk.leave(old.owner)
+      // Keep one audio capture. Retire the old pipeline, including in-flight
+      // ASR, playback and model decisions, before routing any new frames.
+      const capture = {}
+      for (const key of ['stream','node','input','audio']) {
+        capture[key]=old[key]
+        old[key]=null
+      }
+      old.stop()
+      app.owner = next
+      const voice = app.voice = new Voice(ctx,next,old.prefs,app.vocabulary,value=>app.show(value))
+      Object.assign(voice,capture,{desk:app.desk})
+      app.desk.watch(next)
+      if (voice.node) voice.node.port.onmessage=e=>voice.frame(e.data)
+      const track=voice.stream.getAudioTracks?.()[0]
+      if (track) track.onended=()=>voice.stop('Microphone disconnected.')
+      voice.loadTerms()
+      voice.show({state:'Listening'})
+      voice.notice()
+      app.desk.sync()
     },
     async check() {
       app.stop()
@@ -945,12 +1254,61 @@ function session(ctx) {
       if (!offer || snapshot().key !== app.owner?.key) return app.stop()
       const voice = app.voice = new Voice(ctx,app.owner,offer,app.vocabulary,value=>app.show(value))
       app.show({state:'Connecting microphone…'})
-      voice.work = app.work
+      voice.desk = app.desk
+      app.desk.watch(app.owner)
       voice.listen()
     }
   }
-  app.work = background(ctx,app)
+  app.desk = nativeDesk(app)
   return app
+}
+
+// Desktop pop-outs are separate renderers. Transfer only a live session's
+// ownership and update metadata. Never send audio, answers or prompts.
+function linkWindows(ctx,app,channel,win) {
+  let claim, forwarded=[]
+  const focused = ()=>win.document.hasFocus()
+  ctx.addEventListener(win,'focus',()=>{
+    if (app.owner || !focused()) return
+    const {chat,name,connection}=snapshot()
+    if (!chat) return
+    claim=crypto.randomUUID()
+    channel.postMessage({type:'claim',id:claim,name,connection})
+  })
+  ctx.addEventListener(win,'blur',()=>{claim=null})
+  ctx.onDispose(()=>channel.close())
+  channel.onmessage=async ({data})=>{
+    if (data.type==='event') {
+      if (app.voice?.desk) app.desk.event(data.event)
+      return
+    }
+    if (data.type==='claim') {
+      if (focused() || !app.voice?.desk || !app.voice.stream || app.voice.stopped ||
+          data.name!==app.owner.name || data.connection!==app.owner.connection) return
+      const roster=app.desk.roster()
+      forwarded=roster.map(x=>x.owner.chat)
+      app.stop()
+      channel.postMessage({type:'grant',id:data.id,name:data.name,connection:data.connection,roster})
+    } else if (data.type==='grant' && claim && data.id===claim && focused() && !app.owner) {
+      claim=null
+      const owner=snapshot()
+      if (!owner.chat || data.name!==owner.name || data.connection!==owner.connection) return
+      await app.check()
+      if (app.voice?.desk && app.owner?.key===owner.key) {
+        forwarded=[]
+        app.desk.restore(data.roster)
+      }
+    }
+  }
+  return e=>{
+    if (app.voice?.desk) return app.desk.event(e)
+    if (!forwarded.includes(e.session_id) || e.replayed ||
+        !/^(message\.(start|complete)|subagent\.(start|complete)|background\.complete|(approval|clarify)\.(request|settled))$/.test(e.type)) return
+    const {type,session_id,profile,connectionId,seq,replayEpoch,replay_epoch}=e
+    const {status,prompt_id,partial,paused}=e.payload || {}
+    channel.postMessage({type:'event',event:{type,session_id,profile,connectionId,seq,replayEpoch,
+      replay_epoch,payload:{status,prompt_id,partial,paused}}})
+  }
 }
 
 export default {
@@ -958,15 +1316,25 @@ export default {
   register(ctx) {
     const app = session(ctx)
     const changed = () => {
-      if (app.owner && snapshot().key !== app.owner.key) app.stop()
-      app.work.refresh()
+      const next = snapshot()
+      if (app.voice && (app.owner.key!==next.key || app.owner.chat!==next.chat)) {
+        app.voice.moving = true
+        app.voice.silence()
+      }
+      clearTimeout(app.moving)
+      app.moving = setTimeout(app.follow,60)
     }
+    const receive = typeof BroadcastChannel==='function' && typeof window!=='undefined'
+      ? linkWindows(ctx,app,new BroadcastChannel('hermes-full-duplex:live'),window)
+      : e=>{ if (app.voice?.desk) app.desk.event(e) }
+    ctx.onEvent('*',receive)
+    ctx.setInterval?.(()=>app.desk.sync(true),4500)
+    ctx.register({id:'activity',area:CHAT_OVERLAY_AREA,render:()=>h(Glow,{app})})
     const atoms = [host.state.profile,host.state.focusedSessionId,host.state.focusedStoredSessionId,host.state.cwd,
       host.state.focusedSessionOwner,host.state.connectionId]
     const off = atoms.filter(Boolean).map(atom=>atom.subscribe(changed))
-    ctx.onDispose(()=>{ app.work.dispose(); app.stop(); off.forEach(fn=>fn()) })
+    ctx.onDispose(()=>{ app.stop(); off.forEach(fn=>fn()) })
     ctx.register({id:'voice',area:COMPOSER_AREAS.actions,render:()=>h(Controls,{app})})
-    ctx.register({id:'work',area:COMPOSER_AREAS.top,render:()=>h(WorkStrip,{app})})
     ctx.register({id:'speech',area:COMPOSER_AREAS.top,render:()=>h(Strip,{app})})
     ctx.registerSettingsPage({id:'settings',title:'Full Duplex',render:()=>h(Settings,{ctx,app})})
   }
