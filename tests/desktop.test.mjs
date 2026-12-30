@@ -69,3 +69,68 @@ test('stop while permission is pending releases a late stream', async () => {
   await pending
   assert.ok(stopped)
 })
+
+const { taskFrom } = Function(source.replace('export default','const plugin =')+'\nreturn {taskFrom}')()
+test('only an explicit request creates a task proposal',()=>{
+  assert.equal(taskFrom('Is this running in the background?'),null)
+  assert.equal(taskFrom('Work in the background: Compare A and B.'),'Compare A and B.')
+  assert.equal(taskFrom('In the background, compare the two plans.'),'compare the two plans.')
+})
+
+test('completion waits for a quiet gap and is marked only after playback', async () => {
+  const task={state:'completed'}
+  let play
+  const audio=globalThis.Audio
+  globalThis.Audio=class {play(){play=this}}
+  try {
+    const voice=new Voice({rest:async()=>({audio:'fixture'})},snapshot(),{},new Vocabulary(),()=>{})
+    voice.work={active:()=>task}
+    voice.stream={}
+    voice.show({state:'Listening'})
+    voice.detector.loud=1
+    voice.notice()
+    assert.equal(play,undefined)
+    voice.detector.loud=0
+    voice.notice()
+    voice.notice()
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.ok(play)
+    assert.ok(!task.announced)
+    play.onended()
+    assert.ok(task.announced)
+    assert.equal(voice.phase,'Listening')
+    assert.equal(voice.player,null)
+  } finally { globalThis.Audio=audio }
+})
+
+test('ending voice never cancels a worker', () => {
+  const requests=[]
+  const voice=new Voice({rest:async path=>requests.push(path)},snapshot(),{},new Vocabulary(),()=>{})
+  voice.id='audio'
+  voice.work={active:()=>({state:'running'})}
+  voice.stop()
+  assert.deepEqual(requests,['/cancel'])
+})
+
+test('an explicit request remains a proposal until confirmed',async()=>{
+  const events=[]
+  const voice=new Voice({rest:async path=>events.push(path)},snapshot(),{},new Vocabulary(),()=>{})
+  voice.work={propose:(_owner,goal)=>events.push(goal)}
+  await voice.answer('In the background, compare sizes.',0)
+  assert.deepEqual(events,['compare sizes.'])
+  assert.equal(voice.phase,'Listening')
+})
+
+test('an interrupted draft helps the correction but is never reported as heard', async () => {
+  const requests=[]
+  const ctx={rest:async (path,{body})=>{requests.push({path,body});throw Error('stop after observation')}}
+  const voice=new Voice(ctx,snapshot(),{},new Vocabulary(),()=>{})
+  voice.player={pause(){},removeAttribute(){}}
+  voice.draft='The Moon is slowly drifting away from Earth.'
+  voice.frame(new Int16Array(512).fill(2000))
+  voice.frame(new Int16Array(512).fill(2000))
+  await voice.answer('Wait, make it shorter.',voice.revision)
+  const body=requests.find(x=>x.path==='/reply').body
+  assert.match(body.interrupted,/Moon/)
+  assert.deepEqual(body.messages.map(x=>x.role),['user'])
+})

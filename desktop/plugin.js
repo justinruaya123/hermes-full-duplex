@@ -82,7 +82,7 @@ function snapshot() {
 }
 
 function preferences(ctx, profile) {
-  return {asr:'hermes', hints:true, talker:'', ...ctx.storage.get('voice.' + profile, {})}
+  return {asr:'hermes', voice:'hermes', hints:true, talker:'', ...ctx.storage.get('voice.' + profile, {})}
 }
 
 async function inspect(ctx, owner) {
@@ -113,12 +113,21 @@ function prepare(info, prefs) {
   if (!model || !provider || ['auto','default'].includes(provider) || (prefs.talker && !options.has(prefs.talker))) {
     throw Error('Choose an available conversation model in Full Duplex settings.')
   }
-  if (!status.tts || (prefs.asr === 'hermes' && !status.stt)) throw Error('Set up speech in Hermes settings first.')
+  if (prefs.asr === 'hermes' && status.missing?.includes('stt')) {
+    throw Error('Apple MLX is unavailable. Choose Local Whisper and a working voice in Full Duplex settings.')
+  }
+  if (prefs.voice !== 'mac' && status.missing?.includes('tts')) {
+    throw Error('Kokoro is unavailable. Choose macOS system voice in Full Duplex settings.')
+  }
+  if (prefs.voice === 'mac' && !status.mac) throw Error('macOS speech is unavailable.')
+  if (prefs.asr === 'whisper' && !status.whisper) throw Error('Local Whisper base is unavailable.')
+  if ((prefs.voice !== 'mac' && !status.tts) || (prefs.asr === 'hermes' && !status.stt)) throw Error('Set up speech in Hermes settings first.')
   if (prefs.asr === 'deepgram' && !status.deepgram) throw Error('Set DEEPGRAM_API_KEY in this Hermes profile.')
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
-  const recognition = {hermes:status.stt, deepgram:'Deepgram Nova-3', parakeet:'Local Parakeet · English only'}[prefs.asr]
+  const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', parakeet:'Local Parakeet · English only'}[prefs.asr]
   const hints = prefs.asr === 'deepgram' && prefs.hints
-  return {...prefs, provider, model, hints, recognition, tts:status.tts}
+  return {...prefs, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
+    workerProvider:info.provider,workerModel:info.model}
 }
 
 function encode(frames) {
@@ -135,7 +144,8 @@ class Voice {
   queued = 0
   chain = Promise.resolve()
   constructor(ctx, owner, prefs, vocabulary, show) {
-    Object.assign(this, {ctx, owner, prefs, vocabulary, show})
+    Object.assign(this, {ctx, owner, prefs, vocabulary})
+    this.show = value => { this.phase = value.state; show(value) }
   }
   current(revision = this.revision) {
     return !this.stopped && this.revision === revision && snapshot().key === this.owner.key
@@ -163,6 +173,7 @@ class Voice {
       this.node.port.onmessage = event => this.frame(event.data)
       this.input.connect(this.node).connect(audio.destination)
       this.show({state:'Listening'})
+      this.notice()
     } catch {
       if (this.current()) this.stop('Check microphone access and audio support in Hermes Desktop.')
     }
@@ -201,11 +212,16 @@ class Voice {
     for (const sample of frame) power += sample * sample
     const event = this.detector.frame(Math.sqrt(power/frame.length)/32768)
     if (this.player && event === 'duck') this.player.volume = 0.06
-    if (this.player && event === 'resume') this.player.volume = 1
+    if (event === 'resume') {
+      if (this.player) this.player.volume = 1
+      else this.notice()
+    }
     if (!this.turn) {
       this.pre.push(frame)
       if (this.pre.length > 8) this.pre.shift()
       if (event !== 'start') return
+      if (this.draft) this.interrupted = this.draft
+      this.draft = null
       this.silence()
       this.show({state:'Listening'})
       this.turn = {frames:this.pre, n:0, rev:++this.revision, sequence:0}
@@ -239,36 +255,151 @@ class Voice {
     if (!end) return
     this.id = null
     if (!this.current(turn.rev)) return
-    if (!data.text?.trim()) return this.show({state:'Listening'})
+    if (!data.text?.trim()) { this.show({state:'Listening'}); this.notice(); return }
     this.answer(data.text.trim(), turn.rev)
   }
   async answer(text, revision) {
     const {provider,model} = this.prefs
+    const interrupted = this.interrupted
+    this.interrupted = null
+    const goal = taskFrom(text)
+    if (goal && this.work) {
+      const ok = this.work.propose(this.owner,goal,this.prefs)
+      this.show({state:'Listening',caption:ok ? '' : 'Finish or dismiss the current task first.'})
+      return
+    }
+    const job = this.work?.active()
     this.history = [...this.history.slice(-6), {role:'user',content:text}]
     if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
-    let error = 'The conversation model did not answer. Check Full Duplex settings.'
+    const task = job && job.state!=='proposal' ?
+      {state:job.state, finding:job.finding || '', result:(job.result || '').slice(0,1500)} : null
     try {
-      const reply = await this.post('/reply', {provider,model,messages:this.history})
+      const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted})
       if (!this.current(revision)) return
-      const message = {role:'assistant',content:reply.text}
-      error = 'Playback failed. Check your Hermes voice settings.'
-      const result = await this.post('/speak', message)
+      await this.speak(reply.text, revision)
+    } catch {
+      if (this.current(revision)) this.stop('The conversation model did not answer. Check Full Duplex settings.')
+    }
+  }
+  notice() {
+    const job = this.work?.active()
+    if (!this.current() || !this.stream || !job || job.state !== 'completed' || job.announced ||
+        this.turn || this.detector.loud || this.player || this.phase !== 'Listening') return
+    this.speak('Your background task is complete.', this.revision, job)
+  }
+  async speak(text, revision, notice=null) {
+    this.draft = notice ? null : text
+    this.show({state:'Preparing audio'})
+    try {
+      const message = {role:'assistant',content:text}
+      const result = await this.post('/speak', {...message,voice:this.prefs.voice || 'hermes'})
       if (!this.current(revision)) return
       const player = this.player = new Audio(result.audio)
       player.onended = () => {
         if (!this.current(revision)) return
-        if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, reply.text)
-        this.history.push(message)
+        this.draft = null
+        if (notice) notice.announced = true
+        else {
+          if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
+          this.history.push(message)
+        }
         this.player = null
         this.show({state:'Listening'})
+        this.notice()
       }
-      player.onerror = () => { if (this.current(revision)) this.stop(error) }
-      this.show({state:'Speaking', caption:reply.text})
+      player.onerror = () => { if (this.current(revision)) this.stop('Playback failed. Check the selected voice.') }
+      this.show({state:'Speaking', caption:text})
       await player.play()
     } catch {
-      if (this.current(revision)) this.stop(error)
+      if (this.current(revision)) this.stop('Playback failed. Check the selected voice.')
     }
   }
+}
+
+function taskFrom(text) {
+  const match = text.trim().match(/^(?:please\s+)?(?:work\s+|run(?: this)?\s+)?in (?:the )?background[,:.\s-]+(.+)$/i)
+  return match?.[1].trim() || null
+}
+
+const working = job => ['starting','running','stopping','disconnected'].includes(job?.state)
+
+// A background handle outlives microphone permission. Poll only its owning chat.
+function background(ctx, app) {
+  const byChat = new Map()
+  let timer
+  let disposed = false
+  const active = () => byChat.get(snapshot().key)
+  function refresh() {
+    if (disposed) return
+    clearTimeout(timer)
+    app.show({...app.state})
+    const job = active()
+    if (working(job) && !job.busy && job.state !== 'disconnected') {
+      timer = setTimeout(() => update(job,'/progress'), 750)
+    }
+    app.voice?.notice()
+  }
+  async function update(job, path) {
+    if (!job || disposed || active() !== job || job.busy) return
+    if (path === '/work' && job.state !== 'proposal') return
+    job.busy = true
+    const {chat,nonce,model,provider,goal} = job
+    const body = path === '/work' ? {chat,nonce,goal,model,provider,confirmed:true} : {chat,nonce}
+    if (path === '/work') job.state = 'starting'
+    if (path === '/stop-work') job.state = 'stopping'
+    refresh()
+    try {
+      const result = await ctx.rest(path, {method:'POST',body,timeoutMs:45000})
+      if (job.id && job.id !== result.id) throw Error('Task changed')
+      Object.assign(job,result)
+    } catch {
+      job.state = 'disconnected'
+    } finally {
+      job.busy = false
+      refresh()
+    }
+  }
+  return {
+    active, refresh, update,
+    propose(owner, goal, prefs) {
+      if (owner.key !== snapshot().key || active()) return false
+      if (byChat.size >= 32) return false
+      byChat.set(owner.key,{goal,chat:owner.chat,nonce:crypto.randomUUID(),state:'proposal',
+        provider:prefs.workerProvider,model:prefs.workerModel})
+      refresh()
+      return true
+    },
+    dismiss(job) {
+      if (active() === job && !working(job)) byChat.delete(snapshot().key)
+      refresh()
+    },
+    dispose() { disposed=true; clearTimeout(timer); byChat.clear() }
+  }
+}
+
+function WorkStrip({app}) {
+  useVoice(app)
+  const task = app.work.active()
+  if (!task) return null
+  const {state,goal,result,finding,model} = task
+  const label = {
+    proposal: 'Run in the background with ' + model + '?',
+    starting:'Starting task…', running: finding || 'Working in the background',
+    completed:'Task complete', cancelled:'Task cancelled', stopping:'Stopping task…',
+    failed:'Task failed', lost:'Task unavailable', disconnected:'Cannot check task status'
+  }[state]
+  const button = (name, path) => h(Button,{size:'sm',variant:'ghost',
+    onClick:()=>path ? app.work.update(task,path) : app.work.dismiss(task)},name)
+  return h('div',{style:{padding:'6px 12px',fontSize:13}},
+    h('div',{style:{display:'flex',gap:6,alignItems:'center'}},
+      h('span',{role:'status',style:{flex:1}},label),
+      state==='proposal' && button('Run','/work'),
+      state==='running' && button('Cancel task','/stop-work'),
+      state==='disconnected' && button('Check again','/progress'),
+      !working(task) && button(state==='proposal'?'Cancel':'Dismiss')),
+    state==='proposal' && h('div',{style:{maxHeight:120,overflow:'auto'}},goal),
+    result && h('details',null,h('summary',{style:{cursor:'pointer'}},'View result'),
+      h('div',{style:{whiteSpace:'pre-wrap',maxHeight:190,overflow:'auto'}},result)))
 }
 
 function Settings({ctx, app}) {
@@ -306,12 +437,15 @@ function Settings({ctx, app}) {
       ['', 'Use chat model' + (info?.model ? ' · ' + info.model : '')], ...(info?.options ?? [])]),
     select('Recognition','asr',[
       ['hermes','Hermes' + (info?.status.stt ? ' · ' + info.status.stt : '')],
+      ['whisper','Local Whisper · English'],
       ['deepgram','Deepgram Nova-3 · English and Tagalog'],
       ['parakeet','Local Parakeet · English only']]),
     prefs.asr === 'deepgram' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.hints,onChange:e=>save('hints',e.target.checked)}),
       ' Send up to 12 recent project terms to Deepgram'),
-    h('div',null,'Playback · ' + (info?.status.tts || 'Hermes voice settings')),
+    select('Playback','voice',[
+      ['hermes','Hermes' + (info?.status.tts ? ' · ' + info.status.tts : '')],
+      ['mac','macOS system voice']]),
     warning && h('p',{role:'alert'},warning),
     h('div',null,h(Button,{variant:'outline',size:'sm',onClick:()=>app.vocabulary.clear(snapshot().scope)},
       'Clear project terms')))
@@ -381,9 +515,11 @@ function session(ctx) {
       if (!app.state.offer || snapshot().key !== app.owner?.key) return app.stop()
       const voice = app.voice = new Voice(ctx,app.owner,app.state.offer,app.vocabulary,value=>app.show(value))
       app.show({state:'Connecting microphone…'})
+      voice.work = app.work
       voice.listen()
     }
   }
+  app.work = background(ctx,app)
   return app
 }
 
@@ -393,11 +529,13 @@ export default {
     const app = session(ctx)
     const changed = () => {
       if (app.owner && snapshot().key !== app.owner.key) app.stop()
+      app.work.refresh()
     }
     const atoms = [host.state.profile,host.state.focusedSessionId,host.state.cwd,host.state.connectionId]
     const off = atoms.filter(Boolean).map(atom=>atom.subscribe(changed))
-    ctx.onDispose(()=>{ app.stop(); off.forEach(fn=>fn()) })
+    ctx.onDispose(()=>{ app.work.dispose(); app.stop(); off.forEach(fn=>fn()) })
     ctx.register({id:'voice',area:COMPOSER_AREAS.actions,render:()=>h(Controls,{app})})
+    ctx.register({id:'work',area:COMPOSER_AREAS.top,render:()=>h(WorkStrip,{app})})
     ctx.register({id:'speech',area:COMPOSER_AREAS.top,render:()=>h(Strip,{app})})
     ctx.registerSettingsPage({id:'settings',title:'Full Duplex',render:()=>h(Settings,{ctx,app})})
   }

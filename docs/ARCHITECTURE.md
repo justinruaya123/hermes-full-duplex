@@ -43,7 +43,7 @@ flowchart LR
 
 **Architecture v1.** D8–D10 supersede the earlier Freefall-first plan. Agreed decisions define the product. Proposed methods and timing targets still require validation.
 
-**Current evidence.** At `f221584` the plugin repository contains a README and an ignore file. The conversations are examples. No voice session, Hermes job or device action has been verified in this plugin.
+**Preview 0.2.0.** D9 now includes offline Whisper and an optional macOS voice. D10 uses a confirmed, tool-free Hermes child. The remaining diagrams describe product goals. See the [verification record](https://github.com/justinruaya123/hermes-full-duplex/blob/main/docs/VOICE_TRIALS.md) for exactly which paths were exercised.
 
 ### R18 · First release
 
@@ -69,7 +69,7 @@ flowchart TD
     Mic["Microphone with playback reference"] --> Local["Local VAD and echo handling"]
     Local --> Verify{"Local speaker and addressee check"}
     Verify -->|Unknown| Hold
-    Verify -->|Eligible| ASR["Hermes, Deepgram or local Parakeet"]
+    Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper or Parakeet"]
     Terms["Scoped project vocabulary"] -.-> ASR
     ASR --> Partial["Revisable transcript"]
     Partial --> Gate{"Owner, addressee and complete turn?"}
@@ -133,6 +133,8 @@ flowchart TD
 ## Background work
 
 ### D10 · Keep the conversation available
+
+**Implemented subset.** “In the background, …” proposes a goal after final recognition. Run confirms the exact text and model. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. Completion waits for an idle playback boundary. The card survives stopping voice in the same window. Durable transcript integration, general task routing and steering are future work.
 
 ```mermaid
 sequenceDiagram

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
 
 from fastapi import HTTPException
+
 from dashboard import plugin_api as api
 
 
@@ -22,8 +23,13 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
     def test_partial_is_never_committed(self):
         stream = api.Deepgram([])
         for text, final in [("noise", False), ("Hello", True), ("you", False)]:
-            stream.accept({"type": "Results", "is_final": final,
-                           "channel": {"alternatives": [{"transcript": text}]}})
+            stream.accept(
+                {
+                    "type": "Results",
+                    "is_final": final,
+                    "channel": {"alternatives": [{"transcript": text}]},
+                }
+            )
         self.assertEqual(stream.text, "Hello")
 
     def test_pcm_format(self):
@@ -32,8 +38,10 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(audio.getparams()[:4], (1, 2, 16000, 320))
 
     async def test_missing_local_never_opens_network(self):
-        with patch.object(api, "local_ready", return_value=False), \
-                patch.object(api.Deepgram, "open") as cloud:
+        with (
+            patch.object(api, "local_ready", return_value=False),
+            patch.object(api.Deepgram, "open") as cloud,
+        ):
             with self.assertRaises(HTTPException):
                 await api.start(api.Start(asr="parakeet"))
             cloud.assert_not_called()
@@ -78,17 +86,24 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
             received.append(socket.request.headers["Authorization"])
             received.append(await socket.recv())
             for text, final in [("wrong", False), ("one", True), ("two", True)]:
-                await socket.send(json.dumps({
-                    "type": "Results", "is_final": final,
-                    "channel": {"alternatives": [{"transcript": text}]},
-                }))
+                await socket.send(
+                    json.dumps(
+                        {
+                            "type": "Results",
+                            "is_final": final,
+                            "channel": {"alternatives": [{"transcript": text}]},
+                        }
+                    )
+                )
             received.append(await socket.recv())
             await socket.send(json.dumps({"type": "Metadata"}))
 
         async with serve(deepgram, "127.0.0.1", 0) as server:
             port = server.sockets[0].getsockname()[1]
-            with patch.object(api, "deepgram_key", return_value="fixture"), \
-                    patch.object(api, "deepgram_url", return_value=f"ws://127.0.0.1:{port}"):
+            with (
+                patch.object(api, "deepgram_key", return_value="fixture"),
+                patch.object(api, "deepgram_url", return_value=f"ws://127.0.0.1:{port}"),
+            ):
                 turn = await api.start(api.Start(asr="deepgram"))
                 packet = api.Packet(id=turn["id"], sequence=0, audio="AAA=", end=True)
                 self.assertEqual(await api.chunk(packet), {"text": "one two"})
@@ -105,6 +120,26 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(api.turns)
 
     def test_disabled_plugin_cannot_use_provider(self):
-        with patch("hermes_cli.config.load_config_readonly", return_value={"plugins": {"enabled": []}}):
+        with patch(
+            "hermes_cli.config.load_config_readonly", return_value={"plugins": {"enabled": []}}
+        ):
             with self.assertRaises(HTTPException):
                 api.require_enabled()
+
+    async def test_offline_recognition_stays_local(self):
+        with (
+            patch.object(api, "cached_model", return_value=None),
+            patch.object(api.Deepgram, "open") as cloud,
+        ):
+            with self.assertRaises(HTTPException):
+                await api.start(api.Start(asr="whisper"))
+            cloud.assert_not_called()
+        self.assertFalse(api.turns)
+
+    async def test_selected_system_voice_cannot_fall_through(self):
+        with patch.object(
+            api, "system_speech", return_value="data:audio/wav;base64,test"
+        ) as speech:
+            result = await api.speak(api.Speech(role="assistant", content="Hello", voice="mac"))
+            speech.assert_called_once_with("Hello")
+            self.assertEqual(result["audio"], "data:audio/wav;base64,test")
