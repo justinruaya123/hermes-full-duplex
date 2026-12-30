@@ -151,7 +151,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 </tbody>
 </table>
 <h3 id="the-working-agreement">The working agreement</h3>
-<p><strong>Agreed.</strong> The talker can spot improvements, ask a quick question and guide the running task. Hermes investigates and executes. A hard task runs in a Hermes subagent that reports useful findings while it works. The user hears one voice throughout.</p>
+<p><strong>Agreed.</strong> The talker can present a short decision from the current thread and relay the user’s answer. Hermes investigates and executes. A hard task runs in a Hermes subagent that reports useful findings while it works. The user hears one voice throughout.</p>
 <p><strong>Example.</strong> You ask for a cost comparison. The worker discovers that one quote omits delivery. At the next pause Hermes asks, “One quote leaves out delivery. Include it in both totals?” A yes updates the same comparison. A no keeps the original scope. The user can also say, “Show both totals.” No reply leaves the proposed change unapproved.</p>
 <h3 id="scope-and-decision-record">Scope and decision record</h3>
 <p><strong>Agreed.</strong> Build one installable plugin in <a href="https://github.com/justinruaya123/hermes-full-duplex">hermes-full-duplex</a>. Adapt ME3’s duplex techniques. Keep model choices independent. Neither Gemini Live nor OpenAI Realtime is required.</p>
@@ -210,7 +210,9 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
     Gate --&gt;|Verified| Reply[&quot;Foreground reply or approved handoff&quot;]
     Reply --&gt; Speech[&quot;One speech scheduler&quot;]
     Speech --&gt; Device[&quot;Cancelable playback&quot;]
-    Device --&gt;|Played prefix only| History[&quot;Spoken history&quot;]
+    Device --&gt;|Reported boundary or unknown| Marker[&quot;Playback marker&quot;]
+    Marker --&gt; History[&quot;Quick exchange in the owning thread&quot;]
+    Reply --&gt;|Complete quick answer| History
     Local -.-&gt;|Quiet immediately on likely overlap| Speech</code></pre>
 <p><strong>Implemented in 0.2.1.</strong> Validate the local profile and model before asking for microphone access. When both speech selections follow Hermes and Apple workers are missing, offer <strong>Use once</strong> only when English Whisper and macOS synthesis are available. It changes no saved preferences. Switching chats ends capture and invalidates late output. A completed “Stop talking” utterance ends the reply quietly. Speaker and addressee verification remain P3 work.</p>
 <p><strong>Design.</strong> Keep one capture and playback loop per active voice session.</p>
@@ -292,15 +294,20 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
     par Continue the conversation
         U-&gt;&gt;P: What is ten percent of fifty?
         P--&gt;&gt;U: Five.
+        P-&gt;&gt;C: Save quick exchange without submitting a prompt
     and Keep the full result in chat
         S--&gt;&gt;C: Findings
         C--&gt;&gt;P: Public report
         P-&gt;&gt;P: Prepare a spoken summary asynchronously
     end
     P--&gt;&gt;U: One quote excludes delivery. Include it in both?
-    U-&gt;&gt;P: Include it in both.
-    P-&gt;&gt;C: Include it in both.
-    C-&gt;&gt;S: Steer if still running and appropriate
+    U-&gt;&gt;P: Yes.
+    P-&gt;&gt;C: Yes, only for the current spoken decision
+    alt Parent can steer
+        C-&gt;&gt;S: Pass user guidance
+    else Child has already finished
+        P--&gt;&gt;U: Check whether the change made it in
+    end
     Note over P,S: Interrupting playback leaves the task running.</code></pre>
 <p>The installed Hermes Live policy sends substantive questions to the thread. Here the same talker also handles reliable short answers using the selected provider. One speaker waits for a pause. An approval or clarification takes priority. The child roster signals activity. Only public parent replies supply spoken facts. Simple replies can go straight to speech. For technical results the same talker explains the outcome in plain words, with equations and logs left in the thread. A newer result supersedes a pending summary. Changing chats discards that chat’s spoken context. Other visited chats can signal an update by name. The selected thread can recover missed replies from its recent transcript while work is active.</p>
 <p><strong>Design.</strong> Local Hermes owns work, tools, memory and artifacts. The plugin tracks the association with the voice session. Prove that a supported Hermes path can submit, observe, revise and cancel work without blocking a second user turn. A plugin-owned coroutine alone cannot guarantee survival after unload. If the host lacks a required operation, expose the limitation and revisit that operation before adding another scheduler.</p>
@@ -351,6 +358,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 </tr>
 </tbody>
 </table>
+<p>P4 in the local build. Quick exchanges append as one pair after playback ends or is interrupted. The chat retains all generated words and marks the reported word, elapsed time or unknown position. During playback the remaining caption fades when a word boundary is available. Native summaries keep their own temporary marker. The writer defers when Hermes owns the turn and refuses a different profile. A bounded in-memory queue cannot guarantee delivery after quitting.</p>
 <h3 id="r38--proactive-suggestions-and-steering">R38 · Proactive suggestions and steering</h3>
 <p><strong>Agreed.</strong> The talker can use what you said and what Hermes has already verified. It can suggest a better approach and pass along refinements within the existing task. Hermes owns searches, files, tools, computer use and all execution.</p>
 <p><strong>One decision at a time.</strong> For an in-scope improvement such as sorting the requested comparison by total cost, keep going. If an improvement changes scope, ask one short question with a natural yes or no. Use a short choice only if needed. Bind the answer to that proposal, task and revision. A vague acknowledgment, silence or an answer from another chat cannot approve it. A separate action approval still applies to a consequential operation.</p>
@@ -426,6 +434,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 </table>
 <p><strong>Source check.</strong> Freefall <code>07f9462</code> has a <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/decide/__init__.py">decider registry</a> with offline rules and model providers. Its <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/live/agent.py#L1141-L1173">Live agent</a> checks screen questions with the decider and delegates tasks to its own planner. I found no built-in route to Hermes. Its <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/decide/addressed.py#L1">offline addressee rules</a> target English.</p>
 <p><strong>Proposed experiment.</strong> See R35 for three routing policies. Give the optional classifier only verified text and necessary task labels. All three policies must work without Freefall.</p>
+<p>P5 in the local build. The same talker remains the baseline. Clear build, review and test commands have an optional direct path to the selected chat. Anonymous timings distinguish idle and busy cases. A playback-start callback measures the first quick response. Acknowledgments and notices stay outside that measurement. Use the controlled probe for routing accuracy and the Mac for acoustic tests.</p>
 <h3 id="r26--chat-history-and-interruption-markers">R26 · Chat history and interruption markers</h3>
 <p><strong>Agreed.</strong> Save committed user words and Hermes’ full answer in the owning chat. Mark where playback was interrupted. Keep the complete available text distinct from what was heard.</p>
 <p><strong>Agreed.</strong> If you interrupt playback, finish writing the answer silently unless your correction replaces it. Fade unplayed text so the speaking position is visible. A stopped or superseded reply cannot start speaking again on its own.</p>
@@ -708,13 +717,13 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 </tr>
 <tr>
 <td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/5">P4</a></td>
-<td>Steer tasks and keep spoken and written answers aligned</td>
-<td>Exercise steering that lands and steering that misses. A routine update stays quiet. A correction invalidates old output. Switching chats cannot leak speech or permissions.</td>
+<td>Keep voice replies, corrections and native chat in sync</td>
+<td>Test a correction that lands and one that arrives late. Check the parent’s actual result, a quiet progress update, an interrupted reply, one saved exchange and a decision across a chat switch.</td>
 </tr>
 <tr>
 <td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/6">P5</a></td>
-<td>Select the fastest accurate routing configuration</td>
-<td>Use held-out matched trials. Report p50/p95, error rates, memory and failures. Accept an optimization only if correctness holds. Consider Rust only for a measured local bottleneck.</td>
+<td>Measure and improve one talker’s routing and response time</td>
+<td>Compare matched English and Taglish turns with cold and warm starts, idle and busy chats. Require preserved correct cases, no failed or unsafe routes and lower p95 to useful playback before changing defaults.</td>
 </tr>
 <tr>
 <td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/7">P6</a></td>

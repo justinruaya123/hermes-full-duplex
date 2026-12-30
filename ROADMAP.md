@@ -28,17 +28,21 @@ Add local speaker enrollment, addressee checks, echo handling, idle resume and a
 
 **Exit check.** Test English and Taglish on built-in speakers and mic. Record paired false stops, missed overlaps, false accepts, dropped audio and tail latency while the worker is busy. Include rare-term recall, false insertions, negative controls, code-switch boundaries, project isolation and vocabulary expiry.
 
-## [P4 · Steer tasks and keep spoken and written answers aligned](https://github.com/justinruaya123/hermes-full-duplex/issues/5)
+## [P4 · Keep voice replies, corrections and native chat in sync](https://github.com/justinruaya123/hermes-full-duplex/issues/5)
 
-Add attributed guidance, short decisions, intermediate findings, a summarized spoken answer and playback markers.
+**In progress.** P2 already provides verbatim chat handoff, native subagents and asynchronous summaries. P4 saves quick voice exchanges through the Hermes message store. Display playback boundaries when available, keep routine interim messages quiet, bind a short answer to a recent spoken question, and surface uncertainty when a correction races a child completion.
 
-**Exit check.** Exercise steering that lands and steering that misses. A routine update stays quiet. A correction invalidates old output. Switching chats cannot leak speech or permissions.
+**Exit check.** Test a correction that lands and one that arrives late. Check the parent’s actual result, a quiet progress update, an interrupted reply, one saved exchange and a decision across a chat switch.
 
-## [P5 · Select the fastest accurate routing configuration](https://github.com/justinruaya123/hermes-full-duplex/issues/6)
+**Remaining.** Verify in Desktop on a real child. Test long busy turns and disconnection during a deferred save. Keep generated suggestions separate from actual user direction. Require reliable attribution before introducing automatic steering advice.
 
-Compare the fast talker alone with optional decision providers. Use the Hermes catalog. Time each stage and include cold start, idle and worker contention.
+## [P5 · Measure and improve one talker’s routing and response time](https://github.com/justinruaya123/hermes-full-duplex/issues/6)
 
-**Exit check.** Use held-out matched trials. Report p50/p95, error rates, memory and failures. Accept an optimization only if correctness holds. Consider Rust only for a measured local bottleneck.
+**In progress.** Keep one configured talker. Compare its own routing with an optional local shortcut for explicit work. Measure endpoint delay, final recognition, routing and audio startup separately. Never count acknowledgments as a useful reply. See [measurements](docs/VOICE_TRIALS.md#p4-and-p5-on-mac).
+
+**Exit check.** Compare matched English and Taglish turns with cold and warm starts, idle and busy chats. Require preserved correct cases, no failed or unsafe routes and lower p95 to useful playback before changing defaults.
+
+**Remaining.** Profile the fixed endpoint wait and provider startup. Match native answers to their originating requests before reporting end-to-end timings for queued work. Keep the shortcut opt-in. Revisit another classifier or Rust only if the measurements justify it.
 
 ## [P6 · Qualify Hermes Computer Use independently](https://github.com/justinruaya123/hermes-full-duplex/issues/7)
 

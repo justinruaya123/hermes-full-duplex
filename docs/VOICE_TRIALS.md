@@ -134,3 +134,31 @@ The configured Qwen model received five text requests through the Python reply h
 A second check loaded the installed Desktop module and the installed Python handler together. A simulated composer and public chat events exercised the real Qwen provider. Capturing the words destined for playback confirmed a direct answer, one original website request, one acknowledgment and three short reports. The equation came through as “The equation x squared equals four has two solutions, positive two and negative two.” This check used no microphone, speakers or real task execution.
 
 **Repeat on the Mac.** Ask for a short comparison in the background. Check the original transcript and the parent’s actual decision. While work is running, ask a simple question, say “mm-hmm” and then “Wait, make it shorter.” Verify that only the correction ends playback. Check the spoken summary against the public result, the owner glow and the surviving job. Repeat with an approval pending and with a different project selected. Acoustic acceptance for this revision remains open.
+
+## P4 and P5 on Mac
+
+Desktop build `b7c66ff` and backend `9185e48`, Hermes Desktop `a6a7059`. The installed plugin and Desktop files match the tested source. The isolated suites passed 92 JavaScript and 50 Python tests with zero skips. Desktop showed Qwen as talker, Nemotron English recognition, local term correction, Voice ID and macOS playback. The optional additional shortcuts were off.
+
+**P4 evidence.** The installed Desktop module and Python handler produced a real Qwen response to a disposable question. A simulated word boundary and interruption wrote exactly one user row and one complete assistant row with a marker to a temporary Hermes store. No second prompt was sent. Other tests used event fixtures for a stale completion, an unanswered decision, a short answer after a chat switch, and a late playback callback. A separate store test held the real conversation lease and verified the refusal, release and subsequent save.
+
+The composer confirms that the addressed surface claimed the words. It cannot establish that a particular child consumed them. The current code uses available turn and child IDs and warns on a possible miss. A public question must finish playback before a short answer can return to the same chat for up to 30 seconds. Only native controls can grant approvals. The queue holds up to 24 saves in memory and retries explicit busy refusals for about five minutes per exchange. Quit, profile change or prolonged contention can prevent a save. Strict proof of steering, assistant-authored suggestions, busy-chat refresh and physical word alignment remain open.
+
+**P5 evidence.** One synthetic set of 32 text prompts was evaluated twice, alternating policy order per case. The reference calls the configured Qwen talker on every case. The candidate first applies the Desktop routing helper including its optional shortcuts. The reference differs from the installed defaults, which already send obvious project and background requests straight to Hermes. Each scored prompt requested only a destination. The provider received the prompt without its label. No work was submitted. No worker was launched by the probe. Other machine activity was uncontrolled.
+
+| Language | Policy | Correct routes | Errors | Median correct decision |
+| --- | --- | ---: | ---: | ---: |
+| English | Talker | 22/24 | 2 | 140.0 ms |
+| English | Direct rules plus talker | 23/24 | 1 | 131.4 ms |
+| Taglish | Talker | 8/8 | 0 | 128.8 ms |
+| Taglish | Direct rules plus talker | 8/8 | 0 | 126.4 ms |
+
+First handler call 2.214 s. No request failures. Python process peak resident memory was about 193 MiB, excluding Node, Desktop and model hosting. Both policies sent a simple version control question to chat. The model-only run also routed a general testing question there. Model variability may explain the difference. Each policy has fewer than 100 correct results per language, so p95 is withheld. This is a routing smoke test. It provides no acoustic, answer-quality or Taglish recognition evidence.
+
+**Repeat the probe** from the checkout with Node available, the Hermes Python environment and an explicitly configured provider. The provider receives the synthetic prompts in `experiments/route_cases.tsv`. Use anonymous setup labels. The report contains numeric case IDs and metrics.
+
+```sh
+python -m experiments.route_probe "$PROVIDER" "$MODEL" --setup mac1 > /tmp/duplex-routing.jsonl
+python -m experiments.routes < /tmp/duplex-routing.jsonl
+```
+
+**Next controlled run.** Use new held-out prompts in both languages, paired by case, startup and worker load. Compare current defaults against the opt-in switch directly. Test ASR and playback on built-in speakers and mic. Record a genuine correction, an unrelated backchannel, a lost steering race and an approval. The local detector presently waits for 22 quiet frames of 512 samples at 16 kHz, nominally 704 ms. Trial a shorter wait against hesitation and false endpoint rates before changing it. The settings report measures the last loud frame to the first quick playback callback, excluding acknowledgment and mixed notices. It cannot prove audible playback or a native task’s end-to-end delay.

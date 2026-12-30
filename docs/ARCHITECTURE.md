@@ -32,7 +32,7 @@ flowchart LR
 
 ### The working agreement
 
-**Agreed.** The talker can spot improvements, ask a quick question and guide the running task. Hermes investigates and executes. A hard task runs in a Hermes subagent that reports useful findings while it works. The user hears one voice throughout.
+**Agreed.** The talker can present a short decision from the current thread and relay the user’s answer. Hermes investigates and executes. A hard task runs in a Hermes subagent that reports useful findings while it works. The user hears one voice throughout.
 
 **Example.** You ask for a cost comparison. The worker discovers that one quote omits delivery. At the next pause Hermes asks, “One quote leaves out delivery. Include it in both totals?” A yes updates the same comparison. A no keeps the original scope. The user can also say, “Show both totals.” No reply leaves the proposed change unapproved.
 
@@ -80,7 +80,9 @@ flowchart TD
     Gate -->|Verified| Reply["Foreground reply or approved handoff"]
     Reply --> Speech["One speech scheduler"]
     Speech --> Device["Cancelable playback"]
-    Device -->|Played prefix only| History["Spoken history"]
+    Device -->|Reported boundary or unknown| Marker["Playback marker"]
+    Marker --> History["Quick exchange in the owning thread"]
+    Reply -->|Complete quick answer| History
     Verify -.->|Verified Nemotron interruption| Speech
 ```
 
@@ -161,15 +163,20 @@ sequenceDiagram
     par Continue the conversation
         U->>P: What is ten percent of fifty?
         P-->>U: Five.
+        P->>C: Save quick exchange without submitting a prompt
     and Keep the full result in chat
         S-->>C: Findings
         C-->>P: Public report
         P->>P: Prepare a spoken summary asynchronously
     end
     P-->>U: One quote excludes delivery. Include it in both?
-    U->>P: Include it in both.
-    P->>C: Include it in both.
-    C->>S: Steer if still running and appropriate
+    U->>P: Yes.
+    P->>C: Yes, only for the current spoken decision
+    alt Parent can steer
+        C->>S: Pass user guidance
+    else Child has already finished
+        P-->>U: Check whether the change made it in
+    end
     Note over P,S: Interrupting playback leaves the task running.
 ```
 
@@ -188,6 +195,8 @@ The installed Hermes Live policy sends substantive questions to the thread. Here
 | Worker sends a finding | Refresh the owning chat and the talker’s task context | No automatic speech, action or change of focus |
 | Worker finishes | Save its result and update the visible status | Pending user speech defers any spoken offer |
 | Voice disconnects | Release queues and media resources | Reattach by job identity without resubmitting |
+
+P4 in the local build. Quick exchanges append as one pair after playback ends or is interrupted. The chat retains all generated words and marks the reported word, elapsed time or unknown position. During playback the remaining caption fades when a word boundary is available. Native summaries keep their own temporary marker. The writer defers when Hermes owns the turn and refuses a different profile. A bounded in-memory queue cannot guarantee delivery after quitting.
 
 ### R38 · Proactive suggestions and steering
 
@@ -236,6 +245,8 @@ When a question ends that sentence, blend the notice naturally into the answer. 
 **Source check.** Freefall `07f9462` has a [decider registry](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/decide/__init__.py) with offline rules and model providers. Its [Live agent](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/live/agent.py#L1141-L1173) checks screen questions with the decider and delegates tasks to its own planner. I found no built-in route to Hermes. Its [offline addressee rules](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/src/freefall/decide/addressed.py#L1) target English.
 
 **Proposed experiment.** See R35 for three routing policies. Give the optional classifier only verified text and necessary task labels. All three policies must work without Freefall.
+
+P5 in the local build. The same talker remains the baseline. Clear build, review and test commands have an optional direct path to the selected chat. Anonymous timings distinguish idle and busy cases. A playback-start callback measures the first quick response. Acknowledgments and notices stay outside that measurement. Use the controlled probe for routing accuracy and the Mac for acoustic tests.
 
 ### R26 · Chat history and interruption markers
 
@@ -427,8 +438,8 @@ The [full-duplex research index](https://github.com/Ruiqi-Yan/Awesome-Full-Duple
 | [P1](https://github.com/justinruaya123/hermes-full-duplex/issues/2) | Complete an interruptible voice exchange | Speak a real question, hear a response, stop it and ask a correction. Verify unavailable providers, explicit consent, no stale playback and immediate microphone release. Confirm the active vocabulary scope and destination. Never dispatch partial words or interpret an ASR endpoint as authorization. |
 | [P2](https://github.com/justinruaya123/hermes-full-duplex/issues/3) | Talk while one real Hermes subagent works | With Freefall absent, interrupt a reply and finish a second exchange before the child finishes. Preserve the child ID, verify the result and test explicit cancellation separately. This is the minimum usable prototype. |
 | [P3](https://github.com/justinruaya123/hermes-full-duplex/issues/4) | Tune turn detection and voice ownership on Mac | Test English and Taglish on built-in speakers and mic. Record paired false stops, missed overlaps, false accepts, dropped audio and tail latency while the worker is busy. Include rare-term recall, false insertions, negative controls, code-switch boundaries, project isolation and vocabulary expiry. |
-| [P4](https://github.com/justinruaya123/hermes-full-duplex/issues/5) | Steer tasks and keep spoken and written answers aligned | Exercise steering that lands and steering that misses. A routine update stays quiet. A correction invalidates old output. Switching chats cannot leak speech or permissions. |
-| [P5](https://github.com/justinruaya123/hermes-full-duplex/issues/6) | Select the fastest accurate routing configuration | Use held-out matched trials. Report p50/p95, error rates, memory and failures. Accept an optimization only if correctness holds. Consider Rust only for a measured local bottleneck. |
+| [P4](https://github.com/justinruaya123/hermes-full-duplex/issues/5) | Keep voice replies, corrections and native chat in sync | Test a correction that lands and one that arrives late. Check the parent’s actual result, a quiet progress update, an interrupted reply, one saved exchange and a decision across a chat switch. |
+| [P5](https://github.com/justinruaya123/hermes-full-duplex/issues/6) | Measure and improve one talker’s routing and response time | Compare matched English and Taglish turns with cold and warm starts, idle and busy chats. Require preserved correct cases, no failed or unsafe routes and lower p95 to useful playback before changing defaults. |
 | [P6](https://github.com/justinruaya123/hermes-full-duplex/issues/7) | Qualify Hermes Computer Use independently | Test refusal, duplicate suppression, target changes and emergency stop in a disposable app with Freefall absent. No device action before approval tests pass. |
 | [P7](https://github.com/justinruaya123/hermes-full-duplex/issues/8) | Connect stock Freefall and mirror voice controls | Test attach versus owned launch, consent, disable, disconnect, minimize and restore on two upstream revisions. No fork requirement, duplicate action, second speaker or model switch. |
 

@@ -25,7 +25,13 @@ Choose the talker in **Settings → Plugins → Full Duplex → Conversation mod
 
 The plugin uses the addressed Desktop composer. Hermes can steer or queue a message in a busy chat. Typed drafts stay in place. The plugin never accepts an approval or executes a spoken slash command. A failed handoff is shown locally and is never retried as a second task. Native child availability depends on the chat’s active model and tool configuration.
 
-**What you hear.** Live acknowledges an accepted handoff. Simple answers can play immediately. The same talker turns a structured result into a sentence or two while you keep talking. A child finishing alone is silent. Live waits for public text from the parent. The original result, code and equations stay in chat. Short voice-only exchanges stay in the current Live session. An acknowledgment means the composer accepted your words. Check the native roster for actual execution.
+**What you hear.** Live acknowledges an accepted handoff. Simple answers can play immediately. The same talker turns a structured result into a sentence or two while you keep talking. A child finishing alone is silent. Live waits for public text from the parent. The original result, code and equations stay in chat. Quick exchanges save your final words and the complete generated reply to the owning local chat. Interrupted quick replies include a playback marker. An interrupted spoken summary has a marker in Live only because the full native answer already exists. An acknowledgment means the composer accepted your words. Check the native roster for actual execution.
+
+### Corrections and timing
+
+Say “Include delivery” while a comparison runs. Hermes receives those exact words. If the child finishes before the change can be verified, check the original chat. After a spoken question from that thread finishes, a short “yes” or “no” can answer it for 30 seconds. Switching chats clears the question. Approvals stay in native Hermes controls.
+
+The additional build, review and test shortcuts in **Settings → Plugins → Full Duplex** are off by default. Enabling them lets clear commands skip the Qwen routing call and reach the same Hermes composer. After using Live, expand **Voice timings** in that window for local medians. The window retains up to 256 timing records in memory without prompts or recordings. See the [P4 and P5 verification notes](docs/VOICE_TRIALS.md#p4-and-p5-on-mac).
 
 ### Install
 
