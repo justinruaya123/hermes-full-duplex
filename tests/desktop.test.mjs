@@ -326,3 +326,20 @@ test('a completion cannot push a full answer over the speech request limit',asyn
     assert.ok(task.announced)
   } finally { globalThis.Audio=original }
 })
+
+test('preflight distinguishes backend failure from model catalog failure without exposing errors',async()=>{
+  for (const broken of ['backend','catalog']) {
+    const fail=async()=>{throw Error('private transport details')}
+    const local={...host,profileRoutes:async()=>[{profile:'one',mode:'local'}],
+      request:broken==='catalog'?fail:async()=>({})}
+    const inspect=Function('host',source.replace('export default','const plugin =')+
+      '\nreturn inspect')(local)
+    const ctx={rest:broken==='backend'?fail:async()=>({profile:'one',missing:[]})}
+    await assert.rejects(inspect(ctx,snapshot()),error=>{
+      assert.doesNotMatch(error.message,/private|transport/)
+      assert.match(error.message,new RegExp(broken))
+      assert.doesNotMatch(error.message,broken==='backend'?/catalog/:/backend/)
+      return true
+    })
+  }
+})

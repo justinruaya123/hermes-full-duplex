@@ -91,9 +91,17 @@ async function inspect(ctx, owner) {
     (!owner.connection || r.connectionId === owner.connection))
   if (!route || route.mode !== 'local') throw Error('Open a local Hermes profile to use Live voice.')
   const [status, catalog] = await Promise.all([
-    ctx.rest('/status'),
-    host.request('model.options', owner.chat ? {session_id:owner.chat} : {})
-  ]).catch(() => { throw Error('Check the Full Duplex backend and the Hermes model catalog.') })
+    ctx.rest('/status').catch(() => {
+      throw Error('Full Duplex backend unavailable. Check that the plugin is enabled in this local profile.')
+    }),
+    host.request('model.options', {explicit_only:true, ...(owner.chat ? {session_id:owner.chat} : {})})
+      .catch(error => {
+        if (error?.code === 5098 || /5098|version mismatch|code skew/i.test(error?.message)) {
+          throw Error('Hermes needs a gateway restart before it can load the model catalog.')
+        }
+        throw Error('The model catalog is unavailable. Check this chat’s Hermes connection and try again.')
+      })
+  ])
   if (status.profile !== (route.targetProfile || owner.name)) {
     throw Error('The voice backend belongs to another profile.')
   }

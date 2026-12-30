@@ -10,7 +10,7 @@ This is a Hermes Desktop plugin for Mac. Hermes owns tasks and playback. A separ
 
 Download [the standalone HTML](https://raw.githubusercontent.com/justinruaya123/hermes-full-duplex/main/docs/index.html) and open it locally. Use the comment controls beside each section, then **Export notes** to share Markdown. Notes stay in the browser until you export them. The Markdown file is the source of the architecture decisions.
 
-## Voice and background analysis · 0.2.1
+## Voice and background analysis · 0.2.2
 
 Open a local chat and select the waveform beside the composer. If the default Apple speech workers are missing and both offline alternatives are available, choose **Use once** for English Whisper and the macOS voice. This leaves your saved settings unchanged. Check where your audio and text will go, then choose **Start**. Speak, listen and interrupt. Choose the square to end capture. The first build stops when you change chat, profile or project. It has no speaker verification or idle pause yet. Use it in a quiet room and stop it when you finish.
 
