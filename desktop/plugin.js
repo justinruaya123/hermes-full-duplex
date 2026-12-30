@@ -221,6 +221,10 @@ class Voice {
     }
   }
   silence() {
+    if (this.held) {
+      this.held.player.removeAttribute('src')
+      this.held = null
+    }
     if (this.player) {
       this.player.onended = this.player.onerror = null
       this.player.pause()
@@ -232,6 +236,7 @@ class Voice {
     if (this.stopped) return
     this.stopped = true
     this.silence()
+    this.cut = this.interrupted = this.draft = null
     this.input?.disconnect()
     this.node?.port.close()
     this.node?.disconnect()
@@ -265,7 +270,14 @@ class Voice {
       if (event !== 'start') return
       if (this.draft) this.interrupted = this.draft
       this.draft = null
-      this.silence()
+      if (this.player) {
+        const player = this.player
+        player.onended = player.onerror = null
+        player.pause()
+        this.held = {player, resume:this.resumePlayback, text:this.interrupted}
+        this.player = null
+      } else this.silence()
+      this.resumePlayback = null
       this.show({state:'Listening'})
       this.turn = {frames:this.pre, n:0, rev:++this.revision, sequence:0}
       this.pre = []
@@ -298,7 +310,13 @@ class Voice {
     if (!end) return
     this.id = null
     if (!this.current(turn.rev)) return
-    if (!data.text?.trim()) { this.show({state:'Listening'}); this.notice(); return }
+    if (!data.text?.trim()) {
+      this.silence()
+      this.interrupted = null
+      this.show({state:'Listening'})
+      this.notice()
+      return
+    }
     this.answer(data.text.trim(), turn.rev)
   }
   async answer(text, revision) {
@@ -306,6 +324,21 @@ class Voice {
     const {provider,model} = this.prefs
     const interrupted = this.interrupted
     this.interrupted = null
+    if (this.held) {
+      const {resume,player} = this.held
+      if (resume && /^(?:mm[- ]?hmm|mhm|uh[- ]?huh)[.!]?$/i.test(text.trim())) {
+        this.held = null
+        this.player = player
+        this.resumePlayback = resume
+        player.volume = 1
+        return resume(revision)
+      }
+      if (interrupted) {
+        const seconds = player.played?.length === 0 ? null : player.currentTime
+        this.cut = {text:interrupted, seconds:Number.isFinite(seconds) ? seconds : null}
+      }
+      this.silence()
+    }
     if (/^(?:please )?stop (?:talking|speaking)[.!?]*$/i.test(text)) {
       this.holdNotices = true
       this.silence()
@@ -354,9 +387,9 @@ class Voice {
       const result = await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
       if (!this.current(revision)) return
       const player = this.player = new Audio(result.audio)
-      player.onended = () => {
-        if (!this.current(revision)) return
+      const finish = () => {
         this.draft = null
+        this.resumePlayback = null
         if (notice) notice.announced = true
         if (text) {
           if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
@@ -366,9 +399,16 @@ class Voice {
         this.show({state:'Listening'})
         this.notice()
       }
-      player.onerror = () => { if (this.current(revision)) this.stop('Playback failed. Check the selected voice.') }
-      this.show({state:'Speaking', caption:content})
-      await player.play()
+      this.resumePlayback = async epoch => {
+        const live = () => this.current(epoch) && this.player === player
+        const fail = () => { if (live()) this.stop('Playback failed. Check the selected voice.') }
+        player.onended = () => { if (live()) finish() }
+        player.onerror = fail
+        this.draft = text || null
+        this.show({state:'Speaking', caption:content})
+        try { await player.play() } catch { fail() }
+      }
+      await this.resumePlayback(revision)
     } catch {
       if (this.current(revision)) this.stop('Playback failed. Check the selected voice.')
     }
