@@ -86,6 +86,7 @@ def status():
         "parakeet": local_ready(),
         "nemotron": nemotron_ready(),
         "semantic": TURN_MODEL.is_file(),
+        "predictive": LISTENER_MODEL.is_file(),
         "speaker": SPEAKER_MODEL.is_file() and (VOICE_RUNTIME / "lib/sherpa_onnx").is_dir(),
         "reenroll": needs_enrollment(),
         "enrolled": voice_path().is_file(),
@@ -498,6 +499,102 @@ def speech_scores(data):
     return get_vad_model()(np.pad(samples, (0, (-len(samples)) % 512))).ravel()
 
 
+LISTENER_MODEL = Path.home() / ".hermes/voice/streaming-turn-v0.7.onnx"
+LISTENER_SHA = "821140348c2f1f69e8ae06090beab53e22d1d6363645746e37a3863feb66bf83"
+
+
+@lru_cache(maxsize=1)
+def listener_model():
+    import hashlib
+    import onnxruntime as ort
+
+    graph = LISTENER_MODEL.read_bytes()
+    if hashlib.sha256(graph).hexdigest() != LISTENER_SHA:
+        raise ValueError("Unexpected Streaming Turn checkpoint")
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = options.inter_op_num_threads = 1
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    return ort.InferenceSession(graph, options, providers=["CPUExecutionProvider"])
+
+
+class ListenerCue:
+    """One verified, user-only turn. Never await this on the ASR path."""
+
+    def __init__(self):
+        self.tail = b""
+        self.state = {}
+        self.high = False
+        self.worker = None
+        self.last = 0
+        self.failed = False
+
+    def step(self, pcm):
+        import numpy as np
+
+        model = listener_model()
+        if not self.state:
+            self.state = {v.name: np.zeros(v.shape, np.float32) for v in model.get_inputs()
+                          if v.name not in ("chunk", "bot_state")}
+            self.outputs = ["bc_cue", "vap"] + [name + "_out" for name in self.state]
+            # Only long-idle listener windows. No synthesized speaker channel.
+            self.bot = np.zeros((1, 1, 8), np.float32)
+            self.bot[0, 0, 3] = 1
+        chunk = np.frombuffer(pcm, dtype="<i2").astype(np.float32)[None] / 32768
+        cue, vap, *state = model.run(self.outputs, {
+            "chunk": chunk, "bot_state": self.bot, **self.state,
+        })
+        self.state = dict(zip(self.state, state))
+        return cue.item(), vap[0, 0, 2]
+
+    def feed(self, data):
+        # 512-sample capture frames do not line up with 640-sample model steps.
+        audio = self.tail + data
+        end = len(audio) - len(audio) % 1280
+        self.tail = audio[end:]
+        age = None
+        for i in range(0, end, 1280):
+            cue, future = self.step(audio[i:i+1280])
+            high = cue >= .45 and future >= .92
+            if high and self.high:
+                age = (len(audio) - i - 1280) / 32000
+            self.high = high
+        return age
+
+    def submit(self, data):
+        self.collect()
+        if self.worker or self.failed:
+            # No queue. A gap invalidates the recurrent state for this turn.
+            self.failed = True
+            return
+        self.sent = monotonic()
+        self.worker = asyncio.get_running_loop().run_in_executor(None, self.feed, data)
+        self.worker.add_done_callback(self.observe_error)
+
+    @staticmethod
+    def observe_error(future):
+        # A turn may have ended before the worker returned.
+        if not future.cancelled():
+            future.exception()
+
+    def collect(self):
+        if self.worker and self.worker.done():
+            try:
+                age = self.worker.result()
+                if age is not None:
+                    self.last = self.sent - age
+            except Exception:
+                self.failed = True
+            self.worker = None
+
+    def read(self, pause):
+        self.collect()
+        if self.failed:
+            pause["listener_unavailable"] = True
+        elif self.last and not pause["quiet"] and monotonic() - self.last <= .2:
+            pause["listener"] = True
+        self.last = 0
+
+
 class TurnDetector:
     """Track confirmed speech in 32 ms frames and classify each pause once."""
 
@@ -552,6 +649,7 @@ class Nemotron:
         self.reference = None
         self.started = False
         self.rejected = False
+        self.predictor = None
         self.detector = None
         self.pause = {}
         self.process = None
@@ -618,13 +716,18 @@ class Nemotron:
             data = bytes(self.pending)
             self.pending.clear()
         if self.detector and not end:
+            if self.predictor:
+                self.predictor.submit(data)
             text, self.pause = await asyncio.gather(
                 self.decode(data, end), asyncio.to_thread(self.detector.feed, data)
             )
+            if self.predictor:
+                self.predictor.read(self.pause)
             return text
         return await self.decode(data, end)
 
     async def close(self):
+        self.predictor = None
         self.detector = None
         self.pending.clear()
         if self.process and self.process.returncode is None:
@@ -646,6 +749,7 @@ async def warm():
 class Start(BaseModel):
     require_voice: bool = False
     semantic: bool = False
+    predictive: bool = False
     asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron"]
     terms: list[str] = Field(default_factory=list, max_length=12)
 
@@ -711,6 +815,11 @@ async def start(request: Start):
                 turn.engine.detector = TurnDetector(await asyncio.to_thread(turn_model))
             except Exception:
                 raise HTTPException(503, "Smart Turn unavailable. Check the local model.") from None
+        if request.predictive:
+            if not (request.semantic and request.asr == "nemotron" and
+                    turn.engine.reference and LISTENER_MODEL.is_file()):
+                raise HTTPException(409, "Predictive listening needs Smart Turn, Voice ID and Streaming Turn.")
+            turn.engine.predictor = ListenerCue()
         turn.touch()
         return {"id": turn.id}
     except (Exception, asyncio.CancelledError) as exc:

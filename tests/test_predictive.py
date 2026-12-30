@@ -1,0 +1,83 @@
+import asyncio
+import threading
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+
+from dashboard import plugin_api as api
+
+
+class PredictiveTests(unittest.IsolatedAsyncioTestCase):
+    def test_audio_is_contiguous_and_requires_two_frames_with_future_speech(self):
+        detector = api.ListenerCue()
+        # A high score on its own or near an end of turn must stay silent.
+        with patch.object(detector, "step", side_effect=[
+            (0.6, 0.96), (0.8, 0.1), (0.6, 0.97), (0.5, 0.97)
+        ]) as step:
+            data = bytes(range(256)) * 20
+            self.assertIsNone(detector.feed(data[:1024]))
+            self.assertIsNone(detector.feed(data[1024:3840]))
+            self.assertEqual(detector.feed(data[3840:]), 0)
+            self.assertEqual(b"".join(x.args[0] for x in step.call_args_list), data)
+
+    async def test_blocked_predictor_cannot_hold_up_asr_or_finalization(self):
+        gate = threading.Event()
+        engine = api.Nemotron()
+        engine.reference = [1]
+        engine.started = True
+        engine.predictor = api.ListenerCue()
+        engine.predictor.feed = lambda _: gate.wait(2)
+        engine.detector = Mock()
+        engine.detector.feed.return_value = {"quiet": 0, "complete": None}
+        engine.decode = AsyncMock(return_value="words")
+        try:
+            for end in (False, False, True):
+                self.assertEqual(await asyncio.wait_for(engine.feed(bytes(5120), end), .3), "words")
+            self.assertNotIn("listener", engine.pause)
+            await engine.close()
+            self.assertIsNone(engine.predictor)
+        finally:
+            gate.set()
+
+    async def test_unverified_sound_never_reaches_the_listener(self):
+        engine = api.Nemotron()
+        engine.reference = [1]
+        engine.detector = Mock()
+        engine.predictor = Mock()
+        with patch.object(api, 'voiced_segment', return_value=b''):
+            await engine.feed(bytes(5120), False)
+        self.assertEqual(engine.predictor.mock_calls, [])
+
+    async def test_missing_asset_is_explicit_without_downgrading_voice_id(self):
+        with patch.object(api.Nemotron, 'open', new_callable=AsyncMock), patch.object(
+            api, "turn_model", return_value=Mock()
+        ), patch.object(api, "LISTENER_MODEL") as path:
+            path.is_file.return_value = False
+            with self.assertRaises(api.HTTPException):
+                await api.start(api.Start(asr='nemotron', semantic=True, predictive=True))
+        self.assertFalse(api.turns)
+
+    def test_predictions_expire_and_never_promote_a_pause(self):
+        predictor = api.ListenerCue()
+        with patch.object(api, "monotonic", return_value=10):
+            for stamp, quiet, expected in ((9.5, 0, False), (9.9, 2, False), (9.95, 0, True)):
+                predictor.last = stamp
+                pause = {"quiet": quiet, "complete": None}
+                predictor.read(pause)
+                self.assertEqual(bool(pause.get("listener")), expected)
+                self.assertIsNone(pause["complete"])
+                self.assertEqual(predictor.last, 0)
+
+    async def test_bad_model_is_reported_and_does_not_stop_recognition(self):
+        engine = api.Nemotron()
+        engine.started = True
+        engine.predictor = api.ListenerCue()
+        engine.detector = Mock()
+        engine.detector.feed.return_value = {"quiet": 0, "complete": None}
+        engine.decode = AsyncMock(return_value="words")
+        with patch.object(api, "listener_model", side_effect=ValueError):
+            self.assertEqual(await engine.feed(bytes(5120), False), "words")
+            if engine.predictor.worker:
+                await asyncio.gather(engine.predictor.worker, return_exceptions=True)
+            engine.predictor.read(engine.pause)
+        self.assertTrue(engine.pause["listener_unavailable"])
+        self.assertEqual(await engine.feed(b"", True), "words")

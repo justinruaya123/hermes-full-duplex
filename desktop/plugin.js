@@ -240,7 +240,10 @@ function prepare(info, prefs) {
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
   const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
   const hints = ['deepgram','nemotron'].includes(prefs.asr) && prefs.hints
-  return {...prefs, semantic:prefs.asr==='nemotron' && !!status.semantic && prefs.semanticTurns!==false,
+  const semantic=prefs.asr==='nemotron' && !!status.semantic && prefs.semanticTurns!==false
+  const predictive=semantic && prefs.predictive===true && status.enrolled && prefs.voice==='mac'
+  if (predictive && !status.predictive) throw Error('Install Streaming Turn v0.7 or disable predictive listening.')
+  return {...prefs, semantic, predictive,
     adaptive:!status.semantic && prefs.adaptive,
     route:info.route, enrolled:status.enrolled, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
     workerProvider,workerModel,profileModel:info.profileModel}
@@ -601,6 +604,10 @@ class Voice {
     const turn = this.turn
     if (++turn.n > 930) return this.stop('That turn was too long. Try a shorter question.')
     const end = event === 'end'
+    if (end && this.playingNotice?.midturn) {
+      this.silence()
+      this.playingNotice=null
+    }
     if (end) turn.endpoint={at:performance.now(),lastVoiced:this.lastVoiced,first:turn.first,complete:pause?.complete}
     if (this.mlx) {
       // Whisper takes complete snapshots. Never queue multiple speculative decodes.
@@ -716,7 +723,10 @@ class Voice {
       for (let attempt = 0; ; attempt++) {
         if (!this.current(turn.rev)) return
         try {
+          const predict=this.prefs.predictive && !this.idle && !turn.echo && !turn.retried &&
+            !this.player && Date.now() >= (this.echoUntil || 0)+4200
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
+            ...(predict ? {predictive:true} : {}),
             ...(this.prefs.semantic ? {semantic:true} : {}), ...(this.prefs.enrolled ? {require_voice:true} : {})})
           turn.id = this.id = id
           break
@@ -767,6 +777,12 @@ class Voice {
       }
     }
     if (!end) {
+      if (this.prefs.predictive && this.current(turn.rev)) {
+        if (data.listener_unavailable) {
+          this.hint='Predictive listening unavailable for this turn.'
+          this.hintUntil=Date.now()+2500
+        } else if (data.listener) this.midTurn(turn,data,turn.offset+frames.length)
+      }
       if (data.partial && this.current(turn.rev)) {
         if (!turn.endpoint) turn.first ??= performance.now()-turn.onset
         turn.caption = data.partial
@@ -818,7 +834,7 @@ class Voice {
       // Keep an open clause in this conversation only. Never submit it as work.
       this.history=[...this.history.slice(-6),{role:'user',content:text}]
       this.show({state:'Listening'})
-      if (this.canCue()) return this.speak('',revision,{line:cues.unfinished,listening:true})
+      if (!this.prefs.predictive && this.canCue()) return this.speak('',revision,{line:cues.unfinished,listening:true})
       return
     }
     let cue
@@ -869,7 +885,7 @@ class Voice {
       {state:job.state, finding:job.finding || '', result:(job.result || '').slice(0,1500)} : null
     try {
       const allow_delegate = !native && !!this.work && !working(job) && !interrupted
-      if (native && !interrupted && !decision) cue=this.waitCue(move,revision)
+      if (native && !this.prefs.predictive && !interrupted && !decision) cue=this.waitCue(move,revision)
       const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate,native:!!native})
         .finally(()=>{
           cue?.cancel()
@@ -889,6 +905,19 @@ class Voice {
       this.hint='The conversation model did not answer. Check Full Duplex settings.'
       this.hintUntil=Date.now()+5000
       this.show({state:'Listening',caption:this.hint})
+    }
+  }
+  midTurn(turn,data,at) {
+    // Predictions can only play a neutral sound inside the same verified turn.
+    // Do not wait for synthesis, advance a revision, or speak across a pause.
+    if (!data.listener || !data.verified || data.quiet!==0 || data.complete!=null) return
+    const valid=()=>this.current(turn.rev) && this.turn===turn && !turn.candidate && !turn.echo &&
+      !turn.ended && turn.frames.length-at<=3 && !this.detector.quiet && !this.idle &&
+      this.phase==='Listening' && !this.player && !this.pendingNotice() &&
+      Date.now()>=(this.nextCue || 0)
+    if (valid() && !turn.cued) {
+      turn.cued=true
+      this.speak('',turn.rev,{line:cues.followup,midturn:true,valid})
     }
   }
   canCue() {
@@ -922,7 +951,7 @@ class Voice {
     if (job) this.speak('', this.revision, job)
   }
   async speak(text, revision, notice=null, words=null, started=null) {
-    if (!notice?.thinking) {
+    if (!notice?.thinking && !notice?.midturn) {
       this.draft = text || null
       this.show({state:'Preparing audio',caption:text})
     }
@@ -938,6 +967,7 @@ class Voice {
       // the same local speech to WAV and select the sink before playing it.
       let player = !this.prefs.output && this.prefs.voice === 'mac' && localPlayer(content)
       if (!player) {
+        if (notice?.midturn && !this.cueAudio?.has(content)) return
         const result = this.cueAudio?.get(content) ||
           await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
         if (!this.current(revision)) return
@@ -951,12 +981,12 @@ class Voice {
         }
       }
       // Don't start a reply over a possible follow-up while ASR checks ownership.
-      while (this.desk && this.current(revision) && (this.turn || this.detector.loud || this.queued)) {
+      while (!notice?.midturn && this.desk && this.current(revision) && (this.turn || this.detector.loud || this.queued)) {
         await new Promise(resolve=>setTimeout(resolve,32))
       }
       if (!this.current(revision)) return
       if (notice?.valid && !notice.valid()) {
-        if (notice.thinking) return
+        if (notice.thinking || notice.midturn) return
         this.receipt=this.draft=null
         this.show({state:'Listening'})
         if (text) return this.speak(text,revision,null,words,started)
@@ -966,10 +996,11 @@ class Voice {
       this.playingNotice = notice
       if (!text && notice?.answer) this.draft = notice.answer
       this.player = player
-      this.lastSpeech = content
+      if (!notice?.midturn) this.lastSpeech = content
       const current=()=>this.player===player && this.current(revision)
       player.onplaying = () => {
         if (!current()) return
+        if (notice?.midturn) this.nextCue=Date.now()+15000
         if (notice?.thinking || notice?.listening) {
           notice.played=true
           this.nextCue=Date.now()+6000
@@ -984,6 +1015,10 @@ class Voice {
       }
       player.onended = () => {
         if (!current()) return
+        if (notice?.midturn) {
+          this.player=this.playingNotice=null
+          return
+        }
         this.lastActivity=performance.now()
         this.finishSpeech(false)
         this.draft = null
@@ -1000,10 +1035,18 @@ class Voice {
         this.show({state:'Listening'})
         this.notice()
       }
-      player.onerror = () => { if (current()) this.stop('Playback failed. Check the selected voice.') }
-      this.show({state:'Speaking', caption:content})
+      player.onerror = () => {
+        if (!current()) return
+        if (notice?.midturn) player.onended()
+        else this.stop('Playback failed. Check the selected voice.')
+      }
+      if (!notice?.midturn) this.show({state:'Speaking', caption:content})
       await player.play()
     } catch {
+      if (notice?.midturn) {
+        if (this.playingNotice===notice) this.player?.onended?.()
+        return
+      }
       if (notice?.thinking && this.playingNotice!==notice) return
       if (this.current(revision)) this.stop('Playback failed. Check the selected voice.')
     }
@@ -1390,6 +1433,10 @@ function Settings({ctx, app}) {
       : h('label',null,h('input',{type:'checkbox',
       checked:!!prefs.adaptive,onChange:e=>save('adaptive',e.target.checked)}),
       ' Adjust pause length to the sentence')),
+    prefs.asr==='nemotron' && prefs.voice==='mac' && info?.status.enrolled &&
+      info.status.semantic && prefs.semanticTurns!==false && h('label',null,h('input',{type:'checkbox',
+        checked:prefs.predictive===true,onChange:e=>save('predictive',e.target.checked)}),
+      ' Predictive listening · experimental English'),
     select('Playback','voice',[
       ['hermes','Hermes' + (info?.status.tts ? ' · ' + info.status.tts : '')],
       ['mac','macOS system voice']]),

@@ -917,3 +917,75 @@ test('a delayed cue is cancelled across chats and a stopped session never replay
   await answer
   assert.deepEqual(spoken,[])
 })
+
+test('predictive mode waits for real acoustic evidence and suppresses automatic fillers',async t=>{
+  const {voice,finish,tick,spoken}=slowTalker(t)
+  voice.prefs.predictive=true
+  const answer=voice.answer('Why is the sky blue?',0)
+  await tick(2000)
+  assert.deepEqual(spoken,[])
+  finish({text:'Air scatters blue light.'})
+  await answer
+  assert.deepEqual(spoken,['Air scatters blue light.'])
+})
+
+test('only a current verified mid-turn cue can play and it yields to the endpoint',async t=>{
+  const {voice,spoken,tick,saved}=slowTalker(t)
+  voice.prefs={semantic:true,predictive:true,asr:'nemotron',voice:'mac',enrolled:true}
+  voice.cueAudio=new Map([['Hmm.',{audio:'Hmm.'}]])
+  const turn=voice.turn={frames:Array(5),candidate:false,offset:0,rev:0,sequence:0,n:5}
+  voice.detector.loud=5
+  const data={verified:true,listener:true,quiet:0,complete:null}
+  voice.midTurn(turn,{...data,verified:false},5)
+  voice.midTurn(turn,{...data,quiet:3},5)
+  voice.midTurn(turn,{...data,complete:true},5)
+  voice.midTurn(turn,{...data,listener:false},5)
+  voice.midTurn({...turn},data,5)
+  voice.midTurn(turn,data,1)
+  assert.deepEqual(spoken,[])
+  voice.midTurn(turn,data,5)
+  await tick()
+  assert.deepEqual(spoken,['Hmm.'])
+  assert.equal(voice.phase,'Listening')
+  assert.equal(voice.revision,0)
+  voice.player.onended()
+  voice.midTurn(turn,data,5)
+  await tick()
+  assert.equal(spoken.length,1)
+  assert.equal(saved.length,0)
+  assert.deepEqual(voice.history,[])
+})
+
+test('the end of a real turn immediately cuts any remaining listener audio',async t=>{
+  const {voice,tick,spoken}=slowTalker(t)
+  voice.prefs={semantic:true,predictive:true,asr:'nemotron',voice:'mac',enrolled:true}
+  voice.cueAudio=new Map([['Hmm.',{audio:'Hmm.'}]])
+  const turn=voice.turn={frames:Array(10),candidate:false,offset:0,rev:0,sequence:0,n:10,
+    pause:{at:10,quiet:13,complete:true}}
+  voice.detector.loud=5
+  voice.enqueue=()=>{}
+  voice.midTurn(turn,{verified:true,listener:true,quiet:0,complete:null},10)
+  await tick()
+  assert.equal(spoken.length,1)
+  const late=voice.player.onended
+  voice.detector.quiet=13
+  voice.frame(new Int16Array(512))
+  assert.equal(turn.ended,true)
+  assert.equal(voice.player,null)
+  late()
+  assert.equal(voice.phase,'Transcribing…')
+  assert.equal(voice.revision,0)
+})
+
+test('optional mid-turn audio failure cannot end recognition',async t=>{
+  const {voice,tick}=slowTalker(t)
+  voice.prefs={semantic:true,predictive:true,asr:'nemotron',voice:'mac',enrolled:true}
+  voice.cueAudio=new Map([['Hmm.',{audio:'Hmm.'}]])
+  const turn=voice.turn={frames:Array(8),candidate:false,rev:0}
+  voice.midTurn(turn,{verified:true,listener:true,quiet:0,complete:null},8)
+  await tick()
+  voice.player.onerror()
+  assert.equal(voice.turn,turn)
+  assert.equal(voice.phase,'Listening')
+  assert.equal(voice.player,null)
+})

@@ -143,6 +143,8 @@ flowchart TD
 
 After 650 ms of model wait the single speaker can fill the gap once, with a six-second cooldown. Fresh speech, a pending update, a quick answer or a different chat invalidates an unplayed cue. An answer waits for an audible cue to finish. A model handoff after that cue skips the extra acknowledgment. Checking language requires composer acceptance. Acknowledgments have no chat receipt and contribute no substantive playback sample.
 
+**D9 experiment.** [Predictive listener design and local measurements](PREDICTIVE_BACKCHANNELS.md) describe the optional audio predictor, separate from endpoint detection and task acknowledgments.
+
 ### R22 · Privacy and provider settings
 
 **Agreed.** Inherit current Hermes provider settings. Ask separately for microphone, screen and file access. Permission to use one source grants no access to another.
