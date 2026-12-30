@@ -27,13 +27,24 @@ else:
 HOME = Path.home() / ".hermes"
 DATA = Path.home() / "Library/Application Support/Hermes/plugin-files/data/hermes-full-duplex"
 HEADER = struct.Struct("!IIB")
+MAC_LIB = HOME / "voice/mac-speech/lib"
+HEART = HOME / "voice/kokoro-heart"
 
 
-MAC_LIB = Path.home() / ".hermes/voice/mac-speech/lib"
+def heart_ready():
+    return all((HEART / name).is_file() for name in (
+        "env/bin/python", "model/config.json", "model/kokoro-v1_0.safetensors",
+        "model/voices/af_heart.safetensors",
+    ))
 
 
 class MacVoice:
     """One renderer for this Live connection, with one in-flight utterance."""
+
+    python = sys.executable
+    script = "mac_voice.py"
+    name = "macOS"
+    environment = {}
 
     def __init__(self):
         self.process = None
@@ -53,10 +64,10 @@ class MacVoice:
                 async with asyncio.timeout(20):
                     if self.process is None or self.process.returncode is not None:
                         self.process = await asyncio.create_subprocess_exec(
-                            sys.executable, "-I", "-B", str(Path(__file__).with_name("mac_voice.py")),
+                            self.python, "-I", "-B", str(Path(__file__).with_name(self.script)),
                             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                             stderr=asyncio.subprocess.DEVNULL,
-                            env={"HOME": str(Path.home()), "PATH": "/usr/bin:/bin"},
+                            env={"HOME": str(Path.home()), "PATH": "/usr/bin:/bin", **self.environment},
                         )
                     proc = self.process
                     proc.stdin.write(json.dumps(text).encode() + b"\n")
@@ -71,7 +82,15 @@ class MacVoice:
                 raise
             except (OSError, ValueError, EOFError) as exc:
                 await self.close()
-                raise api.HTTPException(503, "macOS synthesis failed.") from exc
+                raise api.HTTPException(503, f"{self.name} synthesis failed.") from exc
+
+
+class HeartVoice(MacVoice):
+    python = str(HEART / "env/bin/python")
+    script = "heart_voice.py"
+    name = "Kokoro Heart"
+    environment = {"HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "1",
+                   "TOKENIZERS_PARALLELISM": "false"}
 
 
 async def authenticate(ws, key):
@@ -96,7 +115,7 @@ def ready():
     api.require_enabled()
     if api.owner() != HOME:
         raise ValueError("Unexpected Hermes profile")
-    return dict(profile="default", semantic=api.TURN_MODEL.is_file(), missing=[], mac=Path("/usr/bin/say").is_file(),
+    return dict(profile="default", heart=heart_ready(), semantic=api.TURN_MODEL.is_file(), missing=[], mac=Path("/usr/bin/say").is_file(),
                 predictive=api.LISTENER_MODEL.is_file(),
                 nemotron=api.nemotron_ready(), speaker=api.SPEAKER_MODEL.is_file()
                 and (api.VOICE_RUNTIME / "lib/sherpa_onnx").is_dir(),
@@ -151,6 +170,7 @@ async def session(ws, key):
     pending = set()
     warming = None
     voice = MacVoice() if MAC_LIB.is_dir() else None
+    playback = None
 
     @lru_cache(maxsize=1)
     def resolve(provider, model):
@@ -171,9 +191,17 @@ async def session(ws, key):
             pass
 
     async def dispatch(action, data, index):
-        nonlocal turn_id, warming
+        nonlocal turn_id, warming, voice, playback
         if action == "session.open" and data.get("profile") == "default":
-            return await asyncio.to_thread(ready)
+            status = await asyncio.to_thread(ready)
+            if playback is not None:
+                raise ValueError("Session already open")
+            playback = data.get("voice", "mac")
+            if playback == "heart":
+                if not status.get("heart"):
+                    raise api.HTTPException(503, "Kokoro Heart is unavailable. Check the local installation.")
+                voice = HeartVoice()
+            return status
         if action == "turn.cancel":
             if turn_id and data.get("id") == turn_id:
                 await release()
@@ -201,7 +229,9 @@ async def session(ws, key):
                         resolve.cache_clear()
                         raise
                 return await asyncio.to_thread(api.reply, question)
-        if action == "speech.create" and data.get("voice") == "mac":
+        if action == "speech.create" and data.get("voice") == (playback or "mac"):
+            if playback == "heart":
+                return {"audio": await voice.render(api.Message(**data).content)}
             speech = api.Speech(**data)
             if voice:
                 return {"audio": await voice.render(speech.content)}

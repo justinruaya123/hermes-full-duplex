@@ -70,8 +70,8 @@ flowchart TD
     Toggle["Talk to Hermes"] --> Profile{"Local profile and speech ready?"}
     Profile -->|Saved talker| Config["Read provider and model from settings"]
     Profile -->|Inherit| Catalog["Resolve chat model through Hermes"]
-    Config -->|Local default, Nemotron and Mac voice| Socket["Authenticated loopback WebSocket"]
-    Config -->|Other setup or helper absent| REST["Hermes voice routes"]
+    Config -->|Local default, Nemotron and macOS or Heart| Socket["Authenticated loopback WebSocket"]
+    Config -->|Other supported setups| REST["Hermes voice routes"]
     Catalog --> REST
     Socket --> Mic["Selected microphone with playback reference"]
     REST --> Mic
@@ -99,17 +99,21 @@ flowchart TD
     Reply -.->|Slow reply and user quiet| Cue["One optional cue"]
     Cue -.-> Speech
     Gate -->|Verified| Reply["Foreground reply or approved handoff"]
-    Reply -->|Pinned Mac output and Qwen| Lead["Prepare one local phrase during generation"]
+    Reply -->|Qwen with pinned Mac output or Heart| Lead["Prepare one local phrase during generation"]
     Lead --> Check{"Complete public answer validated?"}
     Check -->|No| Discard["Discard audio and report failure or route to chat"]
     Check -.->|Validated phrase| Preview
     Check -->|Yes| Speech["One speech scheduler"]
     Reply -->|Other routes| Speech
     Speech -->|Default macOS voice| Browser["Local Web Speech"]
-    Speech -->|WAV needed| Render["Session AVFoundation renderer or installed system WAV route"]
+    Speech -->|Heart| Heart["One local MLX worker for this call"]
+    Heart --> Device
+    Speech -->|macOS WAV| Render["Session AVFoundation renderer or installed system WAV route"]
     Browser --> Device["Cancelable playback on selected output"]
     Render --> Device
     Speech -->|Other configured voice| Device
+    Device -.->|Playback started| Repair["Compare caption with public answer locally"]
+    Repair -.-> Preview
     Device -->|Finished or interrupted| History["Quick exchange in the owning thread"]
     Reply -->|Complete quick answer| History
     Verify -.->|Verified Nemotron interruption| Speech
@@ -120,6 +124,8 @@ flowchart TD
 **D9 · P5.1.** The enabled helper preloads Python dependencies after publishing its loopback address. Local recognition warms when a call starts. Provider resolution starts on the first question. Verified PCM streams through a length-prefixed pipe. The decoder keeps weights between turns, creates fresh state per turn and exits after 120 seconds idle. Default macOS output can use Web Speech directly. For WAV output the optional per-connection renderer serializes utterances, produces PCM16 in memory and exits on disconnect. Desktop still controls playback, selected sink and interruption. [Measurements and limits](DUPLEX_BENCH.md).
 
 **Local update to D9.** Talk to Hermes is the activation gesture on the integrated build. Configured sessions start after validation. Errors offer recovery and macOS controls first-use microphone permission. Settings show conversation, background, recognition and playback choices. The local MLX command provider accepts rolling audio snapshots for revisable text. Nemotron uses a local Silero gate before opening an offline MLX streaming decoder. Captions are provisional on both paths. Only the final pass may dispatch a turn.
+
+**D9 · P5.1j.** The default-profile helper binds the selected voice to the socket. A single 24 kHz Heart worker prepares a leading phrase and renders the remainder during playback on the same output. It strips outer quiet padding and retains internal pauses. Only the short listening cue is cached. Switching chats within a call keeps the worker and this cue. Revision checks protect playback. Closing the connection releases the worker after outstanding requests settle.
 
 **D9 · Semantic endpoint.** The host stores independent input and output device choices per profile. The verified Nemotron stream supplies both captions and local endpoint data. Each pause is scored once using up to eight seconds of normalized audio. The client accounts for pending audio up to a single packet and vetoes a stale completion when sustained sound resumes. A 46-frame quiet timeout bounds a stalled classification after the first VAD response. A candidate without a response uses the standard pause. Only a final verified transcript can enter chat. The endpoint model has no authority to stop playback or cancel a job.
 
@@ -188,6 +194,8 @@ Local build · Idle pause is off by default. With Voice ID and Nemotron, choose 
 
 **Implemented in the local build.** One configured talker answers quick questions and turns public updates into speech asynchronously. It has no tools. The selected chat gets the original committed words for work, changes and questions requiring investigation. Only Hermes can choose the working model, steer, queue, seek approval or delegate. A failed submission is shown once. A spoken acknowledgment confirms receipt only.
 
+**D10 · P5.1k.** Project vocabulary still applies during ASR. After the first playback event, the renderer compares the final question with that turn’s validated public answer. Supported matches update the transient caption, short-term conversation and pending chat receipt. The answer is already generated. No extra request, schema field, speculative action or second decision is possible on this path. Handoffs and native summaries bypass it.
+
 With the local helper, gateway loss pauses native updates and submissions. It leaves the talker available while its provider remains reachable. Failed submissions stay unsent. On reconnect the plugin checks the selected chat for updates.
 
 ```mermaid
@@ -215,6 +223,7 @@ sequenceDiagram
         U->>P: What is ten percent of fifty?
         P-->>C: Display validated voice text in the pending block
         P-->>U: Five.
+        Note over P,C: After audio starts, reconcile supported names locally. No work is sent.
         P->>C: Save quick exchange without submitting a prompt
     and Keep the full result in chat
         S-->>C: Findings

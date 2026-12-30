@@ -10,7 +10,9 @@
 
 **P5.1g and P5.1h · Trial in progress.** [Resource trace, provider timing and model comparison](docs/DUPLEX_BENCH.md#p51g--resource-pressure-and-a-native-background-run). Native delegation returned a result. The gateway disconnected during the first test. Repeat with Live active before dispatch, open the composer roster, interrupt a long answer, and verify one saved exchange per turn. Keep the first-phrase optimization provisional until the enrolled speaker confirms the pauses and interruption behavior.
 
-**P5.1i · Local trial.** [Parakeet Realtime EOU and Kokoro MLX comparison](docs/DUPLEX_BENCH.md#p51i--streaming-recognition-and-local-voices). Keep Nemotron and macOS selected. Verify inline caption revisions, interruption cleanup and listener timing over speakers while a child runs. Evaluate naturalness separately from time to audio.
+**P5.1i · Local trial.** [Parakeet Realtime EOU and Kokoro MLX comparison](docs/DUPLEX_BENCH.md#p51i--streaming-recognition-and-local-voices). The baseline paired Nemotron with macOS. Verify inline caption revisions, interruption cleanup and listener timing over speakers while a child runs. Evaluate naturalness separately from time to audio.
+
+**P5.1j and P5.1k · Installed for trial.** [Kokoro Heart and local transcript reconciliation](docs/DUPLEX_BENCH.md#p51j-and-p51k--heart-and-local-transcript-reconciliation). Keep Nemotron and Voice ID. Verify speaker echo, interruption, technical terms and follow-up context on the built-in devices. Measure cold and warm turns separately.
 
 **Keep P2 as the release gate.** The integrated Mac build has the native Talk to Hermes entry, chat routing, Voice ID, Smart Turn and optional predictive listening. The [Mac benchmark](docs/duplex-bench.html) exposed unanswered turns under load. Keep Freefall closed for this work.
 

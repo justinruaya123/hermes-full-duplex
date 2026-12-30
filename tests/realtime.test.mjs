@@ -212,3 +212,93 @@ test('a voice phrase can update chat before audio, without settling or reviving 
   assert.deepEqual(preview,['Yellow.'])
   assert.deepEqual(await answer,{text:'Yellow.'})
 })
+
+test('Heart requires a working Live helper, never a silent switch to another voice',async()=>{
+  const {app,prefs}=setup()
+  prefs.voice='heart'
+  await app.check()
+  assert.equal(app.voice,null)
+  assert.match(app.state.error,/Heart.*helper/i)
+})
+
+test('Heart prepares one cached listener clip and keeps both reply phrases on Heart',async t=>{
+  const {app}=setup()
+  await app.check()
+  t.after(()=>app.stop())
+  const v=app.voice,requests=[]
+  Object.assign(v.prefs,{voice:'heart',predictive:true})
+  const prior=globalThis.Audio
+  t.after(()=>globalThis.Audio=prior)
+  globalThis.Audio=class {play(){this.onplaying?.()}pause(){}removeAttribute(){}}
+  v.post=async(path,body)=>{requests.push([path,body.voice,body.content]);return {audio:'wav'}}
+  await v.warmCues()
+  assert.deepEqual(requests,[['/speak','heart','Hmm.']])
+  await v.speak('A complete first sentence. Another follows.',0,null,'Why?',null,
+    {text:'A complete first sentence.',audio:'lead'})
+  await v.player.onended()
+  assert.deepEqual(requests.at(-1),['/speak','heart','Another follows.'])
+})
+
+test('semantic repair uses a matching public answer only after playback starts, with one talker request',async t=>{
+  const {app,sent}=setup()
+  await app.check()
+  t.after(()=>app.stop())
+  const v=app.voice,requests=[],saved=[]
+  Object.assign(v.prefs,{voice:'heart',hints:true})
+  const before=globalThis.Audio
+  t.after(()=>globalThis.Audio=before)
+  globalThis.Audio=class {play(){}pause(){}removeAttribute(){}}
+  v.desk.save=(_,body)=>saved.push(body)
+  v.live={close(){},request:async(path,body)=>{
+    requests.push(path)
+    if(path==='/reply'){
+      assert.equal(body.phrases,true)
+      return {text:'Parakeet is a speech recognizer.'}
+    }
+    return {audio:'wav'}
+  }}
+  await v.answer('What is pair a keet?',0)
+  assert.equal(v.transcript.user,'What is pair a keet?')
+  v.player.onplaying()
+  assert.equal(v.transcript.user,'What is Parakeet?')
+  assert.equal(v.history.at(-1).content,'What is Parakeet?')
+  await v.player.onended()
+  assert.equal(saved[0].words,'What is Parakeet?')
+  assert.deepEqual(requests,['/reply','/speak'])
+  assert.deepEqual(sent,[])
+})
+
+test('semantic edits respect math context, ambiguity, identifiers, numbers and negation',()=>{
+  const refine=Function(source+'\nreturn refineTranscript')()
+  assert.equal(refine('Integral of expert times e to the minus x?', 'For x squared times e to the minus x, integrate twice.'),
+    'Integral of x squared times e to the minus x?')
+  assert.equal(refine('Who is an expert?', 'An expert on x squared.'),'Who is an expert?')
+  assert.equal(refine('Is it x to the fourth?', 'X squared.'),'Is it x to the fourth?')
+  assert.equal(refine('Is it pair a keet?', 'Parakeet or Pairakeet?'),'Is it pair a keet?')
+  assert.equal(refine('Not pair a keet 2.0!', 'Parakeet 3.0.'),'Not Parakeet 2.0!')
+  assert.equal(refine('Is /pair/a/keet safe?', 'Parakeet.'),'Is /pair/a/keet safe?')
+  assert.equal(refine('What is pair a keet?', 'I do not know.'),'What is pair a keet?')
+})
+
+test('semantic repair can resolve spelled technical abbreviations using only matching answer tokens',()=>{
+  const refine=Function(source+'\nreturn refineTranscript')()
+  assert.equal(refine('Does em el ex run locally?', 'MLX runs on Apple silicon.'),'Does MLX run locally?')
+  assert.equal(refine('What about a s r?', 'ASR means speech recognition.'),'What about ASR?')
+  assert.equal(refine('What about a s r?', 'The answer is yes.'),'What about a s r?')
+  assert.equal(refine('Use em el ex 4, not 5.', 'The answer is MLX 5.'),'Use MLX 4, not 5.')
+  assert.equal(refine('Check https://example.com/MLX?', 'MLX.'),'Check https://example.com/MLX?')
+})
+
+test('a routed request never uses a model rewrite or a second decision request',async t=>{
+  const {app,sent}=setup()
+  await app.check()
+  t.after(()=>app.stop())
+  const v=app.voice,requests=[]
+  Object.assign(v.prefs,{voice:'heart',hints:true})
+  v.live={close(){},request:async(path)=>{requests.push(path);return {route:'chat',text:'Parakeet.'}}}
+  const request='What is pair a keet?'
+  await v.answer(request,0)
+  assert.deepEqual(requests,['/reply'])
+  assert.equal(sent.length,1)
+  assert.equal(sent[0][1],request)
+})

@@ -159,6 +159,29 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
                 done.set()
                 await ws.close()
 
+    async def test_heart_uses_one_voice_for_prefetch_and_synthesis_and_releases_it(self):
+        with patch.object(realtime, "ready", return_value={"heart": True}), \
+                patch.object(realtime, "HeartVoice") as factory, \
+                patch.object(realtime, "phrase_reply", new_callable=AsyncMock) as reply:
+            voice = factory.return_value = AsyncMock()
+            voice.render.return_value = "heart"
+            reply.return_value = {"text": "Hello."}
+            ws = await self.dial()
+            await self.call(ws, "session.open", {"profile": "default", "voice": "heart"})
+            result = await self.call(ws, "speech.create", {
+                "content": "Hello.", "role": "assistant", "voice": "heart"})
+            self.assertEqual(result["data"], {"audio": "heart"})
+            await self.call(ws, "response.create", {
+                "model": "qwen", "provider": "local", "native": True, "phrases": True,
+                "messages": [{"role": "user", "content": "Hi"}]})
+            self.assertIs(reply.await_args.args[1], voice)
+            wrong = await self.call(ws, "speech.create", {
+                "content": "test", "role": "assistant", "voice": "mac"})
+            self.assertIn("error", wrong)
+            await ws.close()
+            await asyncio.sleep(0)
+            voice.close.assert_awaited_once()
+
     async def test_connection_owns_renderer_but_never_plays_audio(self):
         with patch.object(realtime, "MAC_LIB"), \
                 patch.object(realtime, "MacVoice") as factory:

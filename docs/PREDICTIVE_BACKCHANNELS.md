@@ -54,6 +54,6 @@ Download only [the pinned CPU graph](https://huggingface.co/jptaylor/streaming-t
 "$HERMES_PYTHON" -B -m experiments.listener conversation.wav --model streaming-turn-fp32.onnx
 ```
 
-To trial the branch, place the graph at `~/.hermes/voice/streaming-turn-v0.7.onnx` and load the matching plugin and local helper. Select Nemotron, Voice ID, Smart Turn, macOS speech and **Predictive listening**. Leave that option off to use the prior behavior.
+To trial the branch, place the graph at `~/.hermes/voice/streaming-turn-v0.7.onnx` and load the matching plugin and local helper. Select Nemotron, Voice ID, Smart Turn, macOS speech or Kokoro Heart, and **Predictive listening**. Leave that option off to use the prior behavior.
 
 For a live comparison, explain a familiar project for 15–25 seconds. Vary the speed and add a pause without yielding the floor. Then ask a short follow-up. Repeat with a desk tap and the built-in speakers. Check for a cue at the wrong time, missing words, acoustic echo, early endpoints and whether the cue felt helpful. Evaluate Taglish separately. The checkpoint is English-only.

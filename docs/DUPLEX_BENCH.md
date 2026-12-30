@@ -102,6 +102,27 @@ Using the installed WebSocket helper, the same two-sentence Moon question reache
 
 The real plugin in a mounted Desktop test replaced the provisional line, kept the composer free of duplicate text and removed the line across chat changes and stops. The listener replay at three synthetic reading speeds produced no mid-speech cue across 352 packets. A slow-answer acknowledgment is a separate timing policy. Verify acoustic timing with natural speech and the onboard speakers before attributing an improvement to the predictor.
 
+### P5.1j and P5.1k · Heart and local transcript reconciliation
+
+M2 Air, 16 GB. The default local profile used Nemotron, the configured Qwen talker and Heart MLX. Voice ID, semantic turn detection and predictive listening were enabled. The renderer kept its existing chat owner and output device.
+
+**Worker check.** The first isolated process exceeded 20 seconds. After a direct render, two new processes produced their first short cue in 2.44 and 3.09 seconds. One process at the installed path rendered six consecutive 24 kHz WAVs. “Yellow” took 187 ms and “The Moon reflects sunlight” took 238 ms. Trimming the outer noise floor and increasing speed only for the fixed cue gave a 546 ms “Hmm” instead of the original 1.32 seconds.
+
+**Installed socket check.** Starting Nemotron and the Heart cue together took 6.09 seconds. They warm while the desktop opens the microphone. The following four text requests used the live helper and actual Qwen provider. Timings start with a completed question, excluding ASR, speaker playback and any injected user delays.
+
+| Prompt | First approved phrase | First WAV | First clip length | Remaining synthesis |
+| --- | ---: | ---: | ---: | ---: |
+| Moon, two sentences | 988 ms | 2,006 ms | 5,673 ms | 2,711 ms |
+| Banana color | One clip | 786 ms | 658 ms | — |
+| Rainbow, two sentences | 560 ms | 1,604 ms | 4,137 ms | 1,396 ms |
+| Apple abbreviation | One clip | 1,363 ms | 2,058 ms | — |
+
+The next clip was ready within the first clip's duration in both split cases. Session and machine load affect the results. These are separate from the earlier macOS runs and cannot establish equal end-to-end latency.
+
+**Correction boundary.** P5.1k runs once on the first playback event for an eligible direct reply. There is no additional completion call, schema field or prompt change. Replaying four small text pairs 2,500 times each in Node after 100 warm-ups took 0.0033 ms median and 0.0063 ms p95 per reconciliation. These are function timings. The installed provider did not yield a correction for the ambiguous “em el ex” example. A conservative match can leave a recognition error in place. No correction is used to authorize, trigger or redirect execution.
+
+**Acoustic feedback.** The operator reported that Heart sounded good and the interruption worked on the live call. This is qualitative feedback. No microphone audio was archived and the test did not measure interruption latency.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

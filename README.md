@@ -70,7 +70,7 @@ Download [Smart Turn v3.2 CPU](https://huggingface.co/pipecat-ai/smart-turn-v3/b
 
 #### Optional local Live service on macOS
 
-For the default local profile, select a specific conversation model, **Nemotron** and **macOS system voice**. Use the Hermes Python environment with Python 3.11+ and websockets 15. Set `HERMES_PYTHON` to the absolute path of the Python executable in the active Hermes environment. Run the following after installing this build and setting up Nemotron.
+For the default local profile, select a specific conversation model, **Nemotron** and either **Kokoro Heart · MLX** or **macOS system voice**. Use the Hermes Python environment with Python 3.11+ and websockets 15. Set `HERMES_PYTHON` to the absolute path of the Python executable in the active Hermes environment. Run the following after installing this build and setting up Nemotron.
 
 ```sh
 "$HERMES_PYTHON" -B ~/.hermes/plugins/hermes-full-duplex/dashboard/live_service.py enable
@@ -78,7 +78,15 @@ For the default local profile, select a specific conversation model, **Nemotron*
 
 The user LaunchAgent `local.hermes.full-duplex` starts at login. It opens no microphone. Click Talk to Hermes in a local chat to start. While the gateway is down, local audio, Voice ID and quick replies in the selected chat can continue if the configured talker provider is reachable. Task submission and status updates need the gateway. Retry an unsent task yourself after reconnecting. If the helper itself disconnects, capture stops. Start a new call when it recovers.
 
-Run the same command with `disable` to unload and remove the service before uninstalling. Run `enable` again after updating the helper or changing provider environment variables. Without the service, or with other speech combinations or profiles, Live uses the existing gateway routes.
+Run the same command with `disable` to unload and remove the service before uninstalling. Run `enable` again after updating the helper or changing provider environment variables. Heart requires this service. Other speech combinations retain the existing gateway routes when the service is absent.
+
+### Kokoro Heart on Apple silicon
+
+In **Settings → Plugins → Full Duplex**, keep the saved conversation model and Nemotron. Choose **Kokoro Heart · MLX** under **Playback**. The helper uses one isolated process per call. Desktop warms it with a short local “Hmm” while opening the session. First use can take several seconds. The speaker plays only scheduled responses. End the call to release Heart. Switch Playback back to **macOS system voice** for the lighter option.
+
+The tested layout is `~/.hermes/voice/kokoro-heart/`. Use a dedicated arm64 Python 3.12 environment at `env/bin/python` with kokoro-mlx 0.1.4, MLX 0.33.0, Misaki 0.9.4 and en_core_web_sm 3.8.0. Keep the English small pipeline free of the optional spacy-curated-transformers plugin. Copy `config.json`, `kokoro-v1_0.safetensors` and `voices/af_heart.safetensors` from [Kokoro 82M BF16](https://huggingface.co/mlx-community/Kokoro-82M-bf16/tree/a71e4d38b236d968966a2002c4c895dbd12b1c3c) under `model/`. Install `dashboard/heart_voice.py` alongside the matching helper. The worker uses local files and offline inference. It never selects another voice on failure.
+
+With **Correct project terms locally** enabled, the renderer can also reconcile split names and spelled abbreviations with a validated answer after playback starts. It can fix a limited math homophone in a matching expression. The first answer may still misinterpret the transcription. Native task handoffs never receive this second pass.
 
 ### Optional low-latency macOS WAV output
 

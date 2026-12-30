@@ -69,6 +69,42 @@ class Vocabulary {
   clear(scope) { this.scopes.delete(scope) }
 }
 
+// Reconcile a split name with a single word in this turn's public answer.
+// Keep the original whenever more than one plausible spelling survives.
+function refineTranscript(words,answer) {
+  if (words.length>600 || answer.length>600) return words
+  const terms=[...new Set(answer.match(/\b(?:[A-Z]{3,5}|[A-Z][a-zA-Z]{5,23})\b/g) || [])]
+  const letters={ay:'a',bee:'b',cee:'c',dee:'d',ef:'f',gee:'g',aitch:'h',jay:'j',kay:'k',
+    el:'l',em:'m',en:'n',oh:'o',pee:'p',cue:'q',ar:'r',ess:'s',tee:'t',vee:'v',ex:'x',zee:'z'}
+  const key=s=>s.toLowerCase().replace(/\s+/g,'').replace(/([aeiou])[aeiou]+/g,'$1')
+  const parts=words.split(/(\s+)/)
+  for (let i=0;i<parts.length && terms.length;i+=2) {
+    if (!/^[a-z]+$/i.test(parts[i])) continue
+    for (let j=i+2;j<parts.length && j<=i+8;j+=2) {
+      const last=parts[j].match(/^([a-z]+)([,.?!]*)$/i)
+      if (!last) break
+      const phrase=parts.slice(i,j).join('')+last[1]
+      if (!/\b(?:and|or|the|not|no|to|in|of|is|on|at|for|by|from|with|do|can|my|it)\b/i.test(phrase)) {
+        const sound=key(phrase)
+        const spelled=phrase.toLowerCase().split(/\s+/).map(w=>w.length===1?w:letters[w] || '-').join('')
+        const matches=terms.filter(term=>/^[A-Z]+$/.test(term) ?
+          term.toLowerCase()===spelled : key(term)===sound)
+        if (matches.length===1) {
+          parts.splice(i,j-i+1,matches[0]+last[2])
+          break
+        }
+      }
+      if (last[2]) break
+    }
+  }
+  const line=parts.join('')
+  // Only resolve the homophone in a matching mathematical expression.
+  if (/\bx (?:squared|square)\b/i.test(answer)) {
+    return line.replace(/\b((?:integral|derivative) of )expert(?= (?:times|plus|minus|over|multiplied by)\b)/i,'$1x squared')
+  }
+  return line
+}
+
 // Fast local onset only. The MLX worker separately checks speech with Silero.
 class Detector {
   constructor(onset=2, scale=1) { this.onset = onset; this.scale = scale }
@@ -233,12 +269,15 @@ function prepare(info, prefs) {
   if (prefs.asr === 'hermes' && status.missing?.includes('stt')) {
     throw Error('Apple MLX is unavailable. Choose Local Whisper and a working voice in Full Duplex settings.')
   }
-  if (prefs.voice !== 'mac' && status.missing?.includes('tts')) {
+  const heart=prefs.voice==='heart'
+  const localVoice=heart || prefs.voice==='mac'
+  if (heart && (prefs.asr!=='nemotron' || !prefs.talker)) throw Error('Kokoro Heart needs Nemotron and a saved conversation model.')
+  if (!localVoice && status.missing?.includes('tts')) {
     throw Error('Kokoro is unavailable. Choose macOS system voice in Full Duplex settings.')
   }
   if (prefs.voice === 'mac' && !status.mac) throw Error('macOS speech is unavailable.')
   if (prefs.asr === 'whisper' && !status.whisper) throw Error('Local Whisper base is unavailable.')
-  if ((prefs.voice !== 'mac' && !status.tts) || (prefs.asr === 'hermes' && !status.stt)) throw Error('Set up speech in Hermes settings first.')
+  if ((!localVoice && !status.tts) || (prefs.asr === 'hermes' && !status.stt)) throw Error('Set up speech in Hermes settings first.')
   if (prefs.asr === 'deepgram' && !status.deepgram) throw Error('Set DEEPGRAM_API_KEY in this Hermes profile.')
   if (status.reenroll) throw Error('Record a new Voice ID for the updated speaker model.')
   if (status.enrolled && (prefs.asr !== 'nemotron' || !status.speaker)) throw Error('Voice ID requires Nemotron and the local speaker model.')
@@ -247,11 +286,11 @@ function prepare(info, prefs) {
   const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
   const hints = ['deepgram','nemotron'].includes(prefs.asr) && prefs.hints
   const semantic=prefs.asr==='nemotron' && !!status.semantic && prefs.semanticTurns!==false
-  const predictive=semantic && prefs.predictive===true && status.enrolled && prefs.voice==='mac'
+  const predictive=semantic && prefs.predictive===true && status.enrolled && localVoice
   if (predictive && !status.predictive) throw Error('Install Streaming Turn v0.7 or disable predictive listening.')
   return {...prefs, semantic, predictive,
     adaptive:!status.semantic && prefs.adaptive,
-    route:info.route, enrolled:status.enrolled, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
+    route:info.route, enrolled:status.enrolled, provider, model, hints, recognition, tts:heart ? 'Kokoro Heart' : prefs.voice === 'mac' ? 'macOS speech' : status.tts,
     workerProvider,workerModel,profileModel:info.profileModel}
 }
 
@@ -391,6 +430,8 @@ function gatewayReady() {
 
 async function startVoice(ctx,owner,prefs) {
   // Inherit the active chat model only when explicitly configured to do so.
+  const heart=prefs.voice==='heart'
+  if (heart && (!prefs.talker || prefs.asr!=='nemotron')) throw Error('Kokoro Heart needs Nemotron and a saved conversation model.')
   if (!prefs.talker) return {info:await inspect(ctx,owner)}
   let pair
   try {pair=JSON.parse(prefs.talker)} catch { /* handled below */ }
@@ -398,10 +439,12 @@ async function startVoice(ctx,owner,prefs) {
       ['auto','default'].includes(pair[0])) throw Error('Choose a conversation model in Full Duplex settings.')
   const route=await localRoute(owner)
   const profile=route.targetProfile || owner.name
-  const live=profile==='default' && owner.name==='default' && prefs.asr==='nemotron' && prefs.voice==='mac'
+  const live=profile==='default' && owner.name==='default' && prefs.asr==='nemotron' && (heart || prefs.voice==='mac')
     ? await LiveStream.connect(ctx) : null
   try {
-    const status=live ? await live.request('/status',{profile}) : await ctx.rest('/status')
+    if (heart && !live) throw Error('Kokoro Heart requires the local Live helper on the default profile.')
+    const status=live ? await live.request('/status',{profile,voice:prefs.voice}) : await ctx.rest('/status')
+    if (heart && !status.heart) throw Error('Kokoro Heart is unavailable. Check the local Live helper.')
     checkStatus(status,profile)
     return {live,info:{route,status,savedTalker:pair}}
   } catch (error) {
@@ -507,12 +550,13 @@ class Voice {
   }
   async warmCues() {
     // Only fixed phrases from local synthesis. Never cache a conversation.
-    if (!this.prefs.output || this.prefs.voice!=='mac') return
+    const voice=this.prefs.voice
+    if (voice!=='heart' && (!this.prefs.output || voice!=='mac')) return
     this.cueAudio=new Map()
-    for (const content of this.prefs.predictive ? [cues.followup] : Object.values(cues)) {
+    for (const content of this.prefs.predictive || voice==='heart' ? [cues.followup] : Object.values(cues)) {
       if (!this.current() || !this.stream) return
       try {
-        const result=await this.post('/speak',{role:'assistant',voice:'mac',content})
+        const result=await this.post('/speak',{role:'assistant',voice,content})
         this.cueAudio.set(content,result)
       } catch { return } // Regular playback can still synthesize on demand.
     }
@@ -919,7 +963,7 @@ class Voice {
     try {
       const allow_delegate = !native && !!this.work && !working(job) && !interrupted
       if (native && !interrupted && !decision) cue=this.waitCue(move,revision)
-      const phrases = native && this.live && this.prefs.output && this.prefs.voice==='mac' &&
+      const phrases = native && this.live && (this.prefs.voice==='heart' || this.prefs.output && this.prefs.voice==='mac') &&
         /qwen/i.test(model) && !this.pendingNotice()
       const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate,native:!!native,
         ...(phrases ? {phrases:true} : {})},line=>{
@@ -1051,6 +1095,18 @@ class Voice {
           this.nextCue=Date.now()+6000
         }
         if (started && !notice) started()
+        // ASR repair runs after first playback. It cannot delay or dispatch a turn.
+        if (words && text && this.gated && this.prefs.hints && this.receipt && !this.receipt.checked) {
+          this.receipt.checked=true
+          const repaired=refineTranscript(words,text)
+          if (repaired!==words) {
+            const source=this.history.at(-1)
+            if (source?.role==='user' && source.content===words) source.content=repaired
+            this.receipt.words=words=repaired
+            this.preview(words,this.transcript?.assistant || text)
+            this.show({state:'Speaking',caption:content})
+          }
+        }
       }
       player.onboundary = event => {
         const i=event.charIndex
@@ -1103,7 +1159,7 @@ class Voice {
       }
       if (!notice?.midturn) this.show({state:'Speaking', caption:content})
       if (split) {
-        remainder=this.post('/speak',{...message,content:text.slice(split).trim(),voice:'mac'}).catch(()=>null)
+        remainder=this.post('/speak',{...message,content:text.slice(split).trim(),voice:this.prefs.voice}).catch(()=>null)
       }
       await player.play()
     } catch {
@@ -1497,13 +1553,13 @@ function Settings({ctx, app}) {
       : h('label',null,h('input',{type:'checkbox',
       checked:!!prefs.adaptive,onChange:e=>save('adaptive',e.target.checked)}),
       ' Adjust pause length to the sentence')),
-    prefs.asr==='nemotron' && prefs.voice==='mac' && info?.status.enrolled &&
+    prefs.asr==='nemotron' && ['mac','heart'].includes(prefs.voice) && info?.status.enrolled &&
       info.status.semantic && prefs.semanticTurns!==false && h('label',null,h('input',{type:'checkbox',
         checked:prefs.predictive===true,onChange:e=>save('predictive',e.target.checked)}),
       ' Predictive listening · experimental English'),
     select('Playback','voice',[
       ['hermes','Hermes' + (info?.status.tts ? ' · ' + info.status.tts : '')],
-      ['mac','macOS system voice']]),
+      ['mac','macOS system voice'],['heart','Kokoro Heart · MLX']]),
     app.timings.rows.length>0 && h('details',null,
       h('summary',{style:{cursor:'pointer'}},'Voice timings'),
       h('p',null,'Median from this window. The 95th percentile appears at 100 samples. To speech runs from the last detected speech frame to playback start. It excludes acknowledgments.'),
@@ -1990,6 +2046,7 @@ function session(ctx) {
         old[key]=null
       }
       capture.live=old.live
+      capture.cueAudio=old.cueAudio
       old.stop(null,true)
       app.owner = next
       const voice = app.voice = new Voice(ctx,next,old.prefs,app.vocabulary,value=>app.show(value))
