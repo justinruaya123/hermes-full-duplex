@@ -134,3 +134,195 @@ test('an interrupted draft helps the correction but is never reported as heard',
   assert.match(body.interrupted,/Moon/)
   assert.deepEqual(body.messages.map(x=>x.role),['user'])
 })
+
+function localSession(status = {}, prefs = {}) {
+  let chat = 'A'
+  const local = {
+    state:{...host.state, focusedSessionId:{get:()=>chat}},
+    profileRoutes:async()=>[{profile:'one',mode:'local'}],
+    request:async()=>({provider:'chat-provider',model:'chat-model'})
+  }
+  const {session} = Function('host',source.replace('export default','const plugin =')+
+    '\nreturn {session}')(local)
+  const requests = []
+  const ctx = {
+    storage:{get:()=>prefs, set:()=>assert.fail('must not change saved settings')},
+    rest:async path=>{
+      requests.push(path)
+      return {profile:'one',stt:'apple_mlx_stt',tts:'apple_kokoro',missing:['stt','tts'],
+        whisper:true,mac:true,...status}
+    }
+  }
+  return {app:session(ctx), requests, switchChat:()=>{chat='B'}}
+}
+
+test('missing workers offer a session-only choice before microphone consent',async()=>{
+  const {app,requests}=localSession()
+  await app.check()
+  assert.match(app.state.error,/unavailable/)
+  assert.equal(app.state.offer,undefined)
+  assert.equal(app.state.local.asr,'whisper')
+  assert.equal(app.state.local.voice,'mac')
+  app.useLocal()
+  assert.equal(app.state.offer.recognition,'Local Whisper · English')
+  assert.equal(app.state.offer.model,'chat-model')
+  assert.equal(app.voice,null)
+  assert.deepEqual(requests,['/status'])
+  app.stop()
+  await app.check()
+  assert.ok(app.state.local)
+})
+
+test('no local override for another profile, missing weights, stale host or explicit cloud choice',async()=>{
+  for (const [status,prefs] of [[{profile:'two'}],[{whisper:false}],[{missing:undefined}],[{deepgram:false},{asr:'deepgram'}]]) {
+    const {app}=localSession(status,prefs)
+    await app.check()
+    assert.ok(app.state.error)
+    assert.ok(!app.state.offer && !app.state.local)
+  }
+})
+
+test('switching chats invalidates the session-only choice',async()=>{
+  const {app,switchChat}=localSession()
+  await app.check()
+  switchChat()
+  app.useLocal()
+  assert.deepEqual(app.state,{})
+})
+
+test('completion during a question joins its reply in one playback',async()=>{
+  const task={state:'running'}
+  const spoken=[]
+  const ctx={rest:async (path,{body})=>{
+    if (path==='/reply') {
+      task.state='completed'
+      return {text:'Seven days.'}
+    }
+    spoken.push(body.content)
+    return {audio:'fixture'}
+  }}
+  const original=globalThis.Audio
+  globalThis.Audio=class {play(){}}
+  try {
+    const voice=new Voice(ctx,snapshot(),{},new Vocabulary(),()=>{})
+    voice.work={active:()=>task}
+    voice.stream={}
+    await voice.answer('How long is a week?',0)
+    assert.deepEqual(spoken,['Your background task is complete. Seven days.'])
+    assert.ok(!task.announced)
+    voice.player.onended()
+    assert.ok(task.announced)
+    assert.equal(voice.history.at(-1).content,'Seven days.')
+    assert.equal(spoken.length,1)
+  } finally { globalThis.Audio=original }
+})
+
+test('a stop request silences the foreground without invoking the talker or worker',async()=>{
+  const paths=[]
+  const voice=new Voice({rest:async path=>paths.push(path)},snapshot(),{},new Vocabulary(),()=>{})
+  voice.work={active:()=>({state:'running'})}
+  await voice.answer('Stop talking.',0)
+  assert.deepEqual(paths,[])
+  assert.equal(voice.phase,'Listening')
+})
+
+test('cancelling during a progress request takes priority over its late response',async()=>{
+  const {background}=Function('host',source.replace('export default','const plugin =')+
+    '\nreturn {background}')(host)
+  let finish
+  const paths=[]
+  const ctx={rest:async path=>{
+    paths.push(path)
+    if(path==='/progress') return new Promise(resolve=>finish=resolve)
+    return {id:'child',state:path==='/work'?'running':'stopping'}
+  }}
+  const work=background(ctx,{show(){}})
+  try {
+    work.propose(snapshot(),'Write notes.',{workerProvider:'local',workerModel:'test'})
+    const job=work.active()
+    await work.update(job,'/work')
+    const pending=work.update(job,'/progress')
+    await work.update(job,'/stop-work')
+    finish({id:'child',state:'running'})
+    await pending
+    assert.deepEqual(paths,['/work','/progress','/stop-work'])
+    assert.equal(job.state,'stopping')
+  } finally { work.dispose() }
+})
+
+test('a routed profile must match the actual target, even if the alias matches',async()=>{
+  const routed={...host,profileRoutes:async()=>[{profile:'one',mode:'local',targetProfile:'two'}],
+    request:async()=>({})}
+  const inspect=Function('host',source.replace('export default','const plugin =')+
+    '\nreturn inspect')(routed)
+  await assert.rejects(inspect({rest:async()=>({profile:'one',missing:[]})},snapshot()),/another profile/)
+})
+
+test('a late synthesis cannot start playback after a chat switch',async()=>{
+  let finish
+  let started=false
+  const original=globalThis.Audio
+  globalThis.Audio=class {play(){started=true}}
+  let chat='a'
+  const scoped=loadVoice({state:{...host.state,focusedSessionId:{get:()=>chat}}})
+  try {
+    const voice=new scoped.Voice({rest:()=>new Promise(resolve=>finish=resolve)},
+      scoped.snapshot(),{},new Vocabulary(),()=>{})
+    const pending=voice.speak('Only for chat A.',0)
+    chat='b'
+    finish({audio:'fixture'})
+    await pending
+    assert.equal(started,false)
+    assert.deepEqual(voice.history,[])
+  } finally { globalThis.Audio=original }
+})
+
+test('a repeated stop after a chat switch closes only the old microphone turn',()=>{
+  const seen=[]
+  let chat='a'
+  const scoped=loadVoice({state:{...host.state,focusedSessionId:{get:()=>chat}}})
+  const voice=new scoped.Voice({rest:async(path,{body})=>seen.push([path,body.id])},
+    scoped.snapshot(),{},new Vocabulary(),()=>{})
+  voice.id='old'
+  chat='b'
+  voice.stop()
+  voice.stop()
+  assert.deepEqual(seen,[['/cancel','old']])
+})
+
+test('stop talking holds a pending announcement until the next question',async()=>{
+  const paths=[]
+  const task={state:'completed'}
+  const voice=new Voice({rest:async path=>paths.push(path)},snapshot(),{},new Vocabulary(),()=>{})
+  voice.work={active:()=>task}
+  voice.stream={}
+  await voice.answer('Stop speaking!',0)
+  voice.notice()
+  assert.deepEqual(paths,[])
+  assert.ok(!task.announced)
+})
+
+test('a completion cannot push a full answer over the speech request limit',async()=>{
+  const text='x'.repeat(4000)
+  const task={state:'completed'}
+  const requests=[]
+  const ctx={rest:async (path,{body})=>{
+    if (path==='/reply') return {text}
+    requests.push(body.content)
+    return {audio:'fixture'}
+  }}
+  const original=globalThis.Audio
+  globalThis.Audio=class {play(){}}
+  try {
+    const voice=new Voice(ctx,snapshot(),{},new Vocabulary(),()=>{})
+    voice.work={active:()=>task}
+    voice.stream={}
+    await voice.answer('Tell me more.',0)
+    assert.equal(requests[0].length,4000)
+    voice.player.onended()
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(requests[1],'Your background task is complete.')
+    voice.player.onended()
+    assert.ok(task.announced)
+  } finally { globalThis.Audio=original }
+})

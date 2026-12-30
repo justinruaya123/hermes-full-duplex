@@ -1,6 +1,6 @@
 manifest_version: 2
 name: hermes-full-duplex
-version: 0.2.0
+version: 0.2.1
 kind: backend
 description: Interruptible conversation in the Hermes Desktop composer.
 platforms: [macos]

@@ -94,8 +94,11 @@ async function inspect(ctx, owner) {
     ctx.rest('/status'),
     host.request('model.options', owner.chat ? {session_id:owner.chat} : {})
   ]).catch(() => { throw Error('Check the Full Duplex backend and the Hermes model catalog.') })
-  if (status.profile !== route.targetProfile && status.profile !== owner.name) {
+  if (status.profile !== (route.targetProfile || owner.name)) {
     throw Error('The voice backend belongs to another profile.')
+  }
+  if (!Array.isArray(status.missing)) {
+    throw Error('Restart Hermes Desktop to load the updated Full Duplex backend.')
   }
   const options = new Map()
   for (const p of catalog.providers ?? []) {
@@ -128,6 +131,20 @@ function prepare(info, prefs) {
   const hints = prefs.asr === 'deepgram' && prefs.hints
   return {...prefs, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
     workerProvider:info.provider,workerModel:info.model}
+}
+
+function speechChoice(info, prefs) {
+  try {
+    return {offer:prepare(info,prefs)}
+  } catch (error) {
+    const {missing,whisper,mac} = info.status
+    const unavailable = missing.includes('stt') || missing.includes('tts')
+    if (unavailable && prefs.asr === 'hermes' && prefs.voice === 'hermes' && whisper && mac) {
+      const local = prepare(info,{...prefs,asr:'whisper',voice:'mac'})
+      return {error:'Hermes speech is unavailable. Try English Whisper and the macOS voice for this session?',local}
+    }
+    throw error
+  }
 }
 
 function encode(frames) {
@@ -201,7 +218,8 @@ class Voice {
     this.show(error ? {error} : {})
   }
   cancel() {
-    if (this.id && snapshot().key === this.owner.key) {
+    const here = snapshot()
+    if (this.id && here.connection === this.owner.connection && here.name === this.owner.name) {
       this.ctx.rest('/cancel', {method:'POST', body:{id:this.id, sequence:0, audio:''}}).catch(()=>{})
     }
     this.id = null
@@ -259,15 +277,23 @@ class Voice {
     this.answer(data.text.trim(), turn.rev)
   }
   async answer(text, revision) {
+    if (!this.current(revision)) return
     const {provider,model} = this.prefs
     const interrupted = this.interrupted
     this.interrupted = null
+    if (/^(?:please )?stop (?:talking|speaking)[.!?]*$/i.test(text)) {
+      this.holdNotices = true
+      this.silence()
+      this.show({state:'Listening'})
+      return
+    }
     const goal = taskFrom(text)
     if (goal && this.work) {
       const ok = this.work.propose(this.owner,goal,this.prefs)
       this.show({state:'Listening',caption:ok ? '' : 'Finish or dismiss the current task first.'})
       return
     }
+    this.holdNotices = false
     const job = this.work?.active()
     this.history = [...this.history.slice(-6), {role:'user',content:text}]
     if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
@@ -276,30 +302,38 @@ class Voice {
     try {
       const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted})
       if (!this.current(revision)) return
-      await this.speak(reply.text, revision)
+      await this.speak(reply.text, revision, this.pendingNotice())
     } catch {
       if (this.current(revision)) this.stop('The conversation model did not answer. Check Full Duplex settings.')
     }
   }
-  notice() {
+  pendingNotice() {
+    if (this.holdNotices) return null
     const job = this.work?.active()
-    if (!this.current() || !this.stream || !job || job.state !== 'completed' || job.announced ||
-        this.turn || this.detector.loud || this.player || this.phase !== 'Listening') return
-    this.speak('Your background task is complete.', this.revision, job)
+    return job?.state === 'completed' && !job.announced ? job : null
+  }
+  notice() {
+    if (!this.current() || !this.stream || this.turn || this.detector.loud ||
+        this.player || this.phase !== 'Listening') return
+    const job = this.pendingNotice()
+    if (job) this.speak('', this.revision, job)
   }
   async speak(text, revision, notice=null) {
-    this.draft = notice ? null : text
+    this.draft = text || null
     this.show({state:'Preparing audio'})
     try {
       const message = {role:'assistant',content:text}
-      const result = await this.post('/speak', {...message,voice:this.prefs.voice || 'hermes'})
+      const prefix = 'Your background task is complete. '
+      if (prefix.length + text.length > 4000) notice = null
+      const content = notice ? (prefix + text).trim() : text
+      const result = await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
       if (!this.current(revision)) return
       const player = this.player = new Audio(result.audio)
       player.onended = () => {
         if (!this.current(revision)) return
         this.draft = null
         if (notice) notice.announced = true
-        else {
+        if (text) {
           if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
           this.history.push(message)
         }
@@ -308,7 +342,7 @@ class Voice {
         this.notice()
       }
       player.onerror = () => { if (this.current(revision)) this.stop('Playback failed. Check the selected voice.') }
-      this.show({state:'Speaking', caption:text})
+      this.show({state:'Speaking', caption:content})
       await player.play()
     } catch {
       if (this.current(revision)) this.stop('Playback failed. Check the selected voice.')
@@ -340,9 +374,12 @@ function background(ctx, app) {
     app.voice?.notice()
   }
   async function update(job, path) {
-    if (!job || disposed || active() !== job || job.busy) return
+    if (!job || disposed || active() !== job) return
+    // Cancellation may overtake a poll. Its late state must never undo the stop.
+    if (job.busy && !(path === '/stop-work' && job.busy === '/progress')) return
     if (path === '/work' && job.state !== 'proposal') return
-    job.busy = true
+    job.busy = path
+    const revision = job.revision = (job.revision || 0) + 1
     const {chat,nonce,model,provider,goal} = job
     const body = path === '/work' ? {chat,nonce,goal,model,provider,confirmed:true} : {chat,nonce}
     if (path === '/work') job.state = 'starting'
@@ -350,13 +387,16 @@ function background(ctx, app) {
     refresh()
     try {
       const result = await ctx.rest(path, {method:'POST',body,timeoutMs:45000})
+      if (job.revision !== revision) return
       if (job.id && job.id !== result.id) throw Error('Task changed')
       Object.assign(job,result)
     } catch {
-      job.state = 'disconnected'
+      if (job.revision === revision) job.state = 'disconnected'
     } finally {
-      job.busy = false
-      refresh()
+      if (job.revision === revision) {
+        job.busy = null
+        refresh()
+      }
     }
   }
   return {
@@ -472,7 +512,7 @@ function Controls({app}) {
 }
 
 function Strip({app}) {
-  const {offer, error, state, caption, checking} = useVoice(app)
+  const {offer, error, state, caption, checking, local} = useVoice(app)
   if (!offer && !error && !state && !checking) return null
   return h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',fontSize:13}},
     h('span',{role:error?'alert':'status',style:{flex:1,overflowWrap:'anywhere'}},
@@ -480,6 +520,7 @@ function Strip({app}) {
         (offer.hints ? ' with up to 12 project terms' : '') +
         '. Text goes to ' + offer.model + ' (' + offer.provider + ') and ' + offer.tts + '.'
       : error || caption || state || 'Checking voice settings…'),
+    local && h(Button,{size:'sm',onClick:()=>app.useLocal()},'Use once'),
     offer && h(Button,{size:'sm',onClick:()=>app.begin()},'Start'),
     (offer || error) && h(Button,{size:'sm',variant:'ghost',onClick:()=>app.stop()},error?'Dismiss':'Cancel'))
 }
@@ -505,11 +546,15 @@ function session(ctx) {
       try {
         const info = await inspect(ctx,owner)
         if (owner === app.owner && owner.key === snapshot().key) {
-          app.show({offer:prepare(info,preferences(ctx,owner.name))})
+          app.show(speechChoice(info,preferences(ctx,owner.name)))
         }
       } catch (e) {
         if (owner === app.owner) app.show({error:e.message})
       }
+    },
+    useLocal() {
+      if (!app.state.local || snapshot().key !== app.owner?.key) return app.stop()
+      app.show({offer:app.state.local})
     },
     begin() {
       if (!app.state.offer || snapshot().key !== app.owner?.key) return app.stop()

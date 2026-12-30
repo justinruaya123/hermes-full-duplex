@@ -196,7 +196,11 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 <h2 id="voice-session">Voice session</h2>
 <h3 id="d9--listen-during-playback">D9 · Listen during playback</h3>
 <pre class="mermaid"><code>flowchart TD
-    Mic[&quot;Microphone with playback reference&quot;] --&gt; Local[&quot;Local VAD and echo handling&quot;]
+    Profile{&quot;Local profile and speech ready?&quot;} --&gt;|Yes| Consent[&quot;Review destinations and choose Start&quot;]
+    Profile --&gt;|Missing Apple workers| Once[&quot;Offer available local speech for this session&quot;]
+    Once --&gt;|Use once| Consent
+    Consent --&gt; Mic[&quot;Microphone with playback reference&quot;]
+    Mic --&gt; Local[&quot;Local VAD and echo handling&quot;]
     Local --&gt; Verify{&quot;Local speaker and addressee check&quot;}
     Verify --&gt;|Unknown| Hold
     Verify --&gt;|Eligible| ASR[&quot;Hermes, Deepgram, local Whisper or Parakeet&quot;]
@@ -209,6 +213,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
     Speech --&gt; Device[&quot;Cancelable playback&quot;]
     Device --&gt;|Played prefix only| History[&quot;Spoken history&quot;]
     Local -.-&gt;|Quiet immediately on likely overlap| Speech</code></pre>
+<p><strong>Implemented in 0.2.1.</strong> Validate the local profile and model before asking for microphone access. When both speech selections follow Hermes and Apple workers are missing, offer <strong>Use once</strong> only when English Whisper and macOS synthesis are available. It changes no saved preferences. Switching chats ends capture and invalidates late output. A completed “Stop talking” utterance ends the reply quietly. Speaker and addressee verification remain P3 work.</p>
 <p><strong>Design.</strong> Keep one capture and playback loop per active voice session.</p>
 <p><strong>Session boundary.</strong> Start muted. Show the active profile, chat, microphone, model destinations and any shared window. Explicit local activation starts capture. A profile switch stops capture, clears transient media and invalidates outstanding turn permissions. It never silently moves work or grants across profiles.</p>
 <table>
@@ -272,7 +277,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 <p><strong>Evidence gap.</strong> ME3’s <a href="https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/docs/ARCHITECTURE_REVIEW.md#d1--wake-speaker-ownership-november-28-working-tree-on-2c32c17">enrollment procedure</a> is a starting point for voice matching. A match alone cannot isolate overlapping audio. Report rejected owner turns, accepted non-owner turns and the owner’s words lost during overlap before claiming reliable isolation.</p>
 <h2 id="background-work">Background work</h2>
 <h3 id="d10--keep-the-conversation-available">D10 · Keep the conversation available</h3>
-<p><strong>Implemented subset.</strong> “In the background, …” proposes a goal after final recognition. Run confirms the exact text and model. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. Completion waits for an idle playback boundary. The card survives stopping voice in the same window. Durable transcript integration, general task routing and steering are future work.</p>
+<p><strong>Implemented subset.</strong> “In the background, …” proposes a goal after final recognition. Run confirms the exact text and model. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. If the task completes before synthesis starts, the next answer can include the notice. Otherwise the notice waits for a quiet gap. The player marks delivery on completion. An explicit cancellation takes priority over an older progress check. The card survives stopping voice in the same window. Durable transcript integration, general task routing and steering are future work.</p>
 <pre class="mermaid"><code>sequenceDiagram
     participant U as User
     participant P as Talker and local controller

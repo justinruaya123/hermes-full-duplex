@@ -30,3 +30,11 @@ The built-in microphone returned 16 kHz mono samples. The MacBook Air speakers w
 4. Observe an intermediate finding while the worker is running. Confirm the same child is still running after the follow-up, then verify its output and one completion notice at a quiet gap.
 5. Stop Live voice during a different task. Check that capture ends while the job continues. Use Cancel task separately and verify a cancelled state. Repeat with speaker-only audio as a negative control.
 6. Record acoustic onset to silence, end of speech to first audible reply, false stops and missed speech. Repeat under load. Report English and Taglish separately with a recognizer qualified for each.
+
+## 0.2.1 · First-run and concurrency checks
+
+A third digital trial used the default provider settings with the Apple speech workers absent. **Use once** offered cached English Whisper and the macOS system voice. The synthetic microphone was still closed before **Start**. The browser output was muted. This trial used the same Desktop SDK fixture and real inference path as above.
+
+The child started at 22.20 seconds and reported its first finding at 24.47 seconds. The injected correction paused browser playback in 78.1 ms. The shorter answer finished at 46.01 seconds with the original child still running. At 56.22 seconds the child returned a 6,873-character guide. The player completed one notice. Timing starts at harness launch. The 78.1 ms observation measures browser pause only.
+
+The automated suite also exercises two temporary Hermes profile homes, a mismatched route, a chat switch during synthesis, cancellation during an in-flight progress check, and the case where a completion joins an answer. A spoken stop holds announcements until the next question. A reply at the host's length limit leaves the announcement for a separate quiet gap. The last two conditions were tested separately after the digital trial. The installed multi-profile Desktop check and live acoustic trial remain open.

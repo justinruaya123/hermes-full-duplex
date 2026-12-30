@@ -66,7 +66,11 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Mic["Microphone with playback reference"] --> Local["Local VAD and echo handling"]
+    Profile{"Local profile and speech ready?"} -->|Yes| Consent["Review destinations and choose Start"]
+    Profile -->|Missing Apple workers| Once["Offer available local speech for this session"]
+    Once -->|Use once| Consent
+    Consent --> Mic["Microphone with playback reference"]
+    Mic --> Local["Local VAD and echo handling"]
     Local --> Verify{"Local speaker and addressee check"}
     Verify -->|Unknown| Hold
     Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper or Parakeet"]
@@ -80,6 +84,8 @@ flowchart TD
     Device -->|Played prefix only| History["Spoken history"]
     Local -.->|Quiet immediately on likely overlap| Speech
 ```
+
+**Implemented in 0.2.1.** Validate the local profile and model before asking for microphone access. When both speech selections follow Hermes and Apple workers are missing, offer **Use once** only when English Whisper and macOS synthesis are available. It changes no saved preferences. Switching chats ends capture and invalidates late output. A completed “Stop talking” utterance ends the reply quietly. Speaker and addressee verification remain P3 work.
 
 **Design.** Keep one capture and playback loop per active voice session.
 
@@ -134,7 +140,7 @@ flowchart TD
 
 ### D10 · Keep the conversation available
 
-**Implemented subset.** “In the background, …” proposes a goal after final recognition. Run confirms the exact text and model. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. Completion waits for an idle playback boundary. The card survives stopping voice in the same window. Durable transcript integration, general task routing and steering are future work.
+**Implemented subset.** “In the background, …” proposes a goal after final recognition. Run confirms the exact text and model. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. If the task completes before synthesis starts, the next answer can include the notice. Otherwise the notice waits for a quiet gap. The player marks delivery on completion. An explicit cancellation takes priority over an older progress check. The card survives stopping voice in the same window. Durable transcript integration, general task routing and steering are future work.
 
 ```mermaid
 sequenceDiagram
