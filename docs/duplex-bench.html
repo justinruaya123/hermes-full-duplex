@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duplex trials · Hermes</title>
+<style>
+:root{color-scheme:light dark;--paper:#f8f7f3;--ink:#232621;--dim:#595f5b;--line:#d6d7d1;--a:#397967;--b:#7472ae;--c:#b5632b;--d:#52789b}
+@media(prefers-color-scheme:dark){:root{--paper:#121612;--ink:#eceee8;--dim:#b3bbb3;--line:#39433a;--a:#81cdb3;--b:#aba6ee;--c:#f6aa71;--d:#80b2df}}
+*{box-sizing:border-box}body{margin:auto;padding:38px 6vw 60px;max-width:1150px;background:var(--paper);color:var(--ink);font:16px/1.53 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,nav,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header,nav{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+nav{justify-content:start;gap:20px}h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.1;letter-spacing:-.035em}h1{font-size:clamp(38px,6vw,68px);max-width:780px;margin:36px 0 14px}
+h2{font-size:clamp(28px,4vw,39px);margin:36px 0 12px}p{max-width:78ch;margin:10px 0 16px}a{color:var(--a);text-underline-offset:4px}small,.note,th,header{color:var(--dim)}strong{font-weight:630}.alert{color:var(--c)}.note,small{font-size:14px}
+section{padding:0 0 22px;border-bottom:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{border-bottom:1px solid var(--line);text-align:left;padding:10px 10px 10px 0}th{font-weight:500}td:nth-child(2){white-space:nowrap;font-weight:600}tr:last-child td{border:none}
+.legend{justify-content:start;gap:16px;color:var(--dim);font-size:14px;margin-top:22px}.legend span:before{content:'';display:inline-block;background:var(--color);width:10px;height:10px;margin-right:6px}
+.row{display:grid;grid-template-columns:6.5em 1fr 5.5em;gap:8px;align-items:center;margin:14px 0;font-size:15px}.row b{text-align:right}.bar{display:flex;height:19px;gap:1px}.bar i{background:var(--color);width:calc(var(--v)*3.5714%)}.bar i:nth-child(1),.legend span:nth-child(1){--color:var(--a)}.bar i:nth-child(2),.legend span:nth-child(2){--color:var(--b)}.bar i:nth-child(3),.legend span:nth-child(3){--color:var(--c)}.bar i:nth-child(4),.legend span:nth-child(4){--color:var(--d)}
+summary{cursor:pointer;color:var(--a);margin:16px 0 6px}li{margin:12px 0}footer{margin-top:24px}
+@media(max-width:600px){body{padding:18px 4vw}table,th,td{font-size:13px}.row{grid-template-columns:5.8em 1fr 4.9em;font-size:13px}nav{gap:12px}.scroll{overflow:auto}td{vertical-align:top}}
+</style>
+<header><strong>Hermes &nbsp; / &nbsp; Full Duplex</strong><span>MacBook Air M2 · 16 GB · 31 Dec 2026 · 1282500</span></header>
+<nav><a href="#timing">Response time</a><a href="#turns">Use cases</a><a href="#round">Timed round</a><a href="#plan">Roadmap</a></nav>
+<main>
+<section id="timing">
+<h1>Hermes answered correctly, but kept us waiting.</h1>
+<p>With predictive listening on, Hermes answered all five short English questions correctly. <strong class="alert">None reached playback within eight seconds.</strong> The three warm repeats took a median of <strong>15.92 seconds</strong> after speech ended.</p>
+<p class="note">Paced synthetic speech · Temporary Voice ID · Nemotron · Smart Turn · Qwen · macOS WAV · Silent playback callback</p>
+<div class="legend"><span>Turn close</span><span>Final recognition</span><span>Talker</span><span>Prepare voice</span></div>
+<div id="chart"></div>
+<details><summary>Show stage timings in seconds</summary>
+<div class="scroll"><table><thead><tr><th>Run</th><th>Turn close</th><th>Final ASR</th><th>Talker</th><th>WAV</th><th>Total</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note">A1 and B1 started separate helpers. B2–B4 reused the second helper. Color and week refer to two short questions about bananas and days in a week. The default Desktop voice can use browser synthesis. This test measures the generated WAV path.</p></details>
+<p>On warm turns the talker took 0.29–0.35 s. Final recognition took 4.88–8.81 s and voice preparation took 4.67–8.72 s. Measure these first.</p>
+</section>
+<section id="turns">
+<h2>Where the conversation breaks</h2>
+<p>280 labeled cases, each tested at one stage. Each row names the outcome counted. The rates describe individual components.</p>
+<table><thead><tr><th>Use case</th><th>Observed</th><th>What the test measured</th></tr></thead><tbody>
+<tr><td>Pause in a synthetic sentence</td><td>27 / 30</td><td>Smart Turn predicted more to come. 20 gaps exceeded the selected wait.</td></tr>
+<tr><td>Pause in natural conversation</td><td>20 / 30</td><td>Predicted continuation. 11 gaps exceeded the selected wait.</td></tr>
+<tr><td>Natural end of turn</td><td class="alert">8 / 30</td><td>Predicted completion at the annotated end. The rest risk a longer wait.</td></tr>
+<tr><td>Change the topic mid-reply</td><td>30 / 30</td><td>v1 interruption clips passed the speech gate.</td></tr>
+<tr><td>Interrupt during playback</td><td>30 / 30</td><td>v1.5 interruptions passed the speech gate. Neither interruption set matched the listener rule.</td></tr>
+<tr><td>Say “yeah” while listening</td><td class="alert">2 / 30</td><td>The current text rule recognized these listener responses even with perfect transcripts.</td></tr>
+<tr><td>Speak to someone else</td><td>30 / 30</td><td>Detected speech. The gate alone cannot tell who was addressed.</td></tr>
+<tr><td>Another voice in the background</td><td>30 / 30</td><td>Detected speech. Test separately with the enrolled speaker.</td></tr>
+<tr><td>Side conversation, background voices, TV while idle</td><td>10 / 10 each</td><td>All three sets passed the unenrolled speech gate. No chat actions tested.</td></tr>
+<tr><td>Idle noise</td><td>0 / 10</td><td>No noise sample passed the speech gate.</td></tr>
+</tbody></table>
+<details open><summary>When Hermes should say “hmm”</summary>
+<p>Streaming Turn proposed a cue on 21 of 90 audio prefixes. That measures frequency. The clips have no labels for appropriate acknowledgment timing. Earlier paired tests found a median change of +5 ms to captions and 0 ms to turn close over 12 pairs.</p>
+<p>Recognizing <em>your</em> acknowledgment during Hermes speech is a different task. It still depends on a narrow text rule. The next test should distinguish “yeah” as encouragement from “yes” as an answer to a pending decision.</p></details>
+</section>
+<section id="round">
+<h2>One timed benchmark round</h2>
+<p><strong class="alert">All 14 output recordings were silent.</strong> The 10 scheduled cases included two pauses, a natural turn, five overlap scenarios and two idle controls. Four clean repeats also received no answer. No overlap could be played. Stop latency and recovery remain unmeasured.</p>
+<p class="note">AI231 subset of Full-Duplex-Bench v1 and v1.5 · Seed 231 · Direct PCM · Unenrolled public voices · Prediction off · Isolated chat · No native work or judge. The five enrolled replays above were a separate experiment.</p>
+</section>
+<section id="plan">
+<h2>Next on the roadmap</h2>
+<ol>
+<li><strong>P1 and P5 · Get a useful reply on time.</strong> Trace decoder backlog, compare browser speech with WAV, then repeat the clean controls.</li>
+<li><strong>P3 · Protect the floor.</strong> Test natural pauses, corrections, listener sounds, taps and speaker echo with Voice ID on.</li>
+<li><strong>P2 and P4 · Prove the complete exchange.</strong> Interrupt while a real child works. Steer the same child, switch projects and hear the result once.</li>
+<li><strong>P5 · Qualify latency.</strong> Collect 100 eligible observations per condition before claiming p95. Proposed goals are under one second to a useful reply and 250 ms from verified interruption to silence.</li>
+<li><strong>P6 and P7 · Defer device control.</strong> Qualify Hermes Computer Use independently, then connect stock Freefall.</li>
+</ol></section>
+</main>
+<footer><a href="DUPLEX_BENCH.md">Method and evidence</a> · <a href="../ROADMAP.md">Full roadmap</a> · <a href="PREDICTIVE_BACKCHANNELS.md">Model comparison</a> · <a href="https://arxiv.org/abs/2507.23159">Full-Duplex-Bench v1.5</a></footer>
+<script>
+const trials=[
+ ['A1 · Color',.707,6.121,11.935,8.277,27.041],
+ ['B1 · Color',.703,8.201,8.712,7.333,24.949],
+ ['B2 · Week',3.648,8.807,.353,4.675,17.483],
+ ['B3 · Color',.704,4.884,.287,8.719,14.593],
+ ['B4 · Week',3.072,7.571,.319,4.955,15.918]
+]
+for(const [label,...times] of trials){
+ const row=document.querySelector('#rows').insertRow()
+ for(const value of [label,...times])row.insertCell().textContent=typeof value==='number'?value.toFixed(3):value
+ const group=document.createElement('div')
+ group.className='row'
+ const bar=document.createElement('div')
+ bar.className='bar'
+ times.slice(0,4).forEach((value,index)=>{
+   const part=document.createElement('i')
+   part.style.setProperty('--v',value)
+   part.title=document.querySelectorAll('.legend span')[index].textContent+' '+value.toFixed(3)+' s'
+   bar.append(part)
+ })
+ const total=document.createElement('b')
+ total.textContent=times[4].toFixed(2)+' s'
+ group.append(label,bar,total)
+ document.querySelector('#chart').append(group)
+}
+</script>
+</html>

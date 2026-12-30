@@ -4,15 +4,29 @@
 
 [Project #8](https://github.com/users/justinruaya123/projects/8) tracks scheduling and status for collaborators. The public issues below define each release check. Dates are estimates. Advance on evidence from the [acceptance trials](docs/ARCHITECTURE.md#acceptance).
 
+## Review · 31 December 2026
+
+**Keep P2 as the release gate.** The integrated Mac build has the native Talk to Hermes entry, chat routing, Voice ID, Smart Turn and optional predictive listening. The [Mac benchmark](docs/duplex-bench.html) exposed unanswered turns under load. Keep Freefall closed for this work.
+
+| Order | Work | Evidence needed to advance |
+| --- | --- | --- |
+| 1 · P1 and P5 | Restore reliable answers. Measure decoder backlog, final transcript, first useful Qwen reply and playback separately. Compare cold and warm starts on the default output and the WAV path. | All clean controls answer within the eight-second test window. A cue or an empty handoff counts as a miss. Report failures before latency. |
+| 2 · P3 | Separate holding a thought, listening to the user and recognizing a listener sound while Hermes speaks. Compare the current rule with a learned incoming backchannel detector. | Replay the same interruptions and acknowledgments, then test the enrolled user with taps, echo and a second speaker. Keep corrections responsive. Score cue timing separately on long turns. |
+| 3 · P2 and P4 | Repeat the native chat demo with a real child. Switch projects, steer the same child, reconnect and finish a follow-up. | One correct steering event, one saved answer in the owning chat, one spoken update, no duplicate job and no context crossing projects. |
+| 4 · P5 | Repeat with prediction off and on, idle and busy, across supported language paths. | Only publish p95 after 100 eligible samples per condition. The proposed targets are under 1 s to useful speech and under 250 ms from qualified interruption to silence. Report missed responses separately. |
+| Later · P6 and P7 | Qualify Hermes Computer Use, then attach stock Freefall. | Voice still runs on its own. Each device action has a tested permission boundary. |
+
+See the [measurement method](docs/DUPLEX_BENCH.md) and [earlier trials](docs/VOICE_TRIALS.md) for the distinction between local checks and speakerphone acceptance.
+
 ## [P0 · Install the Desktop plugin and verify profile isolation](https://github.com/justinruaya123/hermes-full-duplex/issues/1)
 
-Load one package in a disposable profile. Use Hermes composer and settings contributions. Show the active model and speech providers. Use the Hermes model catalog for a separate fast talker. Keep the composer quiet and keyboard accessible.
+Load one package in a disposable profile. Use Hermes composer and settings contributions. Show the active model and speech providers. Use the Hermes picker to configure the talker. Reuse that selection at startup. Keep the composer quiet and keyboard accessible.
 
 **Exit check.** Confirm install, disable and reload without capturing audio, contacting a provider or enabling tools. Check the active profile before delivery.
 
 ## [P1 · Complete an interruptible voice exchange](https://github.com/justinruaya123/hermes-full-duplex/issues/2)
 
-Use configured recognition and synthesis. Keep the microphone open through playback. Show one restrained composer control and interrupt locally. Offer Deepgram Nova-3 streaming with English and Tagalog hints, plus a local English Parakeet streaming path. Clearly label language limits. Keep local recognition local.
+Use configured recognition and synthesis. Keep the microphone open through playback. Use Talk to Hermes with Full Duplex selected in Voice → Call Type. Interrupt locally. Start the Mac trial on Nemotron streaming in English. Offer Deepgram Nova-3 streaming with English and Tagalog hints, plus a local English Parakeet streaming path. Clearly label language limits. Keep local recognition local.
 
 **Exit check.** Speak a real question, hear a response, stop it and ask a correction. Verify unavailable providers, explicit consent, no stale playback and immediate microphone release. Confirm the active vocabulary scope and destination. Never dispatch partial words or interpret an ASR endpoint as authorization.
 
@@ -24,7 +38,7 @@ Use one talker for fast answers and asynchronous spoken summaries. Pass committe
 
 ## [P3 · Tune turn detection and voice ownership on Mac](https://github.com/justinruaya123/hermes-full-duplex/issues/4)
 
-**Local candidate.** Enrollment, playback checks, local vocabulary, acknowledgment recovery and optional addressed idle resume are in the plugin. The idle cue is explicit. Check real speech with the [rehearsal sheet](docs/live-check.html). Compare unhinted recognition, Nova-3 keyterms and local acoustic rescoring.
+**Local candidate.** Voice ID, Smart Turn, playback checks, local vocabulary, acknowledgment recovery and optional addressed idle resume are in the plugin. [Streaming Turn](docs/PREDICTIVE_BACKCHANNELS.md) can suggest a brief listener cue while the enrolled person speaks. Its default remains off. The idle cue is explicit. Check real speech with the [rehearsal sheet](docs/live-check.html). Compare unhinted recognition, Nova-3 keyterms and local acoustic rescoring.
 
 **Exit check.** Test English and Taglish on built-in speakers and mic. Record paired false stops, missed overlaps, false accepts, dropped audio and tail latency while the worker is busy. Include rare-term recall, false insertions, negative controls, code-switch boundaries, project isolation and vocabulary expiry.
 
@@ -38,11 +52,11 @@ Use one talker for fast answers and asynchronous spoken summaries. Pass committe
 
 ## [P5 · Measure and improve one talker’s routing and response time](https://github.com/justinruaya123/hermes-full-duplex/issues/6)
 
-**Local candidate.** An explicit talker bypasses model discovery on startup. The optional Mac helper carries local audio over one WebSocket and keeps quick replies available during gateway outages. Native requests fail visibly without replay. The verified prefix goes straight to the streaming decoder. First words, the quiet wait and the final decode are measured independently. Sentence-dependent pauses remain opt-in. Keep one configured talker. Compare its own routing with an optional local shortcut for explicit work. Measure endpoint delay, final recognition, routing and audio startup separately. Never count acknowledgments as a useful reply. See [measurements](docs/VOICE_TRIALS.md#p4-and-p5-on-mac).
+**Local candidate.** An explicit talker bypasses model discovery on startup. The optional Mac helper carries local audio over one WebSocket and keeps quick replies available during gateway outages. Native requests fail visibly without replay. The verified prefix goes straight to the streaming decoder. First words, the quiet wait and the final decode are measured independently. Smart Turn selects the pause length on supported Nemotron sessions. Text-based timing is an optional fallback when the semantic model is absent. Keep one configured talker. Compare its own routing with an optional local shortcut for explicit work. Measure endpoint delay, final recognition, routing and audio startup separately. Never count acknowledgments as a useful reply. See [measurements](docs/VOICE_TRIALS.md#p4-and-p5-on-mac).
 
 **Exit check.** Compare matched English and Taglish turns with cold and warm starts, idle and busy chats. Require preserved correct cases, no failed or unsafe routes and lower p95 to useful playback before changing defaults.
 
-**Remaining.** Profile the fixed endpoint wait and provider startup. Match native answers to their originating requests before reporting end-to-end timings for queued work. Keep the shortcut opt-in. Revisit another classifier or Rust only if the measurements justify it.
+**Remaining.** Profile missed deadlines under load before tuning the semantic endpoint or changing transports. Match native answers to their originating requests before reporting end-to-end timings for queued work. Keep the shortcut opt-in. Revisit another classifier or Rust only if the measurements justify it.
 
 ## [P6 · Qualify Hermes Computer Use independently](https://github.com/justinruaya123/hermes-full-duplex/issues/7)
 
