@@ -1,7 +1,7 @@
 {
   "name": "hermes-full-duplex",
   "label": "Full Duplex",
-  "version": "0.2.3",
+  "version": "0.3.0-dev.1",
   "api": "plugin_api.py",
   "tab": {"hidden": true}
 }

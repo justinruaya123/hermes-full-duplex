@@ -1,5 +1,7 @@
 # Hermes Full Duplex
 
+> **P3–P7 development branch** · [Prepared features and checks](docs/P3-P7.md). Keep the installed [0.2.3 test build](https://github.com/justinruaya123/hermes-full-duplex/tree/6e7345aa59b05fb850f389385451761359f06695) for the first speakerphone trial. The branch adds acknowledgment recovery and confirmed steering. Wake verification, routing analysis, computer use and the Freefall companion are isolated experiments.
+
 Talk to Hermes while it works. Interrupt a spoken answer without cancelling the job.
 
 [Architecture](docs/ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [First usable release](https://github.com/justinruaya123/hermes-full-duplex/issues/3)
