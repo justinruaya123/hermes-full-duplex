@@ -953,3 +953,22 @@ test('semantic turn detection defaults on for a capable local Nemotron route onl
   assert.equal(prepare(info,prefs).semantic,false)
   assert.equal(prepare(info,prefs).adaptive,true)
 })
+
+test('active vocabulary reconciles spoken names before routing, including partial captions',()=>{
+  const terms=new Vocabulary()
+  terms.learn('A','MLX Parakeet Cauliflower')
+  for (const final of [false,true]) {
+    const input='Use em el ex with pair a keet, not 2.'
+    assert.equal(terms.correct('A',input,[],final),'Use MLX with Parakeet, not 2.')
+    assert.equal(terms.correct('B',input,[],final),input)
+    assert.equal(terms.correct('A','pair a keet',['Pairakeet'],final),'pair a keet')
+  }
+})
+
+test('an explicit spelling question can introduce an acronym without prior project terms',()=>{
+  const terms=new Vocabulary()
+  assert.equal(terms.correct('A','What does em el ex mean on a Mac?'), 'What does MLX mean on a Mac?')
+  assert.equal(terms.correct('A','What does a s r stand for?'), 'What does ASR stand for?')
+  assert.equal(terms.correct('A','What does a bee mean?'), 'What does a bee mean?')
+  assert.equal(terms.correct('A','Use em el ex in the draft.'), 'Use em el ex in the draft.')
+})

@@ -1039,16 +1039,15 @@ def talk(question, prepare=None, resolve=None):
                 )
             else:
                 system["content"] += (
-                    "Answer short factual and explanatory questions directly, including "
-                    "general questions about software. Infer a question even without punctuation. "
-                    "For a follow-up, use recent turns and answer only what changed. "
-                    "A preference alone deserves a brief, specific acknowledgment. "
-                    "Skip waiting phrases and generic acknowledgments before an answer. "
-                    "Answer immediately when a brief answer is reliable, including status "
-                    "from the supplied chat update. Otherwise return exactly [[CHAT]]. "
-                    "Use [[CHAT]] for actions, changes to ongoing work, deliverables, "
-                    "investigation, unavailable context or uncertainty. The selected chat "
-                    "decides how to act. Never promise work or ask for missing project details."
+                    "For intelligible actions, edits, deliverables, investigation, missing "
+                    "project context or uncertain facts return exactly [[CHAT]]. Never "
+                    "ask for files or instructions to do the work. The chat handles that. "
+                    "Answer reliable quick questions directly, even without punctuation. "
+                    "Use recent turns for follow-ups and status. Acknowledge a preference "
+                    "specifically. Skip waiting phrases. Speech may be misheard. Use "
+                    "context to resolve names. Preserve negations and numbers. For garbled "
+                    "speech with no intelligible request, ask briefly for the missing words "
+                    "using only the clear part of the utterance and never guess an edit."
                 )
         elif question.allow_delegate:
             system["content"] += (

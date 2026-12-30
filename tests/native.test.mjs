@@ -85,7 +85,7 @@ test('chat switch retains capture, clears old speech and rejects late router dec
   assert.equal(app.voice,null)
 })
 
-test('only the owner glows and other projects receive metadata, never the original answer',async()=>{
+test('only the owner glows and background summaries never receive the active conversation',async()=>{
   const {app,event,change,ctx,calls}=fixture()
   const Audio=globalThis.Audio
   globalThis.Audio=class { play(){} }
@@ -98,10 +98,14 @@ test('only the owner glows and other projects receive metadata, never the origin
     assert.equal(calls.length,0)
     event('message.complete',{text:'Private response from A.',status:'complete'})
     assert.equal(calls.length,1)
-    assert.doesNotMatch(JSON.stringify(calls),/Private response/)
+    assert.equal(calls[0][1].brief,'reply')
+    assert.deepEqual(calls[0][1].messages,[{role:'user',content:'Private response from A.'}])
     assert.ok(app.desk.lit('live-a'))
     assert.ok(!app.desk.lit('live-b'))
     await new Promise(r=>setImmediate(r))
+    assert.equal(calls[1][0],'/speak')
+    assert.doesNotMatch(JSON.stringify(calls[1]),/Private response/)
+    assert.match(calls[1][1].content,/A — Okay/)
     app.voice.player.onended()
     assert.ok(!app.desk.lit('live-a'))
     assert.deepEqual(app.voice.history,[])
@@ -286,7 +290,7 @@ test('child completion waits for useful content and technical results become a s
   app.stop()
 })
 
-test('a late summary cannot speak in the next project',async()=>{
+test('the retired voice cannot speak a late summary after moving',async()=>{
   const {app,voice,ctx,event,change}=fixture()
   let finish
   const lines=[]
@@ -1054,4 +1058,176 @@ test('a follow-up can use the predictor once playback echo clears, never during 
     await voice.send(turn,[new Int16Array(512)],false)
     assert.equal(!!calls.at(-2)[1].predictive,delta<0)
   }
+})
+
+test('a missed background result gets one spoken summary, kept out of the new chat',async t=>{
+  const {app,voice,event,change,host,ctx}=fixture()
+  t.after(()=>app.stop())
+  const spoken=[],reads=[],briefs=[]
+  event('session.title',{title:'Garden'})
+  event('message.start',{turn_id:'a1'})
+  change()
+  app.voice.prefs.route={profile:'local'}
+  app.voice.speak=async(_,rev,n)=>{spoken.push(n.line);n.delivered()}
+  ctx.rest=async(path,{body})=>{briefs.push(body);return {text:'The new page works offline.'}}
+  host.requestProfile=async(route,method,{session_id})=>{
+    if(method==='subagent.list')return {subagents:[]}
+    reads.push(session_id)
+    return {session_id,rows:[{role:'assistant',row_id:10,timestamp:Date.now()/1000,
+      text:'**Result** The new page works offline.\nMEDIA:/Users/private/a.pdf'}]}
+  }
+  await app.desk.sync(true)
+  await app.desk.sync(true)
+  assert.deepEqual(reads,['a'])
+  assert.equal(briefs.length,1)
+  assert.equal(briefs[0].brief,'reply')
+  assert.doesNotMatch(JSON.stringify(briefs),/private/)
+  assert.deepEqual(spoken,['Garden — The new page works offline.'])
+  assert.deepEqual(app.voice.history,[])
+  assert.equal(app.desk.context(app.owner),null)
+  assert.equal(app.desk.lit('live-a'),false)
+})
+
+test('a summary already underway survives focus moving and waits for a pause',async t=>{
+  const {app,ctx,event,change}=fixture()
+  t.after(()=>app.stop())
+  let finish
+  const spoken=[]
+  ctx.rest=()=>new Promise(r=>finish=r)
+  const publishing=event('message.complete',{text:'**The build passed**'})
+  change()
+  app.voice.detector.loud=4
+  app.voice.speak=async(_,r,n)=>{spoken.push(n.line);n.delivered()}
+  finish({text:'The build passed.'})
+  await publishing
+  assert.deepEqual(spoken,[])
+  assert.ok(app.desk.lit('a'))
+  app.voice.detector.loud=0
+  app.voice.notice()
+  assert.deepEqual(spoken,['A — The build passed.'])
+  assert.deepEqual(app.voice.history,[])
+})
+
+test('different requests get specific acknowledgments and repeats vary without another call',async t=>{
+  const {app,voice,calls}=fixture()
+  t.after(()=>app.stop())
+  const lines=[]
+  voice.speak=async(_,rev,n)=>{lines.push(n.line);n.delivered()}
+  for (const text of ['In the background, write a guide.','In the background, write a poem.','Review this project.']){
+    await voice.answer(text,0)
+    await afterAck(voice)
+  }
+  assert.equal(calls.length,0)
+  assert.equal(new Set(lines).size,3)
+  assert.match(lines[0],/draft|writ/i)
+  assert.match(lines[2],/review|look/i)
+  assert.doesNotMatch(lines.join(' '),/get back to you/)
+})
+
+test('an idle background completion waits until addressed and summarizes once',async t=>{
+  const {app,event,change,ctx}=fixture()
+  t.after(()=>app.stop())
+  change()
+  app.voice.idle=true
+  const requests=[],spoken=[]
+  ctx.rest=async(path,{body})=>{requests.push(body);return {text:'The draft is ready.'}}
+  app.voice.speak=async(_,r,n)=>{spoken.push(n.line);n.delivered()}
+  await event('message.complete',{text:'**Draft complete**'})
+  assert.deepEqual(requests,[])
+  await app.voice.answer('Hermes',0)
+  await new Promise(r=>setImmediate(r))
+  assert.equal(requests.length,1)
+  assert.deepEqual(spoken,['A — The draft is ready.'])
+})
+
+test('a completion event with a row ID but no body recovers exactly that result',async t=>{
+  const {app,event,change,host,ctx}=fixture()
+  t.after(()=>app.stop())
+  change()
+  app.voice.prefs.route={}
+  const spoken=[]
+  ctx.rest=async()=>({text:'Your answer is 42.'})
+  app.voice.speak=async(_,rev,n)=>{spoken.push(n.line);n.delivered()}
+  host.requestProfile=async(_,method,{session_id})=>method==='subagent.list'?{}:
+    {session_id,rows:[{role:'assistant',row_id:13,timestamp:Date.now()/1000,text:'The answer is 42.'}]}
+  await event('message.complete',{persisted_turn:{final_assistant_row_id:13}})
+  await app.desk.sync(true)
+  assert.deepEqual(spoken,['A — Your answer is 42.'])
+})
+
+test('a request to repeat misheard speech stays conversational and does not launch work',async t=>{
+  const {app,ctx,voice,sent}=fixture()
+  t.after(()=>app.stop())
+  let calls=0,spoken
+  ctx.rest=async()=>{calls++;return {text:"I'm not sure what you mean there. Could you repeat that?"}}
+  voice.speak=async line=>{spoken=line}
+  await voice.answer("A kind of changes can't china cheng cauliflower",0)
+  assert.equal(calls,1)
+  assert.match(spoken,/repeat that/)
+  assert.deepEqual(sent,[])
+})
+
+test('an explicit swap goes to the owning composer once, without model-generated edits',async t=>{
+  const {app,voice,sent,calls}=fixture()
+  t.after(()=>app.stop())
+  const request='Swap the positions of kale and cauliflower.'
+  await voice.answer(request,0)
+  assert.deepEqual(sent,[['a',request]])
+  assert.deepEqual(calls,[])
+})
+
+test('a scoped repeat question from the talker never becomes an edit',async t=>{
+  const {app,voice,sent,ctx}=fixture()
+  t.after(()=>app.stop())
+  const reply="I'm not sure I caught that clearly. Could you repeat what you were saying about cauliflower?"
+  ctx.rest=async()=>({text:reply})
+  let said
+  voice.speak=async text=>{said=text}
+  await voice.answer("A kind of changes can't china cheng cauliflower",0)
+  assert.deepEqual(sent,[])
+  assert.equal(said,reply)
+})
+
+test('an event that arrives during the focus transition can still be heard once',async t=>{
+  const {app,voice,event,change,ctx}=fixture()
+  t.after(()=>app.stop())
+  voice.moving=true
+  const calls=[]
+  ctx.rest=async(path,{body})=>{calls.push(path);return {text:'The tests passed.'}}
+  await event('message.complete',{text:'**Success** Twelve tests passed.'})
+  assert.deepEqual(calls,[])
+  change()
+  const lines=[]
+  app.voice.speak=async(_,r,n)=>{lines.push(n.line);n.delivered()}
+  await new Promise(r=>setImmediate(r))
+  assert.deepEqual(calls,['/reply'])
+  assert.deepEqual(lines,['A — The tests passed.'])
+  assert.ok(!app.desk.lit('live-a'))
+})
+
+test('a pop-out restores a pending result by ID without broadcasting the response',async t=>{
+  const first=fixture()
+  first.voice.detector.loud=4
+  await first.event('message.complete',{text:'Private source.',persisted_turn:{final_assistant_row_id:83}})
+  const roster=structuredClone(first.app.desk.roster())
+  assert.doesNotMatch(JSON.stringify(roster),/Private source/)
+  first.app.stop()
+
+  const {app,change,host,ctx}=fixture()
+  t.after(()=>app.stop())
+  change()
+  const spoken=[]
+  app.voice.speak=(_,r,n)=>{spoken.push(n.line);n.delivered()}
+  app.voice.prefs.route={profile:'local'}
+  ctx.rest=async(_,options)=>{
+    assert.equal(options.body.messages[0].content,'Private source.')
+    return {text:'The report is ready.'}
+  }
+  host.requestProfile=async(_,verb,{session_id})=>verb==='subagent.list'?{}:
+    {session_id,rows:[{role:'assistant',text:'Private source.',row_id:83,timestamp:Date.now()/1000}]}
+  app.desk.restore(roster)
+  await new Promise(r=>setImmediate(r))
+  await app.desk.sync(true)
+  assert.deepEqual(spoken,['A — The report is ready.'])
+  assert.deepEqual(app.voice.history,[])
 })

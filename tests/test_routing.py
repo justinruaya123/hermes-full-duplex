@@ -118,3 +118,18 @@ class Routing(unittest.TestCase):
         self.assertIn("preference", prompt)
         self.assertIn("waiting", prompt)
         self.assertIn("fewer words", prompt)
+
+    def test_unclear_speech_can_be_clarified_in_one_turn(self):
+        client = Mock()
+        line = "What change did you want for the title?"
+        client.chat.completions.create.return_value.choices = [
+            Mock(message=Mock(content=line))
+        ]
+        question = api.Question(provider="test", model="fast", native=True,
+                                messages=[dict(role="user", content="Change can't cheng title")])
+        with patch("agent.auxiliary_client.resolve_provider_client", return_value=(client, "fast")):
+            self.assertEqual(api.reply(question), {"text": line})
+        client.chat.completions.create.assert_called_once()
+        prompt = client.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+        self.assertIn("misheard", prompt)
+        self.assertIn("never guess", prompt)

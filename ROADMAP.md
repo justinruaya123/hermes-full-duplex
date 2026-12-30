@@ -12,7 +12,7 @@
 
 **P5.1i · Local trial.** [Parakeet Realtime EOU and Kokoro MLX comparison](docs/DUPLEX_BENCH.md#p51i--streaming-recognition-and-local-voices). The baseline paired Nemotron with macOS. Verify inline caption revisions, interruption cleanup and listener timing over speakers while a child runs. Evaluate naturalness separately from time to audio.
 
-**P5.1j and P5.1k · Installed for trial.** [Kokoro Heart and local transcript reconciliation](docs/DUPLEX_BENCH.md#p51j-and-p51k--heart-and-local-transcript-reconciliation). Keep Nemotron and Voice ID. Verify speaker echo, interruption, technical terms and follow-up context on the built-in devices. Measure cold and warm turns separately.
+**P5.1j and P5.1k · Installed for trial.** [Kokoro Heart and local transcript reconciliation](docs/DUPLEX_BENCH.md#p51j-and-p51k--heart-and-local-transcript-reconciliation). Keep Nemotron and Voice ID. Verify speaker echo, interruption, technical terms and follow-up context on the built-in devices. Measure cold and warm turns separately. Verify one named spoken result after a real chat switch, including a busy foreground conversation. Check for duplicate delivery, context leakage and delayed ASR finalization.
 
 **Keep P2 as the release gate.** The integrated Mac build has the native Talk to Hermes entry, chat routing, Voice ID, Smart Turn and optional predictive listening. The [Mac benchmark](docs/duplex-bench.html) exposed unanswered turns under load. Keep Freefall closed for this work.
 

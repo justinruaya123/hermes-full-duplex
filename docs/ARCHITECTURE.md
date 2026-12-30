@@ -194,9 +194,9 @@ Local build · Idle pause is off by default. With Voice ID and Nemotron, choose 
 
 **Implemented in the local build.** One configured talker answers quick questions and turns public updates into speech asynchronously. It has no tools. The selected chat gets the original committed words for work, changes and questions requiring investigation. Only Hermes can choose the working model, steer, queue, seek approval or delegate. A failed submission is shown once. A spoken acknowledgment confirms receipt only.
 
-**D10 · P5.1k.** Project vocabulary still applies during ASR. After the first playback event, the renderer compares the final question with that turn’s validated public answer. Supported matches update the transient caption, short-term conversation and pending chat receipt. The answer is already generated. No extra request, schema field, speculative action or second decision is possible on this path. Handoffs and native summaries bypass it.
+**D10 · P5.1k.** During ASR, the renderer can join sound-alike split names and spoken initials that match the selected project's vocabulary. An explicit definition question can introduce a spoken abbreviation. The existing talker request may ask for the unclear part of garbled speech. A clear swap goes to the native composer as spoken. After the first playback event, the renderer compares the final question with that turn’s validated public answer. Supported matches update the transient caption, short-term conversation and pending chat receipt. The answer is already generated. No extra request, schema field, speculative action or second decision is possible on this path. Handoffs and native summaries bypass it.
 
-With the local helper, gateway loss pauses native updates and submissions. It leaves the talker available while its provider remains reachable. Failed submissions stay unsent. On reconnect the plugin checks the selected chat for updates.
+With the local helper, gateway loss pauses native updates and submissions. It leaves the talker available while its provider remains reachable. Failed submissions stay unsent. On reconnect the plugin checks the selected chat and resumes checking tracked work in other chats.
 
 ```mermaid
 sequenceDiagram
@@ -214,7 +214,7 @@ sequenceDiagram
     P->>C: Submit the final utterance once
     C-->>P: Composer accepted
     opt No answer yet after 400 ms and user is quiet
-        P-->>U: I’ll get back to you on that.
+        P-->>U: I’ll compare them.
     end
     opt Hermes chooses to delegate
         C->>S: Investigate
@@ -229,7 +229,12 @@ sequenceDiagram
         S-->>C: Findings
         C-->>P: Public report
         P->>P: Prepare a spoken summary asynchronously
+        opt User has switched chats
+            P-->>U: Name the source and summarize at a pause
+            Note over P,C: Leave the report and decision in the original chat
+        end
     end
+    Note over P,C: In the original chat
     P-->>U: One quote excludes delivery. Include it in both?
     U->>P: Yes.
     P->>C: Yes, only for the current spoken decision
@@ -351,6 +356,8 @@ P5 in the local build. The same talker remains the baseline. Clear build, review
 **Agreed.** Live voice follows the active chat automatically within a profile. Histories remain separate. Whole-desktop access stays enabled across chats in the same profile until switched off. Every chat shows the active grant.
 
 **Implemented in the local build.** Within the same local profile and connection, retire old audio, pending decisions and conversation history. Reuse capture between chats in one window. A focused pop-out can request a handoff after the prior owner releases the mic. Retain at most 32 visited chats for activity, with no previous answer in another chat’s model context. Show a subtle inset glow on the owning chat and speak a short update at a pause. Requests for input take priority. Clear a delivered update on playback completion or intentional interruption. A profile or device boundary ends Live.
+
+**R29 delivery.** The active speaker can summarize a visited chat’s public result in a separate talker request containing only the filtered result. The selected chat never receives that request, the source history or the announcement. A new turn supersedes a pending result. During a focus change or idle pause, the renderer defers the summary until Live resumes. A pop-out transfers identifiers and activity markers, then fetches missing public results from the original transcript. Every 4.5 seconds, recovery checks the active chat if busy and at most one busy or recently completed background chat. A child completion alone opens a 30-second window for a public reply. The subscription can still receive later events.
 
 ### R40 · Minimized Hermes
 

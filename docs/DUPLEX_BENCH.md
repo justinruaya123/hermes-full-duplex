@@ -119,9 +119,17 @@ M2 Air, 16 GB. The default local profile used Nemotron, the configured Qwen talk
 
 The next clip was ready within the first clip's duration in both split cases. Session and machine load affect the results. These are separate from the earlier macOS runs and cannot establish equal end-to-end latency.
 
-**Correction boundary.** P5.1k runs once on the first playback event for an eligible direct reply. There is no additional completion call, schema field or prompt change. Replaying four small text pairs 2,500 times each in Node after 100 warm-ups took 0.0033 ms median and 0.0063 ms p95 per reconciliation. These are function timings. The installed provider did not yield a correction for the ambiguous “em el ex” example. A conservative match can leave a recognition error in place. No correction is used to authorize, trigger or redirect execution.
+**Initial correction boundary.** The first P5.1k revision runs once on the first playback event for an eligible direct reply. There is no additional completion call, schema field or prompt change. Replaying four small text pairs 2,500 times each in Node after 100 warm-ups took 0.0033 ms median and 0.0063 ms p95 per reconciliation. These are function timings. The installed provider did not yield a correction for the ambiguous “em el ex” example. A conservative match can leave a recognition error in place. No correction is used to authorize, trigger or redirect execution.
 
 **Acoustic feedback.** The operator reported that Heart sounded good and the interruption worked on the live call. This is qualitative feedback. No microphone audio was archived and the test did not measure interruption latency.
+
+#### P5.1k follow-up · Before routing and after switching chats
+
+The revised local matcher runs on provisional and final text. Four text fixtures repeated 2,500 times after 100 warm-ups with 12 project spellings measured 0.041 ms median and 0.226 ms p95 per final check in Node. This includes the full local vocabulary pass. There is no second model call for correction. The existing talker instruction now distinguishes unclear speech from a need to investigate. A text replay of the garbled vegetable request prompted a question about cauliflower. The intended edit remains unknown.
+
+In the preceding Desktop window, three idle quick turns had a median ASR tail of 4,682 ms and a median decision time of 328 ms. Only two had first playback measurements, with a median 2,095 ms from the last detected speech frame. Five idle chat handoffs had a 773 ms median ASR tail and two busy handoffs had a 92 ms median tail. The groups are small and the measurements have different denominators. Do not add the medians or infer a cause from this sample.
+
+**Installed helper replay.** Simulated a native child completing in Garden after focus moved, with foreground speech active. The installed Qwen and Heart pipeline waited for quiet and produced one WAV naming Garden and describing the change in vegetable order. The duplicate event produced no second WAV. Foreground history stayed empty and the activity indicator cleared. Cold warm-up took 7,404 ms. The first summary and 7,865 ms of audio took 5,473 ms to prepare. Playback was intercepted and the gateway events were simulated. A real native job, mic and speaker check remains separate.
 
 ### Alternatives on this Mac
 

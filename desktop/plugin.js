@@ -2,6 +2,11 @@ import { Button, COMPOSER_AREAS, CHAT_OVERLAY_AREA, useChatOverlay, host, useVal
 import { createElement as h, useEffect, useState } from 'react'
 
 // Terms stay in this renderer. A profile or workspace name never enters the hints.
+const soundKey=s=>s.toLowerCase().replace(/\s+/g,'').replace(/([aeiou])[aeiou]+/g,'$1')
+const letters={ay:'a',bee:'b',cee:'c',dee:'d',ef:'f',gee:'g',aitch:'h',jay:'j',kay:'k',
+    el:'l',em:'m',en:'n',oh:'o',pee:'p',cue:'q',ar:'r',ess:'s',tee:'t',vee:'v',ex:'x',zee:'z'}
+const spell=phrase=>phrase.toLowerCase().split(/\s+/).map(w=>w.length===1?w:letters[w] || '-').join('')
+
 class Vocabulary {
   scopes = new Map()
   learn(scope, text) {
@@ -34,6 +39,12 @@ class Vocabulary {
   }
   correct(scope, text, context=[], final=false) {
     if (final) text=text.replace(/^(can you|could we|could you|how do we|what is|make a)\s+\1(?=\s)/i,'$1')
+    // Only an explicit definition question can introduce an unknown spelling.
+    text=text.replace(/\b(what (?:does|do|is) )([a-z]+(?: [a-z]+){2,4}?)(?= (?:stand for|mean)\b)/i,
+      (full,prefix,name)=>{
+        const code=spell(name)
+        return /^[a-z]{3,5}$/.test(code) ? prefix+code.toUpperCase() : full
+      })
     // Re-evaluate each hypothesis from scratch. Never match links, names in
     // addresses, or two competing spellings. Keep original punctuation.
     const words = [...new Set([...context,...this.get(scope)])]
@@ -47,6 +58,7 @@ class Vocabulary {
         joined += match[1].toLowerCase()
         const exact = words.find(w=>w.toLowerCase()===joined)
         if (exact) {
+          if (i!==j && words.some(w=>w!==exact && soundKey(w)===soundKey(exact))) break
           tokens.splice(i,j-i+1,exact+match[2])
           break
         }
@@ -64,19 +76,18 @@ class Vocabulary {
         if (match[2]) break
       }
     }
-    return tokens.join('')
+    // Use the same local evidence for provisional and committed captions.
+    const line=tokens.join('')
+    return line.includes(' ') ? refineTranscript(line,words.join(' ')) : line
   }
   clear(scope) { this.scopes.delete(scope) }
 }
 
-// Reconcile a split name with a single word in this turn's public answer.
+// Reconcile a split name with a unique spelling in scoped vocabulary or the public answer.
 // Keep the original whenever more than one plausible spelling survives.
 function refineTranscript(words,answer) {
   if (words.length>600 || answer.length>600) return words
   const terms=[...new Set(answer.match(/\b(?:[A-Z]{3,5}|[A-Z][a-zA-Z]{5,23})\b/g) || [])]
-  const letters={ay:'a',bee:'b',cee:'c',dee:'d',ef:'f',gee:'g',aitch:'h',jay:'j',kay:'k',
-    el:'l',em:'m',en:'n',oh:'o',pee:'p',cue:'q',ar:'r',ess:'s',tee:'t',vee:'v',ex:'x',zee:'z'}
-  const key=s=>s.toLowerCase().replace(/\s+/g,'').replace(/([aeiou])[aeiou]+/g,'$1')
   const parts=words.split(/(\s+)/)
   for (let i=0;i<parts.length && terms.length;i+=2) {
     if (!/^[a-z]+$/i.test(parts[i])) continue
@@ -85,10 +96,10 @@ function refineTranscript(words,answer) {
       if (!last) break
       const phrase=parts.slice(i,j).join('')+last[1]
       if (!/\b(?:and|or|the|not|no|to|in|of|is|on|at|for|by|from|with|do|can|my|it)\b/i.test(phrase)) {
-        const sound=key(phrase)
-        const spelled=phrase.toLowerCase().split(/\s+/).map(w=>w.length===1?w:letters[w] || '-').join('')
+        const sound=soundKey(phrase)
+        const spelled=spell(phrase)
         const matches=terms.filter(term=>/^[A-Z]+$/.test(term) ?
-          term.toLowerCase()===spelled : key(term)===sound)
+          term.toLowerCase()===spelled : soundKey(term)===sound)
         if (matches.length===1) {
           parts.splice(i,j-i+1,matches[0]+last[2])
           break
@@ -884,6 +895,7 @@ class Voice {
       const addressed=text.match(/^(?:(?:hey|hi|okay|ok)[, ]+)?hermes\b[,.:!? -]*(.*)$/i)
       if (!addressed) { this.show({state:'Listening',caption:'Paused · say “Hermes”'}); return }
       this.idle=false
+      this.desk?.resume()
       text=addressed[1].trim()
     }
     this.lastActivity=performance.now()
@@ -929,9 +941,10 @@ class Voice {
         this.show({state:'Listening',caption:this.hint})
         return
       }
+      if (hint || decision==='answer') this.history=[...this.history.slice(-6),{role:'user',content:text}]
       native.timings.record(timing,correcting?'change':'chat')
-      const line = cue?.played ? null : correcting || decision==='answer' ? cues.context :
-        move==='question' || move==='followup' ? cues.checking : 'I’ll get back to you on that.'
+      const line=cue?.played ? null : receiptLine(text,move,correcting || decision==='answer',this.lastAck)
+      if (line) this.lastAck=line
       this.desk.acknowledge(this.owner,line,correcting)
     }
     const delegate = (goal, dispatch) => {
@@ -1217,17 +1230,32 @@ function conversationMove(text,context,complete) {
 }
 
 function needsContext(text='') {
+  if (/\b(?:can|could|would) you (?:please )?(?:repeat (?:that|the last part|what you)|say that again)\b/i.test(text)) return false
   return /\b(?:i (?:don['’]t|do not) (?:know|have|see)|i (?:can['’]t|cannot|am unable to) (?:see|tell|access|check|open)|i['’]m (?:not sure|unsure|drawing a blank)|which (?:project|file|repo)|could you (?:clarify|share|provide|paste))\b/i.test(text)
 }
 
 // Fast paths only select a destination. Hermes decides whether and how to act.
 function routeHint(text,busy=false,interrupted=false,shortcuts=true) {
+  if (/^(?:please )?(?:swap|reorder|replace)\s+\S.+\s+\S/i.test(text)) return 'chat'
   if (taskFrom(text) || /\b(?:this|the current|our|my|selected) (?:project|repo(?:sitory)?|codebase|workspace|chat|folder|branch)\b/i.test(text)) return 'chat'
   if (/^(?:wait[, ]+)?(?:please )?(?:make (?:it|that) (?:shorter|simpler)|say that again|repeat that)\b/i.test(text)) return null
   if (busy && /^(?:please )?update (?:the )?task\b[,:. -]+\S/i.test(text)) return 'change'
   if (busy && !interrupted && /^(?:instead|keep|make it|also|change|actually|add|include|use|just(?! (?:how|why|what|when|wondering)))\b[ ,]+\S/i.test(text)) return 'change'
   if (shortcuts && /^(?:please )?(?:run (?:the |my )?(?:tests?|build|linter)|(?:create|build|make) (?:a |an |the )?(?:website|web page|spreadsheet|file|pull request)|review (?:the |my )?(?:pull request|diff|code changes))\b/i.test(text)) return 'chat'
   return null
+}
+
+function receiptLine(text,move,correcting,previous) {
+  // These describe accepted intent. Only a later Hermes result can claim success.
+  const options=correcting ? [cues.context,'I’ll pass that change along.'] :
+    /\b(?:review|inspect|audit)\b/i.test(text) ? ['I’ll take a look.','Let me review that.'] :
+    /\b(?:write|draft|compose)\b/i.test(text) ? ['I’ll start a draft.','I’ll work on that.'] :
+    /\b(?:compare|difference)\b/i.test(text) ? ['I’ll compare them.','Let me check the differences.'] :
+    /\b(?:test|tests|verify|debug)\b/i.test(text) ? ['I’ll check that.','Let me look into it.'] :
+    /\b(?:swap|replace|change|update|edit|move)\b/i.test(text) ? ['I’ll check that change.','Let me look at that edit.'] :
+    move==='question' || move==='followup' ? [cues.checking,'I’ll look into it.'] :
+    ['I’m on it.','I’ll take a look.']
+  return options[0]===previous ? options[1] : options[0]
 }
 
 // Monotonic client clock. Keep anonymous measurements in this window only.
@@ -1743,6 +1771,7 @@ function nativeDesk(app) {
   function acknowledge(owner,line,correcting) {
     const item=find(owner.chat)
     item.question=null
+    item.since=Date.now()/1000
     if (correcting) {
       item.correction={turn:item.turn,children:new Set(item.children)}
       item.token=item.update=null
@@ -1768,12 +1797,20 @@ function nativeDesk(app) {
     if (!busy && !item.result && !item.failed) return null
     return {state:busy?'running':item.failed?'failed':'completed', result:item.result || ''}
   }
-  // Only public output from the selected thread reaches the configured talker.
+  // A brief has one public source message and no conversational history.
+  function resume() {
+    for (const item of chats.values()) {
+      const note=item.update
+      if (!note?.deferred) continue
+      item.last=''
+      publish(item,note.kind,note.deferred)
+    }
+  }
   // Each newer result replaces any earlier brief still in flight.
   async function publish(item,kind,raw) {
     const voice=app.voice
     const here=app.owner?.key===item.owner.key
-    const text=here ? publicUpdate(raw) : ''
+    const text=publicUpdate(raw)
     if (text && item.last===text && item.failed===(kind==='failed')) return
     if (kind==='progress' && !importantUpdate(text)) {
       item.result=text.slice(0,1500)
@@ -1785,10 +1822,16 @@ function nativeDesk(app) {
     item.kind=kind
     item.failed=kind==='failed'
     item.result=text.slice(0,1500)
+    if (text && (voice.idle || !voice.current())) {
+      item.token=null
+      item.update={kind,deferred:text}
+      repaint()
+      return
+    }
     const token=item.token={}
     item.update=null
     let line=text
-    if (text && !plainSpeech(text)) {
+    if (text && (!here || !plainSpeech(text))) {
       repaint()
       const {provider,model}=voice.prefs
       try {
@@ -1800,12 +1843,12 @@ function nativeDesk(app) {
         line=kind==='failed' ? 'I hit a problem. Can you check the details in the chat?' :
           'I left the details in the chat.'
       }
-      if (item.token!==token || app.voice!==voice || !voice.current()) return
+      if (item.token!==token || find(item.owner.chat)!==item || !app.voice || app.voice.stopped) return
     }
     item.token=null
-    item.update={kind,text:line,question:here && /[?]$/.test(text)}
+    item.update={kind,text:line,question:/[?]$/.test(text)}
     repaint()
-    voice.notice()
+    app.voice.notice()
   }
   function event(e) {
     if (!app.voice || app.voice.stopped || e.replayed) return
@@ -1828,6 +1871,8 @@ function nativeDesk(app) {
       case 'message.start':
         if (p.turn_id && item.turn===p.turn_id) break
         item.turn=p.turn_id
+        item.since=Date.now()/1000
+        item.awaiting=0
         item.token=item.update=item.question=null
         item.last=''
         item.updating=true
@@ -1883,10 +1928,12 @@ function nativeDesk(app) {
         }
         if (!interim) {
           item.awaiting=0
-          item.row=Math.max(item.row,p.persisted_turn?.final_assistant_row_id || 0)
+          const row=p.persisted_turn?.final_assistant_row_id || 0
+          if (row && row<=item.row) break
+          item.row=Math.max(item.row,p.text || failed ? row : row-1)
         }
         if (interim && app.owner?.key!==item.owner.key) break
-        if (!p.text && !failed && app.owner?.key===item.owner.key) {
+        if (!p.text && !failed) {
           item.awaiting=Date.now()+30000
           break
         }
@@ -1900,10 +1947,21 @@ function nativeDesk(app) {
   }
   // Recover a missed terminal event without replaying history on Live start.
   async function sync(onlyBusy=false) {
-    const voice=app.voice, owner=app.owner
-    const item=find(owner?.chat), route=voice?.prefs.route
-    if (!gatewayReady() || !voice?.desk || !item || !route || !voice.current() || item.syncing) return
-    if (onlyBusy && context(owner)?.state!=='running' && !(item.awaiting>Date.now())) return
+    const voice=app.voice, route=voice?.prefs.route
+    if (!gatewayReady() || !voice?.desk || !route || !voice.current()) return
+    const current=find(app.owner.chat)
+    const busy=item=>item.updating || item.children.size || item.awaiting>Date.now() ||
+      host.state.busyBySession?.get()?.[item.owner.chat]
+    // One extra transcript at most per tick. Rotate through active background work.
+    const others=[...chats.values()].filter(item=>item!==current && busy(item) && !item.syncing)
+    const other=others.sort((a,b)=>(a.checked || 0)-(b.checked || 0))[0]
+    await Promise.all([current && (!onlyBusy || busy(current)) && recover(current,voice,route),
+      other && recover(other,voice,route)])
+  }
+  async function recover(item,voice,route) {
+    if (item.syncing) return
+    const owner=item.owner
+    item.checked=Date.now()
     const id=owner.stored || owner.chat
     item.syncing=true
     const seq=item.seq
@@ -1920,7 +1978,7 @@ function nativeDesk(app) {
       if (!row || row.row_id<=item.row) return
       item.row=row.row_id
       if (row.timestamp>=item.since) {
-        event({type:'message.complete',session_id:owner.chat,payload:{text:row.text}})
+        await event({type:'message.complete',session_id:owner.chat,payload:{text:row.text}})
       }
     } catch { /* The live subscription remains authoritative while reconnecting. */ }
     finally { item.syncing=false }
@@ -1929,14 +1987,16 @@ function nativeDesk(app) {
     for (const key of ['input','update','ack']) {
       for (const item of chats.values()) {
         const note = item[key]
-        if (!note) continue
+        if (!note || note.deferred) continue
         if (key==='ack') {
           if (note.revision!==app.voice.revision || Date.now()>note.after+1800) {item.ack=null;continue}
           if (Date.now()<note.after) continue
         }
         const here = item.owner.key===owner.key
         const place = here ? 'this chat' : item.label || item.owner.label || 'another chat'
+        if (key==='ack' && !here) continue
         const line = here && note.text ? note.text :
+          key==='update' && note.text ? place+' — '+note.text :
           note.kind==='input' ? 'I need your input in ' + place + '.' :
           note.kind==='failed' ? 'Something needs attention in ' + place + '.' :
           'I’ve left a reply in ' + place + '.'
@@ -1951,10 +2011,11 @@ function nativeDesk(app) {
     }
   }
   return {
-    watch,submit,event,pending,context,acknowledge,sync,save,decision,timings:app.timings,
+    watch,submit,event,pending,context,acknowledge,sync,save,decision,resume,timings:app.timings,
     roster() {
-      return [...chats.values()].map(({owner,label,input,update,seq,epoch,updating,since,row,children})=>({
-        owner,label,input,since,row,children,update:update && {kind:update.kind},seq,epoch,updating
+      return [...chats.values()].map(({owner,label,input,update,token,seq,epoch,updating,since,row,children,awaiting,saved,turn})=>({
+        owner,label,input,since,children,seq,epoch,updating,saved,turn,
+        row:update || token ? 0 : row, awaiting:update || token ? Date.now()+30000 : awaiting
       }))
     },
     restore(roster) {
@@ -1966,13 +2027,13 @@ function nativeDesk(app) {
       }
       repaint()
       app.voice.notice()
+      sync(true)
     },
     leave(owner) {
       const item=find(owner.chat)
       if (!item) return
-      if (item.update || item.token) item.update={kind:item.kind}
-      item.question=item.token=item.ack=null
-      item.last=item.result=''
+      item.question=item.ack=null
+      item.result=''
     },
     lit(id) {
       const item=find(id)
@@ -2057,6 +2118,7 @@ function session(ctx) {
       if (track) track.onended=()=>voice.stop('Microphone disconnected.')
       voice.loadTerms()
       voice.show({state:'Listening'})
+      if (!voice.idle) app.desk.resume()
       voice.notice()
       app.desk.sync()
     },
