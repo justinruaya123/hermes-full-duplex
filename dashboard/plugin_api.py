@@ -85,6 +85,7 @@ def status():
         "deepgram": bool(deepgram_key()),
         "parakeet": local_ready(),
         "nemotron": nemotron_ready(),
+        "semantic": TURN_MODEL.is_file(),
         "speaker": SPEAKER_MODEL.is_file() and (VOICE_RUNTIME / "lib/sherpa_onnx").is_dir(),
         "reenroll": needs_enrollment(),
         "enrolled": voice_path().is_file(),
@@ -464,15 +465,73 @@ def delete_voice(request: Profile):
     return {"enrolled": False}
 
 
-def voiced_segment(data, required):
+TURN_MODEL = Path.home() / ".hermes/voice/smart-turn-v3.2-cpu.onnx"
+
+
+@lru_cache(maxsize=1)
+def turn_model():
+    import numpy as np
+    import onnxruntime as ort
+    from faster_whisper.feature_extractor import FeatureExtractor
+
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = options.inter_op_num_threads = 1
+    model = ort.InferenceSession(str(TURN_MODEL), options, providers=["CPUExecutionProvider"])
+    extract = FeatureExtractor(chunk_length=8)
+
+    def complete(pcm):
+        # Smart Turn v3 expects normalized, left-padded 8 s Whisper features.
+        x = np.frombuffer(pcm[-256000:], dtype="<i2").astype(np.float32) / 32768
+        x = np.pad(x, (128000 - len(x), 0))
+        x = (x - x.mean()) / np.sqrt(x.var() + 1e-7)
+        features = extract(x, padding=0)[None]
+        return model.run(None, {"input_features": features})[0].item() > 0.5
+
+    return complete
+
+
+def speech_scores(data):
     import numpy as np
     from faster_whisper.vad import get_vad_model
 
     samples = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768
-    if len(samples) < required * 512:
+    return get_vad_model()(np.pad(samples, (0, (-len(samples)) % 512))).ravel()
+
+
+class TurnDetector:
+    """Track confirmed speech in 32 ms frames and classify each pause once."""
+
+    def __init__(self, score):
+        self.audio = bytearray()
+        self.score = score
+        self.quiet = 0
+        self.complete = None
+
+    def feed(self, data):
+        self.audio.extend(data)
+        del self.audio[:-256000]
+        # Include context for Silero, but only count new frames. One isolated
+        # high score during silence must not restart an unfinished thought.
+        scores = speech_scores(self.audio[-40960:])
+        new = (len(data) + 1023) // 1024
+        for i in range(max(0, len(scores) - new), len(scores)):
+            if i >= 2 and min(scores[i-2:i+1]) >= 0.5:
+                self.quiet = 0
+                self.complete = None
+            else:
+                self.quiet += 1
+        if self.quiet >= 5 and self.complete is None:
+            # Keep 96 ms of release, independent of packet size or decoder lag.
+            self.complete = self.score(self.audio[:-(self.quiet - 3) * 1024])
+        return {"quiet": self.quiet, "complete": self.complete}
+
+
+def voiced_segment(data, required):
+    import numpy as np
+
+    if len(data) < required * 1024:
         return b""
-    frames = np.pad(samples, (0, (-len(samples)) % 512))
-    scores = get_vad_model()(frames).ravel()
+    scores = speech_scores(data)
     active = np.flatnonzero(scores >= 0.7)
     if len(active) < required or not np.any(np.convolve(scores >= 0.7, np.ones(5)) >= 4):
         return b""
@@ -492,6 +551,9 @@ class Nemotron:
         self.pending = bytearray()
         self.reference = None
         self.started = False
+        self.rejected = False
+        self.detector = None
+        self.pause = {}
         self.process = None
 
     async def open(self):
@@ -546,7 +608,8 @@ class Nemotron:
                 if not speech:
                     return "" if end else None
                 vector = await asyncio.to_thread(voice_vector, speech[-30720:])
-                if not matches(self.reference, vector):
+                self.rejected = not matches(self.reference, vector)
+                if self.rejected:
                     return "" if end else None
             elif not await asyncio.to_thread(speech_present, bytes(self.pending)):
                 return "" if end else None
@@ -554,9 +617,15 @@ class Nemotron:
             # Decode the verified prefix immediately, including the onset.
             data = bytes(self.pending)
             self.pending.clear()
+        if self.detector and not end:
+            text, self.pause = await asyncio.gather(
+                self.decode(data, end), asyncio.to_thread(self.detector.feed, data)
+            )
+            return text
         return await self.decode(data, end)
 
     async def close(self):
+        self.detector = None
         self.pending.clear()
         if self.process and self.process.returncode is None:
             with suppress(ProcessLookupError):
@@ -576,6 +645,7 @@ async def warm():
 
 class Start(BaseModel):
     require_voice: bool = False
+    semantic: bool = False
     asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron"]
     terms: list[str] = Field(default_factory=list, max_length=12)
 
@@ -636,6 +706,11 @@ async def start(request: Start):
         await turn.engine.open()
         if request.require_voice and not getattr(turn.engine, "reference", None):
             raise HTTPException(409, "Voice ID changed. Reopen Live voice.")
+        if request.semantic and request.asr == "nemotron":
+            try:
+                turn.engine.detector = TurnDetector(await asyncio.to_thread(turn_model))
+            except Exception:
+                raise HTTPException(503, "Smart Turn unavailable. Check the local model.") from None
         turn.touch()
         return {"id": turn.id}
     except (Exception, asyncio.CancelledError) as exc:
@@ -686,11 +761,15 @@ async def feed_packet(packet: Packet, pcm: bytes | None = None):
             text = await turn.engine.feed(data, packet.end)
             if packet.end:
                 await turn.close()
+                if not text and getattr(turn.engine, "rejected", None) is True:
+                    return {"text": "", "rejected": True}
                 return {"text": text}
             turn.touch()
             result = {"partial": text} if text else {}
-            if getattr(turn.engine, "started", None) is True and turn.engine.reference:
-                result["verified"] = True
+            if getattr(turn.engine, "started", None) is True:
+                if turn.engine.reference:
+                    result["verified"] = True
+                result.update(turn.engine.pause)
             return result
         except (Exception, asyncio.CancelledError) as exc:
             await turn.close()

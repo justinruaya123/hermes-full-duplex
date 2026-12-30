@@ -671,7 +671,7 @@ test('quiet Nemotron input can reach Voice ID without claiming transcription',as
     const v=new Voice({rest:async p=>{
       if(p==='/start')return {id:'quiet'}
       packets++
-      return {}
+      return {rejected:true}
     }},snapshot(),{asr:'nemotron',enrolled:true},new Vocabulary(),state=>states.push(state))
     v.show({state:'Listening'})
     for(let i=0;i<65;i++) {
@@ -856,4 +856,100 @@ test('context correction leaves uncertain words, commands, addresses and other p
   assert.equal(terms.correct('A','M L X and Nemotran'), 'MLX and Nemotran')
   assert.equal(terms.correct('A','stop talking. https://nemotran.com me@deepgram.com'), 'stop talking. https://nemotran.com me@deepgram.com')
   assert.equal(terms.correct('B','deep gram'), 'deep gram')
+})
+
+test('Listening never meters raw taps or unverified candidates on Nemotron',()=>{
+  const levels=[]
+  const v=new Voice({},snapshot(),{asr:'nemotron',enrolled:true},null,s=>{
+    if (s.level != null) levels.push(s.level)
+  })
+  v.show({state:'Listening'})
+  frames(v,1,6400)
+  frames(v,2,0)
+  frames(v,4,4000)
+  assert.deepEqual(levels,[0,0,0])
+})
+
+test('a tap in the middle of a fixed pause does not reset turn stop',()=>{
+  const v=new Voice({},snapshot(),{asr:'nemotron'},null,()=>{})
+  v.enqueue=()=>{}
+  frames(v,8)
+  frames(v,10,0)
+  frames(v,1,6400)
+  frames(v,11,0)
+  assert.ok(!v.turn)
+})
+
+test('semantic endpoints follow classified pauses, survive taps and reset on real speech',async()=>{
+  for(const complete of [true,false]){
+    const responses=[]
+    const v=new Voice({},snapshot(),{asr:'nemotron',semantic:true,hints:false},null,()=>{})
+    let quiet=0
+    v.post=async(path,body)=>{
+      if(path==='/start') {assert.equal(body.semantic,true);return {id:'test'}}
+      if(body.end)return {text:'Answer me.'}
+      return {verified:true,quiet,complete:quiet>=5?complete:null,partial:'Answer me.'}
+    }
+    v.answer=text=>responses.push(text)
+    v.live={}
+    const run=async(n,level)=>{frames(v,n,level);await v.chain}
+    await run(5,1800)
+    assert.ok(!v.stopped)
+    for (quiet=5;quiet<=10;quiet+=5)await run(5,0)
+    quiet=0
+    await run(5,1800)
+    assert.ok(v.turn)
+    const limit=complete?14:40
+    for (quiet=1;quiet<=limit;quiet++){
+      await run(1,quiet===9?7000:0)
+      if(quiet<limit)assert.equal(responses.length,0)
+    }
+    assert.deepEqual(responses,['Answer me.'])
+  }
+})
+
+test('resumed speech vetoes an old complete decision across the packet boundary',()=>{
+  const v=new Voice({},snapshot(),{asr:'nemotron',semantic:true},null,()=>{})
+  v.enqueue=()=>{}
+  frames(v,10)
+  frames(v,8,0)
+  frames(v,6)
+  // Two frames of new speech in the last packet were insufficient for Silero.
+  v.turn.pause={at:20,quiet:10,complete:true}
+  frames(v,1,0)
+  assert.ok(v.turn)
+})
+
+test('a new syllable at the deadline gets a chance to resolve',()=>{
+  const v=new Voice({},snapshot(),{asr:'nemotron',semantic:true},null,()=>{})
+  v.enqueue=()=>{}
+  frames(v,10)
+  frames(v,13,0)
+  v.turn.pause={at:20,quiet:10,complete:true}
+  frames(v,1)
+  assert.ok(v.turn)
+})
+
+test('a long noise burst stays silent, only a failed speaker check shows a Voice ID hint',async()=>{
+  for(const rejected of [false,true]){
+    await testStream({rest:async path=>path==='/start'?{id:'n'}:{text:'',rejected}},async v=>{
+      v.show({state:'Listening'})
+      frames(v,34)
+      frames(v,23,0)
+      await v.chain
+      assert.equal(Boolean(v.hint),rejected)
+    })
+  }
+})
+
+test('semantic turn detection defaults on for a capable local Nemotron route only',()=>{
+  const info={status:{semantic:true,nemotron:true,mac:true},provider:'provider',model:'talker'}
+  const prefs={asr:'nemotron',voice:'mac',native:true,adaptive:true}
+  assert.equal(prepare(info,prefs).semantic,true)
+  const off=prepare(info,{...prefs,semanticTurns:false})
+  assert.equal(off.semantic,false)
+  assert.equal(off.adaptive,false)
+  info.status.semantic=false
+  assert.equal(prepare(info,prefs).semantic,false)
+  assert.equal(prepare(info,prefs).adaptive,true)
 })

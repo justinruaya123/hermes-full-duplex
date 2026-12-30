@@ -73,7 +73,7 @@ flowchart TD
     Config -->|Local default, Nemotron and Mac voice| Socket["Authenticated loopback WebSocket"]
     Config -->|Other setup or helper absent| REST["Hermes voice routes"]
     Catalog --> REST
-    Socket --> Mic["Microphone with playback reference"]
+    Socket --> Mic["Selected microphone with playback reference"]
     REST --> Mic
     Profile -->|Missing Apple workers| Once["Offer available local speech for this session"]
     Once -->|Use once| Mic
@@ -83,13 +83,16 @@ flowchart TD
     Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
     Terms["Scoped project vocabulary"] -.-> ASR
     ASR --> Partial["Show first words on verified audio"]
-    Partial -.-> Pause["Optional pause adjustment"]
-    Pause -.-> Gate
+    Verify -->|Accepted Nemotron speech| Monitor["Listening meter and continuing Silero VAD"]
+    Monitor -->|Quiet for 160 ms| Pause["Local Smart Turn scores one pause"]
+    Pause -->|448 ms complete or 1280 ms unfinished| Gate
+    Monitor -->|Speech resumes| Reset["Discard pending pause decision"]
+    Reset --> Monitor
     Partial --> Gate{"Owner, addressee and complete turn?"}
     Gate -->|Uncertain| Hold["Wait or clarify without acting"]
     Gate -->|Verified| Reply["Foreground reply or approved handoff"]
     Reply --> Speech["One speech scheduler"]
-    Speech --> Device["Cancelable playback"]
+    Speech --> Device["Cancelable playback on selected output"]
     Device -->|Reported boundary or unknown| Marker["Playback marker"]
     Marker --> History["Quick exchange in the owning thread"]
     Reply -->|Complete quick answer| History
@@ -99,6 +102,8 @@ flowchart TD
 **Implemented in 0.2.1.** Validate the local profile and model before asking for microphone access. When both speech selections follow Hermes and Apple workers are missing, offer **Use once** only when English Whisper and macOS synthesis are available. It changes no saved preferences. Switching chats ends capture and invalidates late output. A completed “Stop talking” utterance ends the reply quietly. Speaker and addressee verification remain P3 work.
 
 **Local update to D9.** Talk to Hermes is the activation gesture on the integrated build. Configured sessions start after validation. Errors offer recovery and macOS controls first-use microphone permission. Settings show conversation, background, recognition and playback choices. The local MLX command provider accepts rolling audio snapshots for revisable text. Nemotron uses a local Silero gate before opening an offline MLX streaming decoder. Captions are provisional on both paths. Only the final pass may dispatch a turn.
+
+**D9 · Semantic endpoint.** The host stores independent input and output device choices per profile. The verified Nemotron stream supplies both captions and local endpoint data. Each pause is scored once using up to eight seconds of normalized audio. The client accounts for pending audio up to a single packet and vetoes a stale completion when sustained sound resumes. A 46-frame quiet timeout bounds a stalled classification after the first VAD response. A candidate without a response uses the standard pause. Only a final verified transcript can enter chat. The endpoint model has no authority to stop playback or cancel a job.
 
 **P3 local trial.** Nemotron treats microphone energy as a candidate. Playback continues. With Voice ID enrolled, Silero first qualifies speech, then sherpa-onnx verifies a local 3D-Speaker CAM++ embedding from up to 960 ms of speech against a profile reference. A match can interrupt playback before recognition finishes. Unmatched audio ages out of the bounded buffer without starting the decoder. Without enrollment, the renderer waits for words and filters likely echoes against the reply. Other recognizers keep their previous behavior and are unavailable while enrolled. The addressee, idle resume and reliable mixed-speaker handling in the design remain open.
 

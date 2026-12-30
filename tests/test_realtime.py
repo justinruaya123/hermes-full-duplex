@@ -59,6 +59,7 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_binary_audio_in_order_and_close_releases_incomplete_turn(self):
         stream = AsyncMock()
         stream.started = True
+        stream.pause = {"quiet": 8, "complete": False}
         stream.reference = [1]
         stream.feed.side_effect = ['first', 'final']
         with patch.object(api,'Nemotron',return_value=stream), patch.object(api,'owner',return_value=realtime.HOME):
@@ -70,6 +71,9 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
                 msg=json.loads(await ws.recv())
                 self.assertEqual(msg['id'],i+2)
                 self.assertEqual(msg['data']['text' if i else 'partial'],('first','final')[i])
+                if not i:
+                    self.assertEqual(msg["data"]["quiet"], 8)
+                    self.assertIs(msg["data"]["complete"], False)
             stream.feed.assert_awaited_with(b'\x12\x34',True)
             self.assertFalse(api.turns)
             await self.call(ws,'turn.start',{'asr':'nemotron'})

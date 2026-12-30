@@ -216,3 +216,11 @@ A post-install Node check drove the installed provider through its real socket a
 ### Full Duplex audio devices
 
 The Call Type extension passed 51 targeted host tests. The plugin passed 62 Python and 120 JavaScript tests. The isolated Mac renderer enumerated both built-in and Bluetooth devices and accepted a silent player routed to MacBook Air Speakers while JBL was the system default. The installed settings showed both menus on System default after restart. No microphone recording or audible playback was used for this check.
+
+### D9 · Smart Turn and tap rejection
+
+Local M2 MacBook Air, Smart Turn v3.2 CPU, single-thread ONNX Runtime. The initial six synthesized phrases separated three complete turns and three unfinished phrases. Across 44 scores on 11 clips at four release lengths, feature extraction and inference took 44.6 ms median and 46.7 ms p95. These are classifier timings. Speech synthesis and model answer time are separate.
+
+A paced WebSocket replay used synthesized English speech, a temporary speaker reference, Silero, CAM++, Nemotron and the Desktop controller. The first replay split the Moon explanation on a stale pause. Requiring fresh evidence after a speech restart kept the complete sentence in the repeat. The banana question with and without an injected decaying impulse reached the endpoint after 448 ms each. Three unfinished phrases waited 1,280 ms. The combined question resumed after a pause and committed once. A further replay used four simulated taps in each of Listening and Speaking. It produced zero positive meter readings, hints, submitted turns, ducks or playback stops. “Wait, make it shorter” triggered one playback stop and one committed correction. The player was instrumented and silent. This test did not exercise room echo or the user's microphone.
+
+For an acoustic check, tap twice during Listening. Say “Can you tell me about” and pause for about three quarters of a second before “why the Moon has phases?” Tap during playback and then say “Wait, make it shorter.” Check that the question stays together and that only the spoken correction cuts in.

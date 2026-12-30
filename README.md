@@ -39,7 +39,7 @@ The plugin uses the addressed Desktop composer. Hermes can steer or queue a mess
 
 Nemotron processes a packet every 160 ms during steady speech and decodes the verified opening immediately. Provisional words can change. Only a final turn can reach Hermes. In **Settings → Plugins → Full Duplex**, two optional controls leave the composer unchanged.
 
-- **Adjust pause length to the sentence** allows 448 ms after a clear question or short correction, 1,280 ms after a trailing connector and 704 ms otherwise. The default is a fixed 704 ms.
+- **Use semantic turn detection** is on by default for Nemotron when the local Smart Turn checkpoint is installed. Complete speech gets 448 ms of quiet and unfinished speech gets 1,280 ms. Resuming speech invalidates the old decision. Turning this off gives a fixed 704 ms pause. Installations without the model retain the optional caption-based **Adjust pause length to the sentence** setting.
 - **Pause after inactivity** requires Voice ID. The mic and local speech checks stay active. Say “Hey Hermes” followed by your request to resume. End Live to close the mic.
 
 **First words** in Voice timings measures detected onset to the first streaming caption for routed turns that have one. A final-only transcript has no first-words sample. Endpoint and ASR tail measure the quiet wait and final decoding separately.
@@ -57,6 +57,10 @@ hermes plugins install justinruaya123/hermes-full-duplex --enable
 ```
 
 If the waveform is missing, open **Hermes Market → Plugins → Plugin options → Reload local plugins**, then check the **Desktop** switch on the Full Duplex card. The backend needs the plugin enabled in the active profile. Use **Settings → Plugins → Full Duplex** to choose **Conversation model**, **Background agent**, recognition and playback separately. The two model choices are saved per profile. The two selectors show the model and provider for each role. Settings use the Hermes model catalog. Live uses a saved provider and model directly. If the provider rejects the selection, choose a working model in Settings. Inheriting the current chat model still requires a gateway lookup. The main agent keeps its own selection. Playback follows Hermes by default. On Mac you can explicitly choose **Local Whisper · English** and **macOS system voice** here if the configured workers are missing. This leaves the agent’s global speech settings alone. To turn off the backend, run `hermes plugins disable hermes-full-duplex` and disable its Desktop contribution in Plugins.
+
+#### Local semantic turn detection
+
+Download [Smart Turn v3.2 CPU](https://huggingface.co/pipecat-ai/smart-turn-v3/blob/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx) and verify SHA-256 `2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f` before placing it at `~/.hermes/voice/smart-turn-v3.2-cpu.onnx`. Restart Live. Nemotron already requires ONNX Runtime and faster-whisper. The detector runs on the CPU with up to eight seconds of audio in memory. It adds no network request or second speech recognizer. The Listening meter waits for accepted speech. A rejected sound alone cannot show a Voice ID mismatch.
 
 #### Optional local Live service on macOS
 

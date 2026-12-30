@@ -68,19 +68,30 @@ class Detector {
   constructor(onset=2, scale=1) { this.onset = onset; this.scale = scale }
   loud = 0
   quiet = 0
-  frame(level, pause=22) {
+  resume = 0
+  frame(level, pause=22, gated=false) {
     if (level > this.scale * (this.loud >= this.onset ? 0.012 : 0.022)) {
-      this.quiet = 0
+      // During a spoken pause, a one- or two-frame impulse is still silence.
+      if (gated && this.loud >= this.onset && this.quiet && ++this.resume < 3) {
+        this.quiet++
+        return
+      }
+      this.quiet = this.resume = 0
       if (++this.loud === this.onset-1) return 'duck'
       if (this.loud === this.onset) return 'start'
     } else if (this.loud < this.onset) {
+      this.resume = 0
       const ducked = this.loud === this.onset-1
       this.loud = 0
       if (ducked) return 'resume'
-    } else if (this.loud && ++this.quiet >= pause) {
-      this.loud = 0
-      return 'end'
+    } else {
+      this.resume = 0
+      if (++this.quiet >= pause) return this.end()
     }
+  }
+  end() {
+    this.loud = this.resume = 0
+    return 'end'
   }
 }
 
@@ -229,7 +240,9 @@ function prepare(info, prefs) {
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
   const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
   const hints = ['deepgram','nemotron'].includes(prefs.asr) && prefs.hints
-  return {...prefs, route:info.route, enrolled:status.enrolled, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
+  return {...prefs, semantic:prefs.asr==='nemotron' && !!status.semantic && prefs.semanticTurns!==false,
+    adaptive:!status.semantic && prefs.adaptive,
+    route:info.route, enrolled:status.enrolled, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
     workerProvider,workerModel,profileModel:info.profileModel}
 }
 
@@ -531,11 +544,24 @@ class Voice {
     if (this.gated && this.prefs.enrolled && this.prefs.idle>0 && !this.idle &&
         !this.turn && !this.queued && !this.detector.loud && this.phase==='Listening' &&
         performance.now()-this.lastActivity>=this.prefs.idle*1000) this.idle=true
-    const event = this.detector.frame(level,this.gated && this.prefs.adaptive ? quietFrames(this.turn?.caption) : 22)
-    if (this.detector.loud && !this.detector.quiet) this.lastVoiced=performance.now()
+    const pause = this.turn?.pause
+    // Keep a bounded silence timeout if the local worker is still catching up.
+    const limit = this.gated && this.prefs.adaptive ? quietFrames(this.turn?.caption) : 22
+    let event = this.detector.frame(level,pause ? 46 : limit,this.gated)
+    if (pause) {
+      const pending = this.turn.frames.length + 1 - pause.at
+      const quiet = pause.quiet + pending
+      this.lastVoiced = performance.now() - quiet*32
+      // Extrapolate at most one packet. Sustained new audio gets a fresh
+      // Silero decision before we commit the previous pause.
+      const settled = !this.detector.resume && this.detector.quiet >= pending + 3
+      if (settled && pause.complete != null && pending <= STREAM_FRAMES &&
+          quiet >= (pause.complete ? 14 : 40)) event = this.detector.end()
+    } else if (this.detector.loud && !this.detector.quiet) this.lastVoiced=performance.now()
     if (this.phase === 'Listening' && this.meterTick++ % 3 === 0) {
       if (!this.turn && !this.detector.loud && this.desk) this.notice()
-      this.meter(Math.min(1,level * 16))
+      const speech = this.turn && !this.turn.candidate && !this.detector.quiet && !pause?.quiet
+      this.meter(speech ? Math.min(1,level * 16) : 0)
     }
     if (!this.gated && this.player && event === 'duck') this.player.volume = 0.06
     if (!this.gated && event === 'resume') {
@@ -630,6 +656,7 @@ class Voice {
           // Only replay local, uncommitted PCM into a fresh verified decoder.
           turn.retried = true
           turn.sequence = turn.offset = 0
+          turn.pause = null
         }
       }
     } finally {
@@ -654,9 +681,11 @@ class Voice {
   }
   enqueue(turn,run) {
     if (++this.queued > 24) return this.stop('Recognition fell behind. Try again.')
-    this.chain = this.chain.then(run).catch(() => {
+    this.chain = this.chain.then(run).catch(error => {
       this.cancel()
-      if (this.current(turn.rev)) this.stop('Recognition failed. Check your speech provider.')
+      if (this.current(turn.rev)) this.stop(error?.message?.includes('Smart Turn unavailable')
+        ? 'Check the Smart Turn model or turn off semantic detection.'
+        : 'Recognition failed. Check your speech provider.')
     }).finally(() => {
       if (!--this.queued) this.notice()
     })
@@ -670,7 +699,8 @@ class Voice {
       for (let attempt = 0; ; attempt++) {
         if (!this.current(turn.rev)) return
         try {
-          const {id} = await this.post('/start', {asr:this.prefs.asr, terms, ...(this.prefs.enrolled ? {require_voice:true} : {})})
+          const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
+            ...(this.prefs.semantic ? {semantic:true} : {}), ...(this.prefs.enrolled ? {require_voice:true} : {})})
           turn.id = this.id = id
           break
         } catch (error) {
@@ -686,6 +716,9 @@ class Voice {
     const key = end ? 'text' : 'partial'
     if (this.gated && data[key] && this.prefs.hints !== false) {
       data[key] = this.vocabulary.correct(this.owner.scope, data[key], this.localTerms)
+    }
+    if (!end && this.turn === turn && this.prefs.semantic && Number.isInteger(data.quiet)) {
+      turn.pause = {at:turn.offset+frames.length,quiet:data.quiet,complete:data.complete}
     }
     if (this.idle && !end) return
     if (turn.candidate) {
@@ -705,7 +738,7 @@ class Voice {
       if (!echo && ((data.verified && (!this.desk || !turn.echo || words)) || clearWords)) {
         this.accept(turn)
       } else {
-        if (end && !turn.echo && this.phase === 'Listening' && turn.n >= 45 && this.prefs.enrolled) {
+        if (end && data.rejected && !turn.echo && this.phase === 'Listening' && this.prefs.enrolled) {
           this.hint = 'Couldn’t confirm your voice. Try again.'
           this.hintUntil = Date.now()+2600
           this.show({state:'Listening',caption:this.hint})
@@ -1275,15 +1308,18 @@ function Settings({ctx, app}) {
       ' Correct project terms locally from this chat and recent speech'),
     prefs.asr==='nemotron' && info?.status.enrolled && select('Pause after inactivity · say “Hermes” to resume','idle',
       [['0','Never'],['30','30 seconds'],['120','2 minutes'],['300','5 minutes']]),
-    prefs.asr==='nemotron' && h('label',null,h('input',{type:'checkbox',
+    prefs.asr==='nemotron' && (info?.status.semantic
+      ? h('label',null,h('input',{type:'checkbox',checked:prefs.semanticTurns!==false,
+        onChange:e=>save('semanticTurns',e.target.checked)}),' Use semantic turn detection')
+      : h('label',null,h('input',{type:'checkbox',
       checked:!!prefs.adaptive,onChange:e=>save('adaptive',e.target.checked)}),
-      ' Adjust pause length to the sentence'),
+      ' Adjust pause length to the sentence')),
     select('Playback','voice',[
       ['hermes','Hermes' + (info?.status.tts ? ' · ' + info.status.tts : '')],
       ['mac','macOS system voice']]),
     app.timings.rows.length>0 && h('details',null,
       h('summary',{style:{cursor:'pointer'}},'Voice timings'),
-      h('p',null,'Median from this window. The 95th percentile appears at 100 samples. To speech runs from the last loud frame to playback start. It excludes acknowledgments.'),
+      h('p',null,'Median from this window. The 95th percentile appears at 100 samples. To speech runs from the last detected speech frame to playback start. It excludes acknowledgments.'),
       ...app.timings.report().map(line=>h('p',{key:line},line))),
     warning && h('p',{role:'alert'},warning),
     info && (info.status.enrolled || (prefs.asr === 'nemotron' && info.status.speaker)) &&

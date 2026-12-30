@@ -38,6 +38,7 @@ class SpeakerGate(unittest.IsolatedAsyncioTestCase):
                 api, 'matches', return_value=False), patch.object(engine, 'decode') as decode:
             self.assertFalse(await engine.feed(bytes(32000), True))
             self.assertFalse(engine.started)
+            self.assertTrue(engine.rejected)
             decode.assert_not_called()
 
     async def test_recognized_voice_decodes_verified_prefix_once(self):
@@ -68,6 +69,7 @@ class SpeakerGate(unittest.IsolatedAsyncioTestCase):
         with patch.object(api, 'voiced_segment', return_value=b''), patch.object(
                 api, 'voice_vector') as extract, patch.object(engine, 'decode') as decode:
             self.assertEqual(await engine.feed(bytes(32000), True), '')
+            self.assertFalse(engine.rejected)
             extract.assert_not_called()
             decode.assert_not_called()
 

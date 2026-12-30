@@ -46,7 +46,7 @@ def ready():
     api.require_enabled()
     if api.owner() != HOME:
         raise ValueError("Unexpected Hermes profile")
-    return dict(profile="default", missing=[], mac=Path("/usr/bin/say").is_file(),
+    return dict(profile="default", semantic=api.TURN_MODEL.is_file(), missing=[], mac=Path("/usr/bin/say").is_file(),
                 nemotron=api.nemotron_ready(), speaker=api.SPEAKER_MODEL.is_file()
                 and (api.VOICE_RUNTIME / "lib/sherpa_onnx").is_dir(),
                 enrolled=api.voice_path().is_file(), reenroll=api.needs_enrollment())
