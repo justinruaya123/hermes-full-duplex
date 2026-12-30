@@ -22,6 +22,8 @@
 
 **P5.1o · Benchmark only.** [Acoustic bias and Nova-3](docs/DUPLEX_BENCH.md#p51o--nemotron-acoustic-bias-and-nova-3). Keep broad boosts off. Test confirmed spellings from the selected chat against unseen names, Taglish, homophones, speaker echo and stop commands. Require no regression in first-caption or finalization latency under a background task before rollout.
 
+**P5.1p and P5.1q · Installed for trial.** Selected-name bias on the default Nemotron path and a persistent Nova-3 option with separate cloud hint consent. Both share local Voice ID, semantic endpointing and Heart. The [silent replay](docs/DUPLEX_BENCH.md#p51p-and-p51q) covered barge-in and follow-ups under real background load. Qualify on the built-in mic and speakers during native background work. Compare interruptions, follow-ups and job updates, including failures.
+
 **Keep P2 as the release gate.** The integrated Mac build has the native Talk to Hermes entry, chat routing, Voice ID, Smart Turn and optional predictive listening. The [Mac benchmark](docs/duplex-bench.html) exposed unanswered turns under load. Keep Freefall closed for this work.
 
 | Order | Work | Evidence needed to advance |

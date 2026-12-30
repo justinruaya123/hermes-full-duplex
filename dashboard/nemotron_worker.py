@@ -23,6 +23,9 @@ def main():
     import mlx_speech
     import numpy as np
 
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from bias import BiasedJoint, PrefixBias, compile_bias
+
     model = mlx_speech.asr.load(str(Path(sys.argv[1]).resolve(strict=True)))
 
     context = 3
@@ -45,6 +48,18 @@ def main():
         if not header:
             break
         size, end = struct.unpack(">I?", header)
+        # A bounded prefix on the first packet carries only tokenizer IDs.
+        # No extra pipe round trip, no hints on subsequent turns by default.
+        bias = None
+        if size & 0x80000000:
+            size &= 0x7fffffff
+            length, = struct.unpack(">H", sys.stdin.buffer.read(2))
+            if session is not None or not size or not 0 < length <= 4096:
+                raise ValueError("Invalid hint header")
+            boundary, paths = json.loads(sys.stdin.buffer.read(length))
+            if not 0 < len(paths) <= 12 or any(not 0 < len(path) <= 32 for path in paths):
+                raise ValueError("Invalid hint paths")
+            bias = PrefixBias(paths, boundary)
         if size > 65536 or size % 2:
             raise ValueError("Invalid PCM length")
         pcm = sys.stdin.buffer.read(size)
@@ -60,6 +75,10 @@ def main():
         if session is None:
             elapsed = samples = 0
             session = stream()
+            if bias:
+                runtime = session.model
+                vectors = compile_bias(runtime, bias, 0.8, 4.0)
+                session.model = BiasedJoint(runtime, session.tokens, *vectors)
         if pcm:
             session.feed(np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768)
         if end:

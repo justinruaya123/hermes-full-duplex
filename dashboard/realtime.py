@@ -46,6 +46,7 @@ class MacVoice:
     python = sys.executable
     script = "mac_voice.py"
     name = "macOS"
+    cold_timeout = 20
     environment = {}
 
     def __init__(self):
@@ -63,8 +64,9 @@ class MacVoice:
     async def render(self, text):
         async with self.lock:
             try:
-                async with asyncio.timeout(20):
-                    if self.process is None or self.process.returncode is not None:
+                cold = self.process is None or self.process.returncode is not None
+                async with asyncio.timeout(self.cold_timeout if cold else 20):
+                    if cold:
                         self.process = await asyncio.create_subprocess_exec(
                             self.python, "-I", "-B", str(Path(__file__).with_name(self.script)),
                             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
@@ -91,6 +93,7 @@ class HeartVoice(MacVoice):
     python = str(HEART / "env/bin/python")
     script = "heart_voice.py"
     name = "Kokoro Heart"
+    cold_timeout = 35  # Below the 40 s Desktop deadline, even on a busy Mac.
     environment = {"HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "1",
                    "TOKENIZERS_PARALLELISM": "false"}
 
@@ -171,6 +174,7 @@ async def session(ws, key):
 
     turn_id = None
     spelling = None
+    cloud = None
     pending = set()
     warming = None
     voice = MacVoice() if MAC_LIB.is_dir() else None
@@ -204,7 +208,7 @@ async def session(ws, key):
         return result
 
     async def dispatch(action, data, index):
-        nonlocal turn_id, warming, voice, playback, spelling
+        nonlocal turn_id, warming, voice, playback, spelling, cloud
         if action == "session.open" and data.get("profile") == "default":
             status = await asyncio.to_thread(ready)
             if playback is not None:
@@ -214,6 +218,14 @@ async def session(ws, key):
                 if not status.get("heart"):
                     raise api.HTTPException(503, "Kokoro Heart is unavailable. Check the local installation.")
                 voice = HeartVoice()
+            if data.get("asr") == "deepgram":
+                key = await asyncio.to_thread(api.live_deepgram_key)
+                if not key:
+                    raise api.HTTPException(409, "Deepgram key unavailable in Hermes or macOS Keychain.")
+                cloud = api.CloudCall(key)
+                cloud.scope = data.get("scope")
+                cloud.prepare([])
+                status["deepgram"] = True
             return status
         if action == "turn.cancel":
             if turn_id and data.get("id") == turn_id:
@@ -221,16 +233,22 @@ async def session(ws, key):
             return {}
         await asyncio.to_thread(api.require_enabled)
         if action == "session.warm":
-            result = await api.warm()
+            result = {} if cloud else await api.warm()
             if warming is None:
                 warming = asyncio.create_task(asyncio.to_thread(warm_imports, data.get("predictive") is True))
             return result
-        if action == "turn.start" and data.get("asr") == "nemotron":
+        if action == "turn.start":
             request = api.Start(**data)
-            result = await api.start(request)
+            expected = "deepgram" if cloud else "nemotron"
+            if request.asr != expected:
+                raise api.HTTPException(409, "Reopen Live to change recognizers.")
+            if cloud and data.get("scope") != cloud.scope:
+                await cloud.close()
+                cloud.scope = data.get("scope")
+            result = await api.start_turn(request, cloud)
             turn_id = result["id"]
             spelling = (pronunciation.Spellings(request.terms, english_phones)
-                        if request.terms and english_phones else None)
+                        if not cloud and request.terms and english_phones else None)
             return result
         if action == "response.create":
             question = api.Question(**data)
@@ -306,6 +324,8 @@ async def session(ws, key):
         if decoding:
             await asyncio.gather(decoding, return_exceptions=True)
         await release()
+        if cloud:
+            await cloud.close()
         if warming:
             pending.add(warming)
         try:
@@ -343,6 +363,8 @@ async def main():
             await asyncio.to_thread(api.require_enabled)
             english_phones = await asyncio.to_thread(pronunciation.load_english)
             await asyncio.to_thread(warm_imports)
+            if api.nemotron_ready():
+                await asyncio.to_thread(api.speech_tokenizer)
         await server.serve_forever()
 
 

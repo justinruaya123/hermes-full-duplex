@@ -1,0 +1,21 @@
+run,asr,clip,final_utc,first_partial_ms,final_ms,last_decode_ms,player_cut_ms,final_to_first_wav_ms,final_words_or_rejection
+A,nemotron,banana,23:01:34.020,2112,3778,416,,1762,What color is a ripe banana? Just the color
+A,nemotron,moon,23:01:41.153,1780,4712,357,,2001,Explain why the moon changes shape in three detailed sentences.
+A,nemotron,short,23:01:47.499,2263,4327,777,2268,9914,"Wait, make it shorter."
+A,nemotron,next,23:02:09.266,2095,5081,660,,2322,How many days are in a week? Answer in two words.
+A,nemotron,other,23:02:15.541,,2938,,,,rejected
+A,deepgram,banana,23:02:26.543,1515,3628,265,,1614,What color is a white banana? Just the color.
+A,deepgram,moon,23:02:33.484,1674,4662,309,,2969,Explain why the moon changes shape in three detailed sentences.
+A,deepgram,short,23:02:39.785,1510,3321,277,1510,11212,Wait. Make it shorter.
+A,deepgram,next,23:02:59.602,1546,4018,305,,1902,How many days are in a week? Answer in two words.
+A,deepgram,other,23:03:05.433,,2935,,,,rejected
+B,deepgram,moon,23:06:30.041,1514,4547,193,,1805,Explain why the moon changes shape in three detailed sentences.
+B,deepgram,short,23:06:35.081,1512,3236,194,1514,2111,Wait. Make it shorter.
+B,deepgram,next,23:06:49.095,1547,3903,190,,1214,How many days are in a week? Answer in two words.
+B,deepgram,banana,23:06:54.889,1514,3564,202,,862,What color is a ripe banana? Just the color.
+B,deepgram,other,23:06:59.364,,2936,,,,rejected
+B,nemotron,moon,23:07:08.561,1318,4578,129,,1390,Explain why the moon changes shape in three detailed sentences.
+B,nemotron,short,23:07:13.290,2485,3336,293,2486,2382,"Wait, make it shorter."
+B,nemotron,next,23:07:27.583,1538,4278,149,,1372,How many days are in a week? Answer in two words.
+B,nemotron,banana,23:07:33.751,1737,3771,409,,1332,What color is a ripe banana just the color.
+B,nemotron,other,23:07:38.735,,2961,,,,rejected

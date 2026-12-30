@@ -70,7 +70,7 @@ flowchart TD
     Toggle["Talk to Hermes"] --> Profile{"Local profile and speech ready?"}
     Profile -->|Saved talker| Config["Read provider and model from settings"]
     Profile -->|Inherit| Catalog["Resolve chat model through Hermes"]
-    Config -->|Local default, Nemotron and macOS or Heart| Socket["Authenticated loopback WebSocket"]
+    Config -->|Mac default profile, streaming ASR and macOS or Heart| Socket["Authenticated loopback WebSocket"]
     Config -->|Other supported setups| REST["Hermes voice routes"]
     Catalog --> REST
     Socket --> Mic["Selected microphone with playback reference"]
@@ -90,10 +90,16 @@ flowchart TD
     Clear -->|Reset acknowledged| Ready["Reuse only the loaded weights"]
     Clear -->|Uncertain state or timeout| Drop["Retire the worker"]
     ASR --> Partial["Show first words on verified audio"]
+    Select["At most six selected names"] -.-> Joint["Nemotron joint scores before token choice"]
+    Joint -.-> Partial
+    ASR -->|Deepgram| Cloud["Session socket with revisable interim words"]
+    Cloud --> Partial
+    Cloud -->|Confirmed final boundary| Park["Reuse only for the same chat and hints"]
+    Cloud -->|No marker or cancelled| Retire["Retire socket and discard provisional text"]
     Partial -.-> Preview["Replace provisional text in the selected thread"]
     Monitor -.->|Eligible verified speech| Predict["Local predictive listener"]
     Predict -.->|Fresh opportunity| Speech
-    Verify -->|Accepted Nemotron speech| Monitor["Listening meter and continuing Silero VAD"]
+    Verify -->|Verified streaming speech| Monitor["Listening meter and continuing Silero VAD"]
     Monitor -->|Quiet for 160 ms| Pause["Local Smart Turn scores one pause"]
     Pause -->|448 ms complete or 1280 ms unfinished| Gate
     Monitor -->|Speech resumes| Reset["Discard pending pause decision"]
@@ -117,7 +123,7 @@ flowchart TD
     Check -->|Yes| Speech["One speech scheduler"]
     Reply -->|Other routes| Speech
     Speech -->|Default macOS voice| Browser["Local Web Speech"]
-    Speech -->|Heart| Heart["One local MLX worker for this call"]
+    Speech -->|Heart| Heart["One local MLX worker, one sentence ahead after the lead"]
     Heart --> Device
     Speech -->|macOS WAV| Render["Session AVFoundation renderer or installed system WAV route"]
     Browser --> Device["Cancelable playback on selected output"]
@@ -488,7 +494,9 @@ Carry at most 12 terms in the existing start event. With eSpeak NG available, co
 
 **Local experiment.** Compare unhinted streaming with [incremental CTC word spotting](https://arxiv.org/abs/2605.18222). Keep ambiguous spans revisable. Require acoustic evidence before a correction. A transducer without CTC scores needs a compatible side model. [FluidAudio](https://github.com/FluidInference/FluidAudio/blob/main/Documentation/ASR/CustomVocabulary.md) documents a separate English CTC encoder for TDT. Verify compatibility and overhead for the streaming EOU path independently. [TurboBias 2.0](https://arxiv.org/abs/2608.21343) is a GPU-oriented baseline. [P5.1o on this Mac](DUPLEX_BENCH.md#p51o--nemotron-acoustic-bias-and-nova-3) tested a small MLX prefix table inside the transducer, without the CTC route. Ship biasing only if rare-term recall improves without unacceptable extra false insertions, word errors or p95 delay.
 
-**D9 and R43 · P5.1o experiment.** The isolated replay freezes the term list before each turn. Matching token prefixes affect the joint scores before the greedy choice. The shared model remains unchanged and a new session discards the prior prefix. Names-only is the candidate for further testing. Live keeps P5.1n until automatic selection, accuracy and time to first caption and final text pass under real speech. Because bias changes the raw tokens, retest echo, “Stop” and “stop task” separately before allowing biased input to reach dispatch.
+**D9 and R43 · P5.1o experiment.** The isolated replay freezes the term list before each turn. Matching token prefixes affect the joint scores before the greedy choice. The shared model remains unchanged and a new session discards the prior prefix. P5.1o left Live at P5.1n. The installed trial below still needs real speech validation for automatic selection, accuracy, first caption and final text. Retest echo, “Stop” and “stop task” separately before release.
+
+**D9 and R43 · P5.1p and P5.1q installed trial.** P5.1p uses the measured 0.8 entry and 4.0 continuation bonuses. Pass tokenizer IDs on the first decoder packet only, without another request. Prefix state is discarded with the stream. The helper prepares the tokenizer on startup. P5.1q keeps the renderer's ordered local transport. The selected Deepgram call preconnects while the microphone opens. VAD, enrollment and turn detection stay local, and operator consent for cloud project hints is separate from local correction. The call emits [KeepAlive](https://developers.deepgram.com/docs/audio-keep-alive) during idle periods. Reuse only when [Finalize](https://developers.deepgram.com/docs/finalize) returns a nonempty committed transcript across the turn and the cumulative timestamp covers every submitted sample. A one-packet utterance goes directly to CloseStream. Drain and retire the socket on an empty or early boundary or after 450 ms without confirmation. Never replay an uncertain packet. A cancelled turn discards the active stream. Neither the recognizer nor its partials start agent work.
 
 ### R44 · Desktop integration and timing
 

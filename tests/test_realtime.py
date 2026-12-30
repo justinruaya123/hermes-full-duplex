@@ -56,6 +56,37 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('error', await self.call(ws, action, body))
         await ws.close()
 
+    async def test_cloud_requires_explicit_selection_and_releases_on_chat_change(self):
+        with (patch.object(realtime, "ready", return_value={"profile": "default"}),
+              patch.object(api, "live_deepgram_key", return_value="fixture") as key,
+              patch.object(api, "CloudCall") as session,
+              patch.object(api, "CloudTurn") as engine):
+            session.return_value.close = AsyncMock()
+            engine.return_value = AsyncMock()
+            engine.return_value.reference = [1]
+            engine.return_value.started = True
+            engine.return_value.pause = {}
+            engine.return_value.feed.side_effect = ["draft", "answer"]
+            ws = await self.dial()
+            denied = await self.call(ws, "turn.start", {"asr": "deepgram"})
+            self.assertIn("error", denied)
+            key.assert_not_called()
+            await self.call(ws, "session.open", dict(profile="default", asr="deepgram", scope="a"))
+            key.assert_called_once()
+            start = await self.call(ws, "turn.start", dict(asr="deepgram", scope="a"))
+            self.assertIn("id", start["data"])
+            for i in range(2):
+                await ws.send(struct.pack("!IIB", 2+i, i, i) + bytes(64))
+                data = json.loads(await ws.recv())["data"]
+                if not i:
+                    self.assertEqual(data, {"verified": True, "partial": "draft"})
+                else:
+                    self.assertEqual(data, {"text": "answer"})
+            session.return_value.close.assert_not_awaited()
+            await self.call(ws, "turn.start", dict(asr="deepgram", scope="b"))
+            session.return_value.close.assert_awaited_once()
+            await ws.close()
+
     async def test_binary_audio_in_order_and_close_releases_incomplete_turn(self):
         stream = AsyncMock()
         stream.started = True

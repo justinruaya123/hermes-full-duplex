@@ -49,6 +49,28 @@ def deepgram_key():
     return get_secret_str("DEEPGRAM_API_KEY").strip()
 
 
+def live_deepgram_key():
+    # Only the local helper, after explicit selection on the default profile.
+    import getpass
+    import subprocess
+    import sys
+
+    if owner() != Path.home() / ".hermes":
+        return ""
+    configured = deepgram_key()
+    if configured or sys.platform != "darwin":
+        return configured
+    try:
+        found = subprocess.run(
+            ["/usr/bin/security", "find-generic-password", "-s", "DEEPGRAM_API_KEY",
+             "-a", getpass.getuser(), "-w"],
+            capture_output=True, timeout=15, check=True, text=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return found.stdout.strip()
+
+
 def local_ready():
     folder = owner() / "models" / "parakeet-tdt-0.6b-v2"
     return (
@@ -223,16 +245,22 @@ def deepgram_url(terms):
 class Deepgram:
     def __init__(self, terms):
         self.terms = terms
-        self.text = ""
+        self.text = self.interim = ""
+        self.samples = 0
+        self.finalizing = self.flushed = False
         self.socket = None
         self.reader = None
 
     async def open(self):
-        from websockets.asyncio.client import connect
-
         key = deepgram_key()
         if not key:
             raise HTTPException(409, "Configure Deepgram in this profile.")
+        await self.connect(key)
+        self.reader = asyncio.create_task(self.receive())
+
+    async def connect(self, key):
+        from websockets.asyncio.client import connect
+
         self.socket = await connect(
             deepgram_url(self.terms),
             additional_headers={"Authorization": "Token " + key},
@@ -241,15 +269,26 @@ class Deepgram:
             max_size=262144,
             proxy=None,
         )
-        self.reader = asyncio.create_task(self.receive())
+
+    def preview(self):
+        return (self.text + " " + self.interim).strip()
 
     def accept(self, event):
         if event["type"] == "Error":
             raise ValueError("Deepgram stream failed")
-        if event["type"] == "Results" and event.get("is_final"):
+        if event["type"] == "Results":
             segment = event["channel"]["alternatives"][0]["transcript"].strip()
-            self.text = (self.text + " " + segment).strip()
-            if len(self.text) > 16000:
+            if event.get("is_final"):
+                self.text = (self.text + " " + segment).strip()
+                self.interim = ""
+                if self.finalizing and event.get("from_finalize") is True:
+                    # Nova can flag a boundary before consuming the last packet.
+                    # Its timeline is cumulative across a reused socket.
+                    seconds = event.get("start", 0) + event.get("duration", 0)
+                    self.flushed = bool(self.text) and round(seconds * 16000) >= self.samples
+            else:
+                self.interim = segment
+            if len(self.preview()) > 16000:
                 raise ValueError("Turn too long")
 
     async def receive(self):
@@ -258,14 +297,23 @@ class Deepgram:
             if event["type"] == "Metadata":
                 return self.text
             self.accept(event)
+            if self.flushed:
+                return self.text
+            if self.finalizing and event.get("is_final") and event.get("from_finalize"):
+                await self.drain()
         raise ConnectionError("Stream ended before metadata")
+
+    async def drain(self):
+        self.finalizing = False
+        await self.socket.send('{"type":"CloseStream"}')
 
     async def feed(self, data, end):
         if data:
             await self.socket.send(data)
         if end:
-            await self.socket.send(json.dumps({"type": "CloseStream"}))
+            await self.drain()
             return await asyncio.wait_for(self.reader, 8)
+        return self.preview()
 
     async def close(self):
         if self.reader:
@@ -671,12 +719,44 @@ def speech_present(data):
     return bool(voiced_segment(data, 4))
 
 
+# Only names actually present in this chat qualify. Common nouns retain the
+# conservative spelling pass. User-defined spellings can extend this inventory.
+PRODUCTS = {"Hermes", "Nemotron", "Kokoro", "Parakeet", "Deepgram", "Redis",
+            "Safari", "Freefall", "Qwen", "Whisper"}
+
+
+def acoustic_names(terms, spelled):
+    return [word for word in terms if re.fullmatch("[a-zA-Z]{4,24}", word)
+            and word.lower() not in {"stop", "cancel", "task", "start", "pause", "resume"}
+            and (word in PRODUCTS or word in spelled or re.search("[a-z][A-Z]", word))][:6]
+
+
+@lru_cache(maxsize=1)
+def speech_tokenizer():
+    from tokenizers import Tokenizer
+
+    folder = NEMOTRON / "model"
+    tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
+    vocab = json.loads((folder / "config.json").read_text())["vocabulary"]
+    if any(tokenizer.id_to_token(i) != t for i, t in enumerate(vocab)):
+        raise ValueError("Incompatible Nemotron tokenizer")
+    return tokenizer, vocab.index("▁")
+
+
+def bias_packet(names):
+    tokenizer, boundary = speech_tokenizer()
+    paths = [tokenizer.encode(form, add_special_tokens=False).ids
+             for word in names for form in dict.fromkeys([word, word.lower()])]
+    return json.dumps([boundary, paths], separators=(",", ":")).encode()
+
+
 class Nemotron:
     """Reuse model weights only after finalization or an acknowledged stream reset."""
 
     idle = None
 
     def __init__(self):
+        self.bias = b""
         self.pending = bytearray()
         self.reference = None
         self.started = False
@@ -725,7 +805,12 @@ class Nemotron:
         if self.process is None:
             self.process = await self.worker(reserve=True)
         proc = self.process
-        proc.stdin.write(struct.pack(">I?", len(data), end) + data)
+        if self.bias and data:
+            proc.stdin.write(struct.pack(">I?H", len(data) | 0x80000000, end, len(self.bias))
+                             + self.bias + data)
+            self.bias = b""
+        else:
+            proc.stdin.write(struct.pack(">I?", len(data), end) + data)
         await proc.stdin.drain()
         reply = json.loads(await asyncio.wait_for(proc.stdout.readline(), 20))
         if not isinstance(reply, str) or len(reply) > 4000:
@@ -807,6 +892,123 @@ class Nemotron:
                 await proc.wait()
 
 
+class CloudCall:
+    """One default-profile Live call. Never share a socket across chat scopes."""
+
+    def __init__(self, key):
+        self.key = key
+        self.scope = None
+        self.idle = None
+        self.heartbeat = None
+        self.preparing = None
+
+    def prepare(self, terms):
+        if self.preparing is None and self.idle is None:
+            self.preparing = asyncio.create_task(self.connect(terms))
+            self.preparing.add_done_callback(ListenerCue.observe_error)
+
+    async def connect(self, terms):
+        stream = Deepgram(terms)
+        await stream.connect(self.key)
+        self.park(stream)
+
+    def park(self, stream):
+        self.idle = stream
+        self.heartbeat = asyncio.create_task(self.keep_alive(stream.socket))
+        self.heartbeat.add_done_callback(ListenerCue.observe_error)
+
+    async def keep_alive(self, socket):
+        while True:
+            await asyncio.sleep(3)
+            await socket.send('{"type":"KeepAlive"}')
+
+    async def acquire(self, terms):
+        if self.preparing:
+            try:
+                await self.preparing
+            finally:
+                self.preparing = None
+        if self.heartbeat:
+            self.heartbeat.cancel()
+            await asyncio.gather(self.heartbeat, return_exceptions=True)
+            self.heartbeat = None
+        previous, self.idle = self.idle, None
+        stream = Deepgram(terms)
+        if previous:
+            if previous.terms == terms and previous.socket.close_code is None:
+                stream.socket = previous.socket
+                stream.samples = previous.samples
+            else:
+                await previous.close()
+        if not stream.socket:
+            await stream.connect(self.key)
+        stream.reader = asyncio.create_task(stream.receive())
+        stream.reader.add_done_callback(ListenerCue.observe_error)
+        return stream
+
+    async def close(self):
+        for task in (self.preparing, self.heartbeat):
+            if task:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        self.preparing = self.heartbeat = None
+        if self.idle:
+            await self.idle.close()
+            self.idle = None
+
+
+class CloudTurn(Nemotron):
+    """Share local VAD, speaker verification and endpointing before any upload."""
+
+    def __init__(self, call, terms):
+        super().__init__()
+        self.call = call
+        self.terms = terms
+        self.stream = None
+
+    async def open(self):
+        self.reference = load_voice()
+        if self.reference and not SPEAKER_MODEL.is_file():
+            raise HTTPException(409, "Voice verifier unavailable.")
+        self.call.prepare(self.terms)
+
+    async def decode(self, data, end):
+        single_packet = self.stream is None and end
+        if not self.stream:
+            self.stream = await self.call.acquire(self.terms)
+        stream = self.stream
+        if stream.reader.done():
+            raise ConnectionError("Deepgram closed the stream")
+        if data:
+            await stream.socket.send(data)
+            stream.samples += len(data) // 2
+        if not end:
+            return stream.preview()
+        started = monotonic()
+        if single_packet:
+            # A verified short Stop can arrive entirely in the final packet.
+            # Drain it immediately without waiting for an uncertain boundary.
+            await stream.drain()
+        else:
+            stream.finalizing = True
+            await stream.socket.send('{"type":"Finalize"}')
+            done, _ = await asyncio.wait({stream.reader}, timeout=0.45)
+            if not done and stream.finalizing:
+                await stream.drain()
+        text = await asyncio.wait_for(stream.reader, 8)
+        self.decode_ms = round((monotonic() - started) * 1000)
+        if stream.flushed:
+            self.call.park(stream)
+            self.stream = None
+        return text
+
+    async def close(self):
+        await super().close()
+        if self.stream:
+            await self.stream.close()
+            self.stream = None
+
+
 @router.post("/warm")
 async def warm():
     if not nemotron_ready():
@@ -823,6 +1025,7 @@ class Start(BaseModel):
     predictive: bool = False
     asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron"]
     terms: list[str] = Field(default_factory=list, max_length=12)
+    spelled: list[str] = Field(default_factory=list, max_length=12)
 
 
 class Packet(BaseModel):
@@ -862,36 +1065,45 @@ class Turn:
 
 @router.post("/start")
 async def start(request: Start):
+    return await start_turn(request)
+
+
+async def start_turn(request, cloud=None):
+    gated = request.asr == "nemotron" or (request.asr == "deepgram" and cloud is not None)
     if len(turns) >= 4 or any(t.owner == owner() for t in turns.values()):
         raise HTTPException(409, "Finish the active voice turn first.")
     if any(not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9]{2,23}", t)
            and not (request.asr == "nemotron" and re.fullmatch(r"[A-Z]{2}", t))
            for t in request.terms):
         raise HTTPException(422, "Invalid speech hint.")
-    if request.asr != "nemotron" and voice_path().exists():
+    if not gated and voice_path().exists():
         raise HTTPException(409, "Use Nemotron or delete Voice ID first.")
     engines = {
         "hermes": Hermes,
         "parakeet": Parakeet,
         "nemotron": Nemotron,
         "whisper": Whisper,
-        "deepgram": lambda: Deepgram(request.terms),
+        "deepgram": lambda: CloudTurn(cloud, request.terms) if cloud else Deepgram(request.terms),
     }
     turn = Turn(engines[request.asr]())
     turns[turn.id] = turn
     try:
         await turn.engine.open()
+        if request.asr == "nemotron":
+            names = acoustic_names(request.terms, request.spelled)
+            if names:
+                turn.engine.bias = await asyncio.to_thread(bias_packet, names)
         if request.require_voice and not getattr(turn.engine, "reference", None):
             raise HTTPException(409, "Voice ID changed. Reopen Live voice.")
-        if request.playback and request.asr == "nemotron":
+        if request.playback and gated:
             turn.engine.playback = True
-        if request.semantic and request.asr == "nemotron":
+        if request.semantic and gated:
             try:
                 turn.engine.detector = TurnDetector(await asyncio.to_thread(turn_model))
             except Exception:
                 raise HTTPException(503, "Smart Turn unavailable. Check the local model.") from None
         if request.predictive:
-            if not (request.semantic and request.asr == "nemotron" and
+            if not (request.semantic and gated and
                     turn.engine.reference and LISTENER_MODEL.is_file()):
                 raise HTTPException(409, "Predictive listening needs Smart Turn, Voice ID and Streaming Turn.")
             turn.engine.predictor = ListenerCue()

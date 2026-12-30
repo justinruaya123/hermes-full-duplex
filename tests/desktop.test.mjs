@@ -972,3 +972,23 @@ test('an explicit spelling question can introduce an acronym without prior proje
   assert.equal(terms.correct('A','What does a bee mean?'), 'What does a bee mean?')
   assert.equal(terms.correct('A','Use em el ex in the draft.'), 'Use em el ex in the draft.')
 })
+
+test('Deepgram uses the enrolled local gate with Heart and separate cloud consent',()=>{
+  const status={deepgram:true,enrolled:true,speaker:true,semantic:true,predictive:true}
+  const info={status,savedTalker:['local','fast']}
+  const prefs={asr:'deepgram',voice:'heart',talker:'saved',native:true,hints:true,predictive:true}
+  const offered=prepare(info,prefs)
+  assert.equal(offered.hints,false)
+  assert.equal(offered.semantic,true)
+  assert.equal(offered.predictive,true)
+  assert.equal(prepare(info,{...prefs,cloudHints:true}).hints,true)
+})
+
+test('Nemotron defaults to the Mac profile and respects an explicit provider',()=>{
+  const {preferences}=Function(source.replace('export default','const plugin =')+'\nreturn {preferences}')()
+  const ctx={storage:{get:(_,fallback)=>fallback}}
+  assert.equal(preferences(ctx,'default').asr,'nemotron')
+  assert.equal(preferences(ctx,'second').asr,'hermes')
+  ctx.storage.get=(key,fallback)=>key==='voice.default'?{asr:'deepgram'}:fallback
+  assert.equal(preferences(ctx,'default').asr,'deepgram')
+})

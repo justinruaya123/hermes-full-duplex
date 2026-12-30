@@ -250,8 +250,10 @@ function microphoneError(error,input) {
 
 const outputError='Selected output unavailable. Choose another in Voice settings.'
 
+const streamingASR = asr => asr==='nemotron' || asr==='deepgram'
+
 function preferences(ctx, profile) {
-  return {asr:'hermes', voice:'hermes', hints:true, talker:'',idle:'0', ...ctx.storage.get('voice.' + profile, {}), ...devices(ctx,profile), native:true}
+  return {asr:profile==='default'?'nemotron':'hermes', voice:'hermes', hints:true, cloudHints:false, talker:'',idle:'0', ...ctx.storage.get('voice.' + profile, {}), ...devices(ctx,profile), native:true}
 }
 
 async function localRoute(owner) {
@@ -307,7 +309,7 @@ async function inspect(ctx, owner) {
   return {status, options, route, provider:catalog.provider, model:catalog.model, profileModel}
 }
 
-function prepare(info, prefs) {
+function prepare(info, prefs, checkingSettings=false) {
   const {status, options} = info
   function resolve(selection, role) {
     const available = !selection || options?.has(selection)
@@ -324,21 +326,22 @@ function prepare(info, prefs) {
   }
   const heart=prefs.voice==='heart'
   const localVoice=heart || prefs.voice==='mac'
-  if (heart && (prefs.asr!=='nemotron' || !prefs.talker)) throw Error('Kokoro Heart needs Nemotron and a saved conversation model.')
+  if (heart && (!streamingASR(prefs.asr) || !prefs.talker)) throw Error('Kokoro Heart needs Nemotron or Deepgram and a saved conversation model.')
   if (!localVoice && status.missing?.includes('tts')) {
     throw Error('Kokoro is unavailable. Choose macOS system voice in Full Duplex settings.')
   }
   if (prefs.voice === 'mac' && !status.mac) throw Error('macOS speech is unavailable.')
   if (prefs.asr === 'whisper' && !status.whisper) throw Error('Local Whisper base is unavailable.')
   if ((!localVoice && !status.tts) || (prefs.asr === 'hermes' && !status.stt)) throw Error('Set up speech in Hermes settings first.')
-  if (prefs.asr === 'deepgram' && !status.deepgram) throw Error('Set DEEPGRAM_API_KEY in this Hermes profile.')
+  // The gateway cannot tell whether the local call helper can open Keychain.
+  if (prefs.asr === 'deepgram' && !status.deepgram && !checkingSettings) throw Error('Set DEEPGRAM_API_KEY in this Hermes profile.')
   if (status.reenroll) throw Error('Record a new Voice ID for the updated speaker model.')
-  if (status.enrolled && (prefs.asr !== 'nemotron' || !status.speaker)) throw Error('Voice ID requires Nemotron and the local speaker model.')
+  if (status.enrolled && (!streamingASR(prefs.asr) || !status.speaker)) throw Error('Voice ID requires a streaming recognizer and the local speaker model.')
   if (prefs.asr === 'nemotron' && !status.nemotron) throw Error('Nemotron needs the local MLX streaming worker. Check the installation and restart the gateway.')
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
   const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
-  const hints = ['deepgram','nemotron'].includes(prefs.asr) && prefs.hints
-  const semantic=prefs.asr==='nemotron' && !!status.semantic && prefs.semanticTurns!==false
+  const hints = prefs.asr==='deepgram' ? prefs.cloudHints===true : prefs.asr==='nemotron' && prefs.hints
+  const semantic=streamingASR(prefs.asr) && !!status.semantic && prefs.semanticTurns!==false
   const predictive=semantic && prefs.predictive===true && status.enrolled && localVoice
   if (predictive && !status.predictive) throw Error('Install Streaming Turn v0.7 or disable predictive listening.')
   return {...prefs, semantic, predictive,
@@ -484,7 +487,10 @@ function gatewayReady() {
 async function startVoice(ctx,owner,prefs) {
   // Inherit the active chat model only when explicitly configured to do so.
   const heart=prefs.voice==='heart'
-  if (heart && (!prefs.talker || prefs.asr!=='nemotron')) throw Error('Kokoro Heart needs Nemotron and a saved conversation model.')
+  if (heart && (!prefs.talker || !streamingASR(prefs.asr))) throw Error('Kokoro Heart needs Nemotron or Deepgram and a saved conversation model.')
+  if (!prefs.talker && prefs.asr==='deepgram' && owner.name==='default') {
+    throw Error('Choose a conversation model in Full Duplex settings for Deepgram Live.')
+  }
   if (!prefs.talker) return {info:await inspect(ctx,owner)}
   let pair
   try {pair=JSON.parse(prefs.talker)} catch { /* handled below */ }
@@ -492,11 +498,15 @@ async function startVoice(ctx,owner,prefs) {
       ['auto','default'].includes(pair[0])) throw Error('Choose a conversation model in Full Duplex settings.')
   const route=await localRoute(owner)
   const profile=route.targetProfile || owner.name
-  const live=profile==='default' && owner.name==='default' && prefs.asr==='nemotron' && (heart || prefs.voice==='mac')
+  const live=profile==='default' && owner.name==='default' && streamingASR(prefs.asr) && (heart || prefs.voice==='mac')
     ? await LiveStream.connect(ctx) : null
   try {
+    if (prefs.asr==='deepgram' && profile==='default' && !live) {
+      throw Error('Deepgram Live needs the local helper, a saved conversation model and Heart or macOS speech.')
+    }
     if (heart && !live) throw Error('Kokoro Heart requires the local Live helper on the default profile.')
-    const status=live ? await live.request('/status',{profile,voice:prefs.voice}) : await ctx.rest('/status')
+    const status=live ? await live.request('/status',{profile,voice:prefs.voice,
+      ...(prefs.asr==='deepgram' ? {asr:'deepgram',scope:owner.key} : {})}) : await ctx.rest('/status')
     if (heart && !status.heart) throw Error('Kokoro Heart is unavailable. Check the local Live helper.')
     checkStatus(status,profile)
     return {live,info:{route,status,savedTalker:pair}}
@@ -534,7 +544,7 @@ class Voice {
     this.meter = value => show({state:this.phase,level:value,
       caption:this.idle ? 'Paused · say “Hermes”' : this.turn?.caption || (Date.now()<this.hintUntil ? this.hint : undefined)})
     this.meterTick = 0
-    this.gated = prefs.asr === 'nemotron'
+    this.gated = streamingASR(prefs.asr)
     this.mlx = prefs.asr === 'hermes' && prefs.recognition === 'mlx_stt'
     this.detector = new Detector(this.mlx || this.gated ? 3 : 2, this.gated && prefs.enrolled ? 0.5 : 1)
   }
@@ -560,6 +570,7 @@ class Voice {
   speechTerms() {
     if (!this.prefs.hints) return []
     const recent=this.vocabulary.get(this.termScope)
+    if (this.prefs.asr==='deepgram') return uniqueTerms(recent,this.localTerms).filter(word=>word.length>=3)
     if (!this.gated) return recent.filter(word=>word.length>=3)
     return uniqueTerms(recent,this.localTerms)
   }
@@ -572,7 +583,10 @@ class Voice {
     if (this.gated && this.desk) {
       // One recognition guess is not a spelling authority.
       const name=text.match(explicitSpelling)?.[1]
-      if (name && this.prefs.hints) this.vocabulary.learn(this.termScope,name,name)
+      if (name && this.prefs.hints) {
+        this.vocabulary.learn(this.termScope,name,name)
+        this.spelled=uniqueTerms([name],this.spelled)
+      }
     } else if (this.prefs.asr!=='deepgram' || this.prefs.hints) {
       this.vocabulary.learn(this.termScope,text)
     }
@@ -818,7 +832,7 @@ class Voice {
           if (final) break
         } catch (error) {
           if (!this.current(turn.rev)) return
-          if (!/ECONNRESET|timed? ?out|socket hang up|connection (reset|closed)|voice turn expired/i.test(error?.message)) throw error
+          if (this.prefs.asr==='deepgram' || !/ECONNRESET|timed? ?out|socket hang up|connection (reset|closed)|voice turn expired/i.test(error?.message)) throw error
           this.cancel()
           if (turn.retried) {
             if (this.turn === turn) this.turn = null
@@ -880,6 +894,8 @@ class Voice {
           const predict=this.prefs.predictive && !this.idle && !turn.echo && !turn.retried &&
             !this.player && Date.now() >= (this.echoUntil || 0)
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
+            ...(this.prefs.asr==='deepgram' ? {scope:this.owner.key} : {}),
+            ...(this.prefs.asr==='nemotron' && this.spelled && terms.length ? {spelled:this.spelled} : {}),
             ...(predict ? {predictive:true} : {}),
             ...(this.gated && this.player && turn.echo ? {playback:true} : {}),
             ...(this.prefs.semantic ? {semantic:true} : {}), ...(this.prefs.enrolled ? {require_voice:true} : {})})
@@ -899,7 +915,7 @@ class Voice {
     if (end) this.id = null
     const key = end ? 'text' : 'partial'
     const raw=data[key]?.trim() || ''
-    if (this.gated && data[key] && this.prefs.hints !== false) {
+    if (this.prefs.asr==='nemotron' && data[key] && this.prefs.hints !== false) {
       if (!end) turn.raw=data[key]
       const allow=turn.termsEpoch===this.termsEpoch && !explicitSpelling.test(raw)
       const caption=allow && data.spelling || raw
@@ -1158,6 +1174,20 @@ class Voice {
       // Web Speech always uses the OS default. For a pinned output, synthesize
       // the same local speech to WAV and select the sink before playing it.
       const split = !notice && lead?.audio && text.startsWith(lead.text+' ') ? lead.text.length : 0
+      // Keep only one future sentence on the single Heart renderer. A
+      // superseded long answer must not queue its entire tail before a correction.
+      let boundary=split
+      const rest=text.slice(split).trim()
+      const parts=split && this.prefs.voice==='heart'
+        ? [...new Intl.Segmenter('en',{granularity:'sentence'}).segment(rest)].map(s=>s.segment.trim())
+        : [rest]
+      let scheduled=split
+      const prefetch=()=>{
+        if (!parts.length) return null
+        const part=parts.shift()
+        scheduled=text.indexOf(part,scheduled)+part.length
+        return this.post('/speak',{...message,content:part,voice:this.prefs.voice}).catch(()=>null)
+      }
       let remainder
       let player = !split && !this.prefs.output && this.prefs.voice === 'mac' && localPlayer(content)
       if (!player) {
@@ -1223,16 +1253,17 @@ class Voice {
         if (!current()) return
         if (remainder) {
           // Reuse the chosen sink. A correction or chat switch invalidates
-          // both clips. Only the complete reply owns a chat receipt.
-          if (this.receipt) this.receipt.boundary=split
+          // all clips. Only the complete reply owns a chat receipt.
+          if (this.receipt) this.receipt.boundary=boundary
           if (words) {
             this.preview(words,text)
             this.show({state:'Speaking',caption:content})
           }
           const next = await remainder
           if (!current()) return
-          remainder=null
           if (!next?.audio) return player.onerror()
+          boundary=scheduled
+          remainder=prefetch()
           player.src=next.audio
           try { await player.play() } catch { if (current()) player.onerror() }
           return
@@ -1264,9 +1295,7 @@ class Voice {
         else this.stop('Playback failed. Check the selected voice.')
       }
       if (!notice?.midturn) this.show({state:'Speaking', caption:content})
-      if (split) {
-        remainder=this.post('/speak',{...message,content:text.slice(split).trim(),voice:this.prefs.voice}).catch(()=>null)
-      }
+      if (split) remainder=prefetch()
       await player.play()
     } catch {
       if (notice?.midturn) {
@@ -1562,7 +1591,7 @@ function VoiceID({ctx, app, status, changed}) {
   const button = (label,onClick,disabled=false)=>h(Button,{variant:'outline',size:'sm',onClick,disabled},label)
   return h('section',{style:{display:'grid',gap:8}},
     h('strong',null,enrolled?'Voice ID · On':'Voice ID'),
-    h('span',null,enrolled?'Nemotron checks your voice before interrupting.':
+    h('span',null,enrolled?'Your voice is checked locally before interrupting.':
       'Read four phrases in a quiet room. Only your voiceprint is saved on this Mac, for this profile.'),
     !enrolled && h('span',null,(step===3?'Check':(step+1)+' of 3')+' · “'+prompts[step]+'”'),
     h('div',{style:{display:'flex',gap:8}},
@@ -1656,7 +1685,7 @@ function Settings({ctx, app}) {
   const inherited = info?.profileModel ? 'Use profile model' : 'Use chat model'
   const models = [['', inherited + (info?.model ? ' · ' + info.model : '')], ...(info?.options ?? [])]
   let warning = error
-  if (info) try { prepare(info,prefs) } catch (e) { warning = e.message }
+  if (info) try { prepare(info,prefs,true) } catch (e) { warning = e.message }
   return h('section',{style:{display:'grid',gap:18,maxWidth:520,padding:16,fontSize:14}},
     !app.nativeTalk && h(DeviceSettings,{ctx,profile,app,key:profile}),
     select('Conversation model','talker',models),
@@ -1666,24 +1695,24 @@ function Settings({ctx, app}) {
     select('Recognition','asr',[
       ['hermes','Hermes' + (info?.status.stt ? ' · ' + info.status.stt : '')],
       ['whisper','Local Whisper · English'],
-      ['deepgram','Deepgram Nova-3 · English and Tagalog'],
+      ['deepgram','Deepgram Nova-3 · Cloud · English and Tagalog'],
       ['nemotron','Nemotron streaming · English only'],
       ['parakeet','Local Parakeet · English only']]),
     prefs.asr === 'deepgram' && h('label',null,h('input',{type:'checkbox',
-      checked:prefs.hints,onChange:e=>save('hints',e.target.checked)}),
+      checked:prefs.cloudHints===true,onChange:e=>save('cloudHints',e.target.checked)}),
       ' Send up to 12 recent project terms to Deepgram'),
     prefs.asr === 'nemotron' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.hints,onChange:e=>save('hints',e.target.checked)}),
       ' Correct project terms locally from this chat and recent speech'),
-    prefs.asr==='nemotron' && info?.status.enrolled && select('Pause after inactivity · say “Hermes” to resume','idle',
+    streamingASR(prefs.asr) && info?.status.enrolled && select('Pause after inactivity · say “Hermes” to resume','idle',
       [['0','Never'],['30','30 seconds'],['120','2 minutes'],['300','5 minutes']]),
-    prefs.asr==='nemotron' && (info?.status.semantic
+    streamingASR(prefs.asr) && (info?.status.semantic
       ? h('label',null,h('input',{type:'checkbox',checked:prefs.semanticTurns!==false,
         onChange:e=>save('semanticTurns',e.target.checked)}),' Use semantic turn detection')
       : h('label',null,h('input',{type:'checkbox',
       checked:!!prefs.adaptive,onChange:e=>save('adaptive',e.target.checked)}),
       ' Adjust pause length to the sentence')),
-    prefs.asr==='nemotron' && ['mac','heart'].includes(prefs.voice) && info?.status.enrolled &&
+    streamingASR(prefs.asr) && ['mac','heart'].includes(prefs.voice) && info?.status.enrolled &&
       info.status.semantic && prefs.semanticTurns!==false && h('label',null,h('input',{type:'checkbox',
         checked:prefs.predictive===true,onChange:e=>save('predictive',e.target.checked)}),
       ' Predictive listening · experimental English'),
@@ -1695,7 +1724,7 @@ function Settings({ctx, app}) {
       h('p',null,'Median from this window. The 95th percentile appears at 100 samples. To speech runs from the last detected speech frame to playback start. It excludes acknowledgments.'),
       ...app.timings.report().map(line=>h('p',{key:line},line))),
     warning && h('p',{role:'alert'},warning),
-    info && (info.status.enrolled || (prefs.asr === 'nemotron' && info.status.speaker)) &&
+    info && (info.status.enrolled || (streamingASR(prefs.asr) && info.status.speaker)) &&
       h(VoiceID,{ctx,app,status:info.status,key:connection+':'+profile+':'+chat,
         changed:enrolled=>setInfo(old=>old && ({...old,status:{...old.status,enrolled,reenroll:false}}))}),
     h('div',null,h(Button,{variant:'outline',size:'sm',onClick:()=>{
@@ -1704,6 +1733,7 @@ function Settings({ctx, app}) {
       app.vocabulary.clear(owner.key)
       if (app.voice?.owner.key===owner.key) {
         app.voice.localTerms=[]
+        app.voice.spelled=[]
         app.voice.termsEpoch=(app.voice.termsEpoch || 0)+1
       }
     }},

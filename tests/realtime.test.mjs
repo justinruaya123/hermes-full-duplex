@@ -302,3 +302,42 @@ test('a routed request never uses a model rewrite or a second decision request',
   assert.equal(sent.length,1)
   assert.equal(sent[0][1],request)
 })
+
+test('an interruption discards unscheduled Heart sentences', async t=>{
+  const {app}=setup()
+  await app.check()
+  t.after(()=>app.stop())
+  const v=app.voice,requests=[]
+  v.prefs.voice='heart'
+  const prior=globalThis.Audio
+  t.after(()=>globalThis.Audio=prior)
+  globalThis.Audio=class {play(){this.onplaying?.()}pause(){}removeAttribute(){}}
+  v.post=async(_,body)=>{requests.push(body.content);return {audio:'wav'}}
+  await v.speak('First sentence. Second sentence. Third sentence.',0,null,'Why?',null,
+    {text:'First sentence.',audio:'lead'})
+  assert.deepEqual(requests,['Second sentence.'])
+  const stale=v.player.onended
+  v.silence()
+  await stale()
+  assert.deepEqual(requests,['Second sentence.'])
+})
+
+test('uninterrupted Heart advances one sentence at a time on the same player', async t=>{
+  const {app}=setup()
+  await app.check()
+  t.after(()=>app.stop())
+  const v=app.voice,requests=[]
+  v.prefs.voice='heart'
+  const prior=globalThis.Audio
+  t.after(()=>globalThis.Audio=prior)
+  globalThis.Audio=class {play(){this.onplaying?.()}pause(){}removeAttribute(){}}
+  v.post=async(_,body)=>{requests.push(body.content);return {audio:'wav'}}
+  await v.speak('First sentence. Second sentence. Third sentence.',0,null,'Why?',null,
+    {text:'First sentence.',audio:'lead'})
+  const player=v.player
+  await player.onended()
+  assert.equal(v.player,player)
+  assert.deepEqual(requests,['Second sentence.','Third sentence.'])
+  await player.onended()
+  assert.equal(v.receipt.boundary,'First sentence. Second sentence.'.length)
+})

@@ -244,6 +244,40 @@ mlx="$HOME/.hermes/voice/nemotron/env/bin/python"
 "$HERMES_PYTHON" -m experiments.acoustic_cloud "$run"
 ```
 
+### P5.1p and P5.1q
+
+**Silent Mac replay, December 31, 2026.** Nemotron Streaming MLX remains the default. The alternative is Nova-3 multilingual with cloud vocabulary off. Both used one Qwen4-35B-A3B talker and Kokoro Heart MLX. [Turn data](p51pq-results.csv) includes errors, final words and UTC times. These are two runs of the same four English clips per provider plus one other-speaker clip per run. No population accuracy or percentile estimate follows from this sample.
+
+- Used the installed renderer's frame loop with a test host and an isolated copy of the installed helper process. The synthetic speaker reference lived only in that process. No microphone or speaker was opened. The installed service separately passed silence rejection on both routes with the existing enrollment.
+- Generated Samantha input with the same 16 kHz mono PCM utility used above. Three reference lines plus a held-out fourth supplied Voice ID. Fed 512 samples every 32 ms with the original 320 ms lead-in and 448 ms trailing silence. The other-speaker challenge used Daniel asking for the capital of France. Smart Turn and predictive listening were enabled. The player validated 24 kHz WAVs and simulated their duration in memory.
+- Started real GPT-6.2 Sol subagents in Hermes Desktop. Session records put the first child at 23:01:23–23:02:28 UTC and the second at 23:06:24–23:08:20 UTC. Both clickable completion cards and the parent answers appeared in chat. Only Nemotron’s interruption overlapped the first child. Both interruptions overlapped the second. The isolated voice host suppressed chat writes and task dispatch. This verifies concurrent load only. Voice-triggered steering, cross-chat notification delivery, echo and physical input/output latency remain open.
+
+| Run | Recognizer | First partial for “Wait” | Playback cut | Final command to first replacement WAV | Last ASR packet across four turns |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | Nemotron | 2,263 ms | 2,268 ms | 9,914 ms | 357–777 ms |
+| A | Nova-3 | 1,510 ms | 1,510 ms | 11,212 ms | 265–309 ms |
+| B | Nemotron | 2,485 ms | 2,486 ms | 2,382 ms | 129–409 ms |
+| B | Nova-3 | 1,512 ms | 1,514 ms | 2,111 ms | 190–202 ms |
+
+Partial and cut times start at the beginning of the padded correction, right after the first Moon WAV starts. A cut means the player paused. Volume can fall sooner. Last packet time measures the worker exchange for Nemotron and the final flush for Nova. It excludes earlier capture, endpoint detection and talker latency. Replacement time includes the talker and synthesis. It ends when the first validated WAV reaches the simulated player.
+
+In both runs each recognizer interrupted once, returned to listening and answered “Seven days” on the follow-up. All four other-speaker clips were rejected. Nova heard “white banana” for “ripe banana” in A and replied “White.” The other three banana turns returned “Yellow.” No predictive backchannel was observed in these short turns.
+
+Two preliminary cold starts failed with a Heart synthesis error under the original 20-second budget. B allows 35 seconds for a cold worker and keeps only one sentence queued beyond the first phrase. A queued the whole remainder. B also reversed provider order, changed prompt order and ran under lighter load. The faster replacements cannot be attributed to the playback change alone.
+
+**Boundary regression after B.** An extra short-command probe exposed a lost “Stop” on Nova. Its text appeared in the next utterance. A timestamp trace also showed a final marker at 2.560 seconds with 2.683375 seconds submitted. The helper now drains a one-packet turn immediately. Multi-packet reuse requires complete timing coverage and committed text. Unconfirmed boundaries are drained and retired. Two loopback regressions failed before the fix and passed afterward. A and B above predate that fix.
+
+**Installed code after the fix.** Replayed a standalone “Stop” over the Moon answer, followed by two direct ASR probes using the same synthetic speaker. The following measurements were taken after both native jobs had completed. The local name list included Kokoro, Hermes and Nemotron. Cloud hints stayed off.
+
+| Recognizer | First reduction to 6% | Playback cut | “Can you try Kokoro with Hermes?” | “Change that to a vegetable.” |
+| --- | ---: | ---: | --- | --- |
+| Nemotron | 912 ms | 2,824 ms | Correct | “Changed that to a vegetable.” |
+| Nova-3 | 925 ms | 1,930 ms | “Can you try Kikora with Hermes?” | Correct |
+
+Both returned to listening and the next transcripts contained no “Stop”. The duck and cut timers include the 320 ms lead-in. The simulated volume change measures a player command only. In the Nemotron run the next clip started at reduced volume before the verified stop completed. Immediate full silence remains an open performance target. No edit rule was added for “Changed” because that could corrupt a valid past-tense statement.
+
+One additional Nova replay after the fix cut the Moon answer at 1,669 ms, produced the first replacement WAV 4,142 ms after the correction was final, answered “Seven days” and rejected Daniel. It again misheard “ripe” as “white” on the banana question. The boundary repair does not address this recognition error.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.
