@@ -96,6 +96,12 @@ Nemotron used the installed English stream with attention context (56, 3). [NVID
 
 After the first synthesis, each row shows the median of three renders per phrase, with the same sentence order for each voice. Measured the existing in-process AVFoundation renderer and [kokoro-mlx](https://github.com/gabrimatic/kokoro-mlx) 0.1.4 with [Kokoro 82M BF16](https://huggingface.co/mlx-community/Kokoro-82M-bf16) at a71e4d38 and 24 kHz output. Each engine ran independently with local files. Model initialization, sound device latency and acoustic playback are excluded. Heart was the faster Kokoro voice. Its warm Moon sentence took an additional 187 ms. “Hmm” lasts 1.32 s with Heart and 0.20 s on macOS, so a direct swap would change conversational timing. No listening preference was inferred.
 
+#### Installed chat and listener checks
+
+Using the installed WebSocket helper, the same two-sentence Moon question reached Qwen four times. On the first request of two independent connections, validated preview / first playable WAV took 821 / 1,402 and 1,022 / 1,658 ms. Reusing the second connection took 718 / 719 and 553 / 554 ms. Every preview matched the prepared phrase. These times begin after ASR, exclude device playback, and illustrate why the block may update nearly instantly with warm audio.
+
+The real plugin in a mounted Desktop test replaced the provisional line, kept the composer free of duplicate text and removed the line across chat changes and stops. The listener replay at three synthetic reading speeds produced no mid-speech cue across 352 packets. A slow-answer acknowledgment is a separate timing policy. Verify acoustic timing with natural speech and the onboard speakers before attributing an improvement to the predictor.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.
