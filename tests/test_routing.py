@@ -1,0 +1,40 @@
+import unittest
+from unittest.mock import patch, Mock
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from dashboard import plugin_api as api
+
+
+class Routing(unittest.TestCase):
+    def test_only_an_exact_enabled_routing_signal_can_delegate(self):
+        client = Mock()
+        question = api.Question(provider="test", model="fast", allow_delegate=True,
+                                messages=[dict(role="user", content="Explain this in depth")])
+        result = client.chat.completions.create.return_value
+        with patch("agent.auxiliary_client.resolve_provider_client", return_value=(client, "fast")):
+            result.choices = [Mock(message=Mock(content="[[DELEGATE]]"))]
+            self.assertEqual(api.reply(question), {"delegate": True})
+            result.choices = [Mock(message=Mock(content="A [[DELEGATE]] marker."))]
+            self.assertEqual(api.reply(question), {"text": "A [[DELEGATE]] marker."})
+            question.allow_delegate = False
+            result.choices = [Mock(message=Mock(content="[[DELEGATE]]"))]
+            self.assertFalse(api.reply(question).get("delegate"))
+
+    def test_only_local_chat_terms_are_returned_without_transcripts(self):
+        from persistence.conversation.sessions import NewSession
+        from persistence.conversation.messages import NewMessage
+        from persistence_assembly import open_persistence, profile_scope
+
+        with TemporaryDirectory() as folder, patch.object(api, "owner", return_value=Path(folder)):
+            with open_persistence(profile_scope(home=Path(folder))) as store:
+                store.sessions.create(NewSession(session_id="a", source="local"))
+                store.sessions.create(NewSession(session_id="b", source="local"))
+                store.messages.append("a", NewMessage(role="user", content="Using Nemotron and name@PrivateCloud.com"))
+                store.messages.append("a", NewMessage(role="assistant", content="Try Deepgram"))
+                store.messages.append("b", NewMessage(role="assistant", content="OtherProject"))
+            terms = api.chat_terms(api.TermRequest(profile="default", chat="a"))["terms"]
+            self.assertIn("Nemotron", terms)
+            self.assertIn("Deepgram", terms)
+            self.assertFalse({"OtherProject", "PrivateCloud"} & set(terms))
+            self.assertLessEqual(len(terms), 12)

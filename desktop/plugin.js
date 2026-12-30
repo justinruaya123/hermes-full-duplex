@@ -32,6 +32,34 @@ class Vocabulary {
     return [...scores.values()].sort((a,b) => b.count - a.count || b.recent - a.recent)
       .slice(0,12).map(x => x.word)
   }
+  correct(scope, text, context=[]) {
+    // Re-evaluate each hypothesis from scratch. Never match links, names in
+    // addresses, or two competing spellings. Keep original punctuation.
+    const words = [...new Set([...context,...this.get(scope)])]
+    if (!words.length) return text
+    const tokens = text.split(/(\s+)/)
+    for (let i=0; i<tokens.length; i+=2) {
+      let joined = ''
+      for (let j=i; j<tokens.length && j<=i+6; j+=2) {
+        const match = tokens[j].match(/^([a-z0-9]+)([.,!?;:]*)$/i)
+        if (!match) break
+        joined += match[1].toLowerCase()
+        const exact = words.find(w=>w.toLowerCase()===joined)
+        if (exact) {
+          tokens.splice(i,j-i+1,exact+match[2])
+          break
+        }
+        if (j===i && joined.length>=7 && /^[a-z]+$/.test(joined)) {
+          const near = words.filter(w=>w.length===joined.length && /^[a-z]+$/i.test(w) &&
+            w.slice(0,2).toLowerCase()===joined.slice(0,2) &&
+            [...w.toLowerCase()].filter((c,k)=>c!==joined[k]).length===1)
+          if (near.length===1) tokens[i] = near[0]+match[2]
+        }
+        if (match[2]) break
+      }
+    }
+    return tokens.join('')
+  }
   clear(scope) { this.scopes.delete(scope) }
 }
 
@@ -79,10 +107,11 @@ function snapshot() {
   const chat = focusedSessionOwner && !owner ? null : focusedSessionId.get()
   const name = owner?.profile ?? profile.get()
   const connection = owner?.connectionId ?? connectionId?.get()
+  const stored = chat && host.state.focusedStoredSessionId?.get()
   const folder = cwd.get()
-  const project = folder && !/^\/(?:Users\/[^/]+)?\/?$/.test(folder) ? folder : chat
+  const project = folder && !/^\/(?:Users\/[^/]+)?\/?$/.test(folder) ? folder : stored || chat
   const scope = JSON.stringify([connection, name, project])
-  return {name, chat, scope, connection, key: JSON.stringify([scope,chat])}
+  return {name, chat, stored, scope, connection, key: JSON.stringify([scope,stored || chat])}
 }
 
 function preferences(ctx, profile) {
@@ -164,7 +193,7 @@ function prepare(info, prefs) {
   if (prefs.asr === 'nemotron' && !status.nemotron) throw Error('Nemotron needs the local MLX streaming worker. Check the installation and restart the gateway.')
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
   const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
-  const hints = prefs.asr === 'deepgram' && prefs.hints
+  const hints = ['deepgram','nemotron'].includes(prefs.asr) && prefs.hints
   return {...prefs, enrolled:status.enrolled, provider, model, hints, recognition, tts:prefs.voice === 'mac' ? 'macOS speech' : status.tts,
     workerProvider,workerModel,profileModel:info.profileModel}
 }
@@ -219,6 +248,15 @@ class Voice {
       })
       if (!this.current()) return stream.getTracks().forEach(t=>t.stop())
       this.stream = stream
+      // Like Desktop Live prewarm, keep startup off the first sentence.
+      // Normal decoder admission still reports any missing provider.
+      if (this.gated) this.post('/warm',{}).catch(()=>{})
+      if (this.gated && this.prefs.hints && this.owner.stored) {
+        this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({terms})=>{
+          if (this.current()) this.localTerms = terms
+        }).catch(()=>{}) // Live vocabulary remains available without stored history.
+      }
+      if (this.prefs.voice === 'mac') globalThis.speechSynthesis?.getVoices?.()
       stream.getAudioTracks()[0].onended = () => this.stop('Microphone disconnected.')
       const audio = this.audio = new AudioContext({sampleRate:16000})
       const url = URL.createObjectURL(new Blob([worklet], {type:'text/javascript'}))
@@ -288,7 +326,7 @@ class Voice {
       if (this.gated) {
         this.turn.candidate = true
         this.turn.echo = (this.player && this.lastSpeech) || this.draft || (Date.now() < this.echoUntil ? this.lastSpeech : '')
-        this.candidate = this.turn
+        this.turn.offset = 0
       } else this.accept(this.turn)
       this.pre = []
     } else this.turn.frames.push(frame)
@@ -316,9 +354,21 @@ class Voice {
       })
       return
     }
+    if (this.gated) {
+      if (end) {
+        turn.ended = true
+        this.turn = null
+        if (!turn.candidate) this.show({state:'Transcribing…',caption:turn.caption})
+      }
+      if (!turn.sending && (end || turn.frames.length - turn.offset >= 10)) {
+        turn.sending = true
+        this.enqueue(turn, () => this.drain(turn))
+      }
+      return
+    }
     // Hermes only transcribes completed turns. Batch its PCM to avoid filling
     // the send queue while a previous local transcription is finishing.
-    const batch = this.prefs.asr === 'hermes' ? 40 : this.prefs.asr === 'nemotron' ? 10 : 5
+    const batch = this.prefs.asr === 'hermes' ? 40 : 5
     if (turn.frames.length < batch && !end) return
     const frames = turn.frames.splice(0)
     if (end) {
@@ -326,6 +376,40 @@ class Voice {
       if (!turn.candidate) this.show({state:'Transcribing…',caption:turn.caption})
     }
     this.enqueue(turn,()=>this.send(turn,frames,end))
+  }
+  async drain(turn) {
+    // One drain per utterance. Keep PCM only until finalization (at most 32s).
+    // Earlier verified speech may have advanced the revision while this waited.
+    if (turn.candidate && !turn.sequence) turn.rev = this.revision
+    try {
+      while (this.current(turn.rev) && (turn.ended || turn.frames.length - turn.offset >= 10)) {
+        // Keep verification windows small. Catch up in larger blocks once accepted.
+        const next = Math.min(turn.frames.length, turn.offset + (turn.candidate ? 20 : 40))
+        const final = turn.ended && next === turn.frames.length
+        try {
+          await this.send(turn, turn.frames.slice(turn.offset,next), final)
+          turn.offset = next
+          if (final) break
+        } catch (error) {
+          if (!this.current(turn.rev)) return
+          if (!/ECONNRESET|timed? ?out|socket hang up|connection (reset|closed)|voice turn expired/i.test(error?.message)) throw error
+          this.cancel()
+          if (turn.retried) {
+            if (this.turn === turn) this.turn = null
+            this.hint = 'Lost audio connection. Please repeat that.'
+            this.hintUntil = Date.now()+3000
+            if (!this.player) this.show({state:'Listening',caption:this.hint})
+            break
+          }
+          // Only replay local, uncommitted PCM into a fresh verified decoder.
+          turn.retried = true
+          turn.sequence = turn.offset = 0
+        }
+      }
+    } finally {
+      turn.sending = false
+      if (turn.ended) turn.frames.length = 0
+    }
   }
   accept(turn) {
     if (this.draft) this.interrupted = this.draft
@@ -351,7 +435,7 @@ class Voice {
     if (!this.current()) return
     if (turn.sequence === 0) {
       if (!this.current(turn.rev)) return
-      const terms = this.prefs.hints ? this.vocabulary.get(this.owner.scope) : []
+      const terms = !this.gated && this.prefs.hints ? this.vocabulary.get(this.owner.scope) : []
       // Retry only an explicitly refused start. Never replay an audio packet.
       for (let attempt = 0; ; attempt++) {
         if (!this.current(turn.rev)) return
@@ -369,8 +453,12 @@ class Voice {
     if (!turn.id || turn.id !== this.id) return
     const data = await this.post('/chunk', {id:this.id, sequence:turn.sequence++, audio:encode(frames), end})
     if (end) this.id = null
+    const key = end ? 'text' : 'partial'
+    if (this.gated && data[key] && this.prefs.hints !== false) {
+      data[key] = this.vocabulary.correct(this.owner.scope, data[key], this.localTerms)
+    }
     if (turn.candidate) {
-      if (this.candidate !== turn || !this.current(turn.rev)) return
+      if (!this.current(turn.rev)) return
       const words = (end ? data.text : data.partial)?.trim()
       const echo = words && (this.matchesPlayback(turn, words) ||
         (turn.echo && /^(?:mhm|mm[- ]?hmm|uh[- ]?huh)[.!]?$/i.test(words)))
@@ -417,23 +505,25 @@ class Voice {
       this.show({state:'Listening'})
       return
     }
-    const goal = taskFrom(text)
-    if (goal && this.work) {
-      const ok = this.work.propose(this.owner,goal,this.prefs)
+    const delegate = (goal, dispatch) => {
+      this.holdNotices = false
       this.show({state:'Listening'})
-      if (!ok) this.show({state:'Listening',caption:'Finish or dismiss the current task first.'})
-      return
+      return this.work.start(this.owner,goal,this.prefs,dispatch)
     }
+    const goal = taskFrom(text)
+    if (goal && this.work) return delegate(goal,'explicit')
     this.holdNotices = false
     this.show({state:'Replying…',caption:text})
     const job = this.work?.active()
     this.history = [...this.history.slice(-6), {role:'user',content:text}]
     if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
-    const task = job && job.state!=='proposal' ?
+    const task = job ?
       {state:job.state, finding:job.finding || '', result:(job.result || '').slice(0,1500)} : null
     try {
-      const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted})
+      const allow_delegate = !!this.work && !working(job) && !interrupted
+      const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate})
       if (!this.current(revision)) return
+      if (allow_delegate && reply.delegate === true) return delegate(text,'router')
       await this.speak(reply.text, revision, this.pendingNotice())
     } catch {
       if (this.current(revision)) this.stop('The conversation model did not answer. Check Full Duplex settings.')
@@ -532,8 +622,9 @@ function background(ctx, app) {
     clearTimeout(timer)
     app.show({...app.state})
     const job = active()
-    if (working(job) && !job.busy && job.state !== 'disconnected') {
-      timer = setTimeout(() => update(job,'/progress'), 750)
+    if (working(job) && !job.busy && job.failures < 6) {
+      const delay = Math.min(1200 * 2 ** job.failures, 10000)
+      timer = setTimeout(() => update(job,'/progress'), delay)
     }
     app.voice?.notice()
   }
@@ -541,21 +632,28 @@ function background(ctx, app) {
     if (!job || disposed || active() !== job) return
     // Cancellation may overtake a poll. Its late state must never undo the stop.
     if (job.busy && !(path === '/stop-work' && job.busy === '/progress')) return
-    if (path === '/work' && job.state !== 'proposal') return
+    if (path === '/work' && (job.state !== 'starting' || !job.goal.trim())) return
     job.busy = path
     const revision = job.revision = (job.revision || 0) + 1
     const {chat,nonce,model,provider,goal} = job
-    const body = path === '/work' ? {chat,nonce,goal,model,provider,confirmed:true} : {chat,nonce}
-    if (path === '/work') job.state = 'starting'
+    const body = path === '/work' ? {chat,nonce,goal,model,provider,dispatch:job.dispatch,
+      stored_chat:job.stored,profile:job.profile} : {chat,nonce}
     if (path === '/stop-work') job.state = 'stopping'
     refresh()
     try {
       const result = await ctx.rest(path, {method:'POST',body,timeoutMs:45000})
       if (job.revision !== revision) return
       if (job.id && job.id !== result.id) throw Error('Task changed')
-      Object.assign(job,result)
-    } catch {
-      if (job.revision === revision) job.state = 'disconnected'
+      Object.assign(job,result,{failures:0})
+      if (result.saved && job.stored && !disposed && active() === job && host.openSession) {
+        host.openSession(job.stored,{profile:job.profile,refreshInPlace:true})
+          .catch(()=>{ job.refreshFailed = true; refresh() })
+      }
+    } catch (error) {
+      if (job.revision === revision) {
+        job.failures++
+        job.state = /no longer available/i.test(error?.message) ? 'lost' : 'disconnected'
+      }
     } finally {
       if (job.revision === revision) {
         job.busy = null
@@ -565,13 +663,20 @@ function background(ctx, app) {
   }
   return {
     active, refresh, update,
-    propose(owner, goal, prefs) {
-      if (owner.key !== snapshot().key || active()) return false
-      if (byChat.size >= 32) return false
-      byChat.set(owner.key,{goal,chat:owner.chat,nonce:crypto.randomUUID(),state:'proposal',
-        provider:prefs.workerProvider,model:prefs.workerModel})
-      refresh()
-      return true
+    start(owner, goal, prefs, dispatch='explicit') {
+      if (owner.key !== snapshot().key || working(active()) || !goal.trim()) return
+      if (active()?.result && !active().saved) {
+        app.show({state:'Listening',caption:'Copy and dismiss the unsaved result first.'})
+        return
+      }
+      if (!active() && byChat.size >= 32) {
+        app.show({state:'Listening',caption:'Dismiss a finished task before starting another.'})
+        return
+      }
+      const job = {goal,dispatch,chat:owner.chat,stored:owner.stored,profile:owner.name,failures:0,
+        nonce:crypto.randomUUID(),state:'starting',provider:prefs.workerProvider,model:prefs.workerModel}
+      byChat.set(owner.key,job)
+      return update(job,'/work')
     },
     dismiss(job) {
       if (active() === job && !working(job)) byChat.delete(snapshot().key)
@@ -587,23 +692,24 @@ function WorkStrip({app}) {
   if (!task) return null
   const {state,goal,result,finding,model} = task
   const label = {
-    proposal: 'Run in the background with ' + model + '?',
-    starting:'Starting task…', running: finding || 'Working in the background',
+    starting:model + ' · Starting…', running:model + ' · Working',
     completed:'Task complete', cancelled:'Task cancelled', stopping:'Stopping task…',
-    failed:'Task failed', lost:'Task unavailable', disconnected:'Cannot check task status'
+    failed:'Task failed', lost:'Task unavailable', disconnected:task.failures < 6 ? 'Reconnecting to ' + model + '…' : 'Cannot check task status'
   }[state]
   const button = (name, path) => h(Button,{size:'sm',variant:'ghost',
     onClick:()=>path ? app.work.update(task,path) : app.work.dismiss(task)},name)
   return h('div',{style:{padding:'6px 12px',fontSize:13}},
     h('div',{style:{display:'flex',gap:6,alignItems:'center'}},
       h('span',{role:'status',style:{flex:1}},label),
-      state==='proposal' && button('Run','/work'),
       state==='running' && button('Cancel task','/stop-work'),
       state==='disconnected' && button('Check again','/progress'),
-      !working(task) && button(state==='proposal'?'Cancel':'Dismiss')),
-    state==='proposal' && h('div',{style:{maxHeight:120,overflow:'auto'}},goal),
+      !working(task) && button('Dismiss')),
+    h('div',{title:goal,style:{overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis',opacity:0.8}},goal),
+    state==='running' && finding && h('div',null,finding),
+    result && !task.saved && h('div',null,'Couldn’t save to chat. Copy the result before closing.'),
+    task.refreshFailed && h('div',null,'Saved. Reopen this chat to see the result.'),
     result && h('details',null,h('summary',{style:{cursor:'pointer'}},'View result'),
-      h('div',{style:{whiteSpace:'pre-wrap',maxHeight:190,overflow:'auto'}},result)))
+      h('div',{style:{whiteSpace:'pre-wrap',userSelect:'text',WebkitUserSelect:'text',maxHeight:190,overflow:'auto'}},result)))
 }
 
 const prompts = [
@@ -753,6 +859,9 @@ function Settings({ctx, app}) {
     prefs.asr === 'deepgram' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.hints,onChange:e=>save('hints',e.target.checked)}),
       ' Send up to 12 recent project terms to Deepgram'),
+    prefs.asr === 'nemotron' && h('label',null,h('input',{type:'checkbox',
+      checked:prefs.hints,onChange:e=>save('hints',e.target.checked)}),
+      ' Correct project terms locally from this chat and recent speech'),
     select('Playback','voice',[
       ['hermes','Hermes' + (info?.status.tts ? ' · ' + info.status.tts : '')],
       ['mac','macOS system voice']]),
@@ -852,7 +961,7 @@ export default {
       if (app.owner && snapshot().key !== app.owner.key) app.stop()
       app.work.refresh()
     }
-    const atoms = [host.state.profile,host.state.focusedSessionId,host.state.cwd,
+    const atoms = [host.state.profile,host.state.focusedSessionId,host.state.focusedStoredSessionId,host.state.cwd,
       host.state.focusedSessionOwner,host.state.connectionId]
     const off = atoms.filter(Boolean).map(atom=>atom.subscribe(changed))
     ctx.onDispose(()=>{ app.work.dispose(); app.stop(); off.forEach(fn=>fn()) })

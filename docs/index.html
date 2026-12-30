@@ -157,7 +157,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 <h3 id="scope-and-decision-record">Scope and decision record</h3>
 <p><strong>Agreed.</strong> Build one installable plugin in <a href="https://github.com/justinruaya123/hermes-full-duplex">hermes-full-duplex</a>. Adapt ME3’s duplex techniques. Keep model choices independent. Neither Gemini Live nor OpenAI Realtime is required.</p>
 <p><strong>Architecture v1.</strong> D8–D10 supersede the earlier Freefall-first plan. Agreed decisions define the product. Proposed methods and timing targets still require validation.</p>
-<p><strong>Preview 0.2.0.</strong> D9 now includes offline Whisper and an optional macOS voice. D10 uses a confirmed, tool-free Hermes child. The remaining diagrams describe product goals. See the <a href="https://github.com/justinruaya123/hermes-full-duplex/blob/main/docs/VOICE_TRIALS.md">verification record</a> for exactly which paths were exercised.</p>
+<p><strong>Preview 0.2.0.</strong> D9 now includes offline Whisper and an optional macOS voice. D10 uses a tool-free Hermes child. The remaining diagrams describe product goals. See the <a href="https://github.com/justinruaya123/hermes-full-duplex/blob/main/docs/VOICE_TRIALS.md">verification record</a> for exactly which paths were exercised.</p>
 <h3 id="r18--first-release">R18 · First release</h3>
 <p><strong>Agreed.</strong> Talk naturally with Hermes, interrupt it and ask a follow-up while a longer task runs. This must work with Freefall absent. Computer use can ship later without delaying the first voice release.</p>
 <h3 id="r19--two-controls-one-chat">R19 · Two controls, one chat</h3>
@@ -277,14 +277,15 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 <p><strong>Evidence gap.</strong> ME3’s <a href="https://github.com/justinruaya123/me3-full-duplex-agent/blob/1eade7e/docs/ARCHITECTURE_REVIEW.md#d1--wake-speaker-ownership-november-28-working-tree-on-2c32c17">enrollment procedure</a> is a starting point for voice matching. A match alone cannot isolate overlapping audio. Report rejected owner turns, accepted non-owner turns and the owner’s words lost during overlap before claiming reliable isolation.</p>
 <h2 id="background-work">Background work</h2>
 <h3 id="d10--keep-the-conversation-available">D10 · Keep the conversation available</h3>
-<p><strong>Implemented subset.</strong> “In the background, …” proposes a goal after final recognition. Run confirms the exact text and model. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. If the task completes before synthesis starts, the next answer can include the notice. Otherwise the notice waits for a quiet gap. The player marks delivery on completion. An explicit cancellation takes priority over an older progress check. The card survives stopping voice in the same window. Durable transcript integration, general task routing and steering are future work.</p>
+<p><strong>Implemented subset.</strong> After final recognition, “In the background, …” starts a tool-free job immediately. Otherwise the conversation model may answer, ask for missing input, or return a single handoff signal for a longer task. Only the original finalized request can become the job goal. A stale decision, partial caption or active job blocks a new launch. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. If the task completes before synthesis starts, the next answer can include the notice. Otherwise the notice waits for a quiet gap. The player marks delivery on completion. An explicit cancellation takes priority over an older progress check. The card survives stopping voice in the same window. A backend waiter saves the final goal and full successful answer in one Hermes transcript batch, independent of the microphone and status checks. The Desktop SDK refreshes the original saved local chat in place. The card retains a selectable copy on delivery failure. Foreground voice transcript persistence and steering remain future work.</p>
 <pre class="mermaid"><code>sequenceDiagram
     participant U as User
     participant P as Talker and local controller
     participant H as Local Hermes
     participant S as Hermes subagent
+    participant C as Owning Hermes chat
     U-&gt;&gt;P: Compare the quotes
-    P-&gt;&gt;H: Submit once with a request ID
+    P-&gt;&gt;H: Explicit request or talker handoff, once per request ID
     H-&gt;&gt;S: Start a hard task in this chat
     H--&gt;&gt;P: Accepted with child ID and revision
     S--&gt;&gt;H: Two of three quotes checked
@@ -302,6 +303,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
     U-&gt;&gt;P: Stop talking
     Note over P,S: Playback stops. The task continues.
     S--&gt;&gt;H: Result with applied scope
+    H-&gt;&gt;C: Save final goal and full answer once
     H--&gt;&gt;P: Current result ready
     P--&gt;&gt;U: Blend notice into the next natural reply</code></pre>
 <p><strong>Design.</strong> Local Hermes owns work, tools, memory and artifacts. The plugin tracks the association with the voice session. Prove that a supported Hermes path can submit, observe, revise and cancel work without blocking a second user turn. A plugin-owned coroutine alone cannot guarantee survival after unload. If the host lacks a required operation, expose the limitation and revisit that operation before adding another scheduler.</p>

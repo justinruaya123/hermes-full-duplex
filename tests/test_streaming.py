@@ -47,3 +47,20 @@ class StreamingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(stream.process)
         self.assertFalse(stream.pending)
         self.assertIsNot(api.Nemotron.idle, process)
+
+    async def test_prewarm_loads_one_idle_worker_without_audio_or_an_open_turn(self):
+        import asyncio
+
+        proc = unittest.mock.Mock(returncode=None)
+        with patch.object(api.Nemotron, "idle", None), patch.object(
+            api, "nemotron_ready", return_value=True
+        ), patch.object(api.asyncio, "create_subprocess_exec", return_value=proc) as spawn:
+            await asyncio.gather(api.warm(), api.warm())
+            spawn.assert_awaited_once()
+            proc.stdin.write.assert_not_called()
+            self.assertFalse(api.turns)
+            self.assertIs(api.Nemotron.idle, proc)
+            proc.stdout.readline = AsyncMock(return_value=b'"shorter"\n')
+            proc.stdin.drain = AsyncMock()
+            self.assertEqual(await api.Nemotron().decode(bytes(1024), True), "shorter")
+            spawn.assert_awaited_once()

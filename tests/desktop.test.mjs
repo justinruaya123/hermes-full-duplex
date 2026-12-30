@@ -71,7 +71,7 @@ test('stop while permission is pending releases a late stream', async () => {
 })
 
 const { taskFrom } = Function(source.replace('export default','const plugin =')+'\nreturn {taskFrom}')()
-test('only an explicit request creates a task proposal',()=>{
+test('explicit requests bypass the routing call',()=>{
   assert.equal(taskFrom('Is this running in the background?'),null)
   assert.equal(taskFrom('Work in the background: Compare A and B.'),'Compare A and B.')
   assert.equal(taskFrom('In the background, compare the two plans.'),'compare the two plans.')
@@ -112,10 +112,10 @@ test('ending voice never cancels a worker', () => {
   assert.deepEqual(requests,['/cancel'])
 })
 
-test('an explicit request remains a proposal until confirmed',async()=>{
+test('explicit background command goes to the selected worker immediately',async()=>{
   const events=[]
   const voice=new Voice({rest:async path=>events.push(path)},snapshot(),{},new Vocabulary(),()=>{})
-  voice.work={propose:(_owner,goal)=>events.push(goal)}
+  voice.work={start:(_owner,goal)=>events.push(goal)}
   await voice.answer('In the background, compare sizes.',0)
   assert.deepEqual(events,['compare sizes.'])
   assert.equal(voice.phase,'Listening')
@@ -238,9 +238,8 @@ test('cancelling during a progress request takes priority over its late response
   }}
   const work=background(ctx,{show(){}})
   try {
-    work.propose(snapshot(),'Write notes.',{workerProvider:'local',workerModel:'test'})
+    await work.start(snapshot(),'Write notes.',{workerProvider:'local',workerModel:'test'})
     const job=work.active()
-    await work.update(job,'/work')
     const pending=work.update(job,'/progress')
     await work.update(job,'/stop-work')
     finish({id:'child',state:'running'})
@@ -453,7 +452,7 @@ test('Hermes batches fit the packet limit and preserve the end of speech',async(
   assert.ok(sent.every(([n])=>Math.ceil(n*1024/3)*4<=65536))
 })
 
-test('the conversation and confirmed task use separate catalog entries',async()=>{
+test('the conversation and automatic task use separate catalog entries',async()=>{
   const talker=JSON.stringify(['chat','quick'])
   const worker=JSON.stringify(['agent','deep'])
   const info={status:{stt:'mlx',tts:'speech'},profileModel:true,provider:'fallback',model:'fallback',
@@ -469,11 +468,9 @@ test('the conversation and confirmed task use separate catalog entries',async()=
     return {state:'completed',id:'child'}
   }},{show(){}})
   try {
-    work.propose(snapshot(),'Summarize.',prefs)
-    assert.equal(requests.length,0)
-    await work.update(work.active(),'/work')
+    await work.start(snapshot(),'Summarize.',prefs)
     const [{path,body}]=requests
-    assert.deepEqual([path,body.provider,body.model,body.confirmed],['/work','agent','deep',true])
+    assert.deepEqual([path,body.provider,body.model,body.dispatch],['/work','agent','deep','explicit'])
   } finally {work.dispose()}
 })
 
@@ -496,12 +493,12 @@ test('one explicit waveform click starts the configured mic without a Start prom
   app.stop()
 })
 
-test('a preview can show words but only the final can propose work',async()=>{
+test('a preview can show words but only the final can dispatch work',async()=>{
   let shown,proposed
   const v=new Voice({rest:async path=>path==='/start'?{id:'preview'}:
     {text:'In the background, write a draft.'}},snapshot(),
     {asr:'hermes',recognition:'mlx_stt'},new Vocabulary(),s=>shown=s)
-  v.work={propose:(_owner,goal)=>{proposed=goal;return true}}
+  v.work={start:(_owner,goal)=>{proposed=goal;return true}}
   const old=Uint8Array.prototype.toBase64
   if(!old) Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
   try {
@@ -564,7 +561,7 @@ test('a silent final clears a tentative caption without chat, speech or work',as
     return {text:''}
   }},snapshot(),{asr:'hermes',recognition:'mlx_stt'},new Vocabulary(),s=>shown=s)
   v.id='silent'
-  v.work={propose:()=>assert.fail('no task from noise'),active:()=>null}
+  v.work={start:()=>assert.fail('no task from noise'),active:()=>null}
   const orig=Uint8Array.prototype.toBase64
   if(!orig) Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
   try {
@@ -583,7 +580,7 @@ test('Nemotron displays incremental text and dispatches only the final transcrip
   const prefs=prepare(info,{asr:'nemotron',voice:'mac'})
   assert.match(prefs.recognition,/Nemotron.*English/)
   const v=new Voice(ctx,snapshot(),prefs,new Vocabulary(),s=>shown=s)
-  v.work={propose:(_owner,text)=>{goal=text;return true}}
+  v.work={start:(_owner,text)=>{goal=text;return true}}
   const old=Uint8Array.prototype.toBase64
   if(!old)Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
   try {
@@ -677,11 +674,186 @@ test('quiet Nemotron input can reach Voice ID without claiming transcription',as
       return {}
     }},snapshot(),{asr:'nemotron',enrolled:true},new Vocabulary(),state=>states.push(state))
     v.show({state:'Listening'})
-    for(let i=0;i<65;i++)v.frame(new Int16Array(512).fill(i<42?500:0))
+    for(let i=0;i<65;i++) {
+      v.frame(new Int16Array(512).fill(i<42?500:0))
+      await v.chain
+    }
     await v.chain
     assert.ok(packets>=5)
     assert.equal(v.revision,0)
     assert.ok(!states.find(s=>s.state==='Transcribing…'))
     assert.match(states.at(-1).caption,/confirm/i)
   } finally {if(!orig)delete Uint8Array.prototype.toBase64}
+})
+
+const getBackground = Function('host',source.replace('export default','const plugin =')+
+  '\nreturn background')(host)
+
+test('a reset during polling resumes the existing subagent without launching another',async()=>{
+  const calls=[], timers=[]
+  const schedule=globalThis.setTimeout
+  globalThis.setTimeout=(fn,delay)=>{timers.push({fn,delay});return 1}
+  const ctx={rest:async (path,{body})=>{
+    calls.push([path,body.nonce])
+    if(calls.length===2) throw Error('read ECONNRESET')
+    return {id:'child-A',state:path==='/work'?'running':'completed',result:path==='/work'?'':'Guide'}
+  }}
+  const work=getBackground(ctx,{show(){}})
+  try {
+    await work.start(snapshot(),'Write a guide.',{workerModel:'sol'})
+    const job=work.active()
+    await timers.at(-1).fn()
+    assert.equal(job.state,'disconnected')
+    assert.equal(job.id,'child-A')
+    assert.equal(job.failures,1)
+    await timers.at(-1).fn()
+    assert.equal(job.state,'completed')
+    assert.equal(job.result,'Guide')
+    assert.equal(new Set(calls.map(c=>c[1])).size,1)
+    assert.deepEqual(calls.map(c=>c[0]),['/work','/progress','/progress'])
+  } finally { work.dispose();globalThis.setTimeout=schedule }
+})
+
+function testStream(ctx, run) {
+  const orig=Uint8Array.prototype.toBase64
+  if(!orig) Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
+  const v=new Voice(ctx,snapshot(),{asr:'nemotron',enrolled:true},new Vocabulary(),()=>{})
+  v.show({state:'Listening'})
+  return run(v).finally(()=>{if(!orig)delete Uint8Array.prototype.toBase64})
+}
+function frames(v,n,level=2000) {
+  for(let i=0;i<n;i++) v.frame(new Int16Array(512).fill(level))
+}
+
+test('a blocked local decoder coalesces queued frames and commits a single complete utterance',async()=>{
+  let ready
+  const packets=[]
+  await testStream({rest:async(path,{body})=>{
+    if(path==='/start')return new Promise(resolve=>ready=resolve)
+    assert.equal(path,'/chunk')
+    packets.push(body)
+    return body.end?{text:'The Moon.'}:{verified:true}
+  }},async v=>{
+    const replies=[]
+    v.answer=text=>replies.push(text)
+    frames(v,20)
+    await new Promise(r=>setImmediate(r))
+    frames(v,280)
+    frames(v,22,0)
+    ready({id:'n'})
+    await v.chain
+    assert.ok(!v.stopped)
+    assert.deepEqual(replies,['The Moon.'])
+    assert.equal(packets.reduce((n,p)=>n+Buffer.from(p.audio,'base64').length,0),322*1024)
+    assert.ok(packets.every((p,i)=>p.sequence===i && p.audio.length<=65536))
+    assert.ok(packets.length<=12)
+  })
+})
+
+test('a reset discards the broken decoder, rechecks the buffered audio and keeps listening',async()=>{
+  let starts=0
+  const replies=[]
+  const ctx={rest:async(path,{body})=>{
+    if(path==='/start')return {id:String(++starts)}
+    if(path==='/cancel')return {}
+    if(body.id==='1')throw Error('read ECONNRESET')
+    return body.end?{text:'wait'}:{verified:true}
+  }}
+  await testStream(ctx,async v=>{
+    v.answer=text=>replies.push(text)
+    frames(v,40)
+    frames(v,22,0)
+    await v.chain
+    assert.equal(starts,2)
+    assert.ok(!v.stopped)
+    assert.deepEqual(replies,['wait'])
+  })
+})
+
+test('a saved result refreshes only its stored chat, without submitting another prompt',async()=>{
+  const calls=[]
+  let stored='local-a'
+  const h={state:{...host.state,focusedStoredSessionId:{get:()=>stored}},
+    openSession:async(...args)=>calls.push(args)}
+  const {background,snapshot}=Function('host',source.replace('export default','const plugin =')+
+    '\nreturn {background,snapshot}')(h)
+  const ctx={rest:async (path,{body})=>{
+    assert.equal(path,'/work')
+    assert.equal(body.stored_chat,'local-a')
+    assert.equal(body.profile,'one')
+    return {id:'kid',state:'completed',result:'Entire guide',saved:true}
+  }}
+  const work=background(ctx,{show(){}})
+  await work.start(snapshot(),'Write a guide.',{workerModel:'sol'})
+  assert.deepEqual(calls,[['local-a',{profile:'one',refreshInPlace:true}]])
+  work.dispose()
+})
+
+test('a second unverified sound cannot displace a buffered sentence',async()=>{
+  const replies=[]
+  let count=0
+  await testStream({rest:async(path,{body})=>{
+    if(path==='/start')return {id:String(++count)}
+    return body.id==='1'?(body.end?{text:'Explain the moon.'}:{verified:true}):{}
+  }},async v=>{
+    v.answer=text=>replies.push(text)
+    frames(v,40);frames(v,22,0);frames(v,4);frames(v,22,0)
+    await v.chain
+    assert.deepEqual(replies,['Explain the moon.'])
+    assert.ok(!v.stopped)
+  })
+})
+
+test('talker can hand off the committed question once, without a second routing request',async()=>{
+  const paths=[]
+  const ctx={rest:async(path,{body})=>{
+    paths.push([path,body])
+    if(path==='/reply')return {delegate:true}
+    return {state:'running',id:'worker'}
+  }}
+  const v=new Voice(ctx,snapshot(),{workerModel:'sol'},new Vocabulary(),()=>{})
+  v.work=getBackground(ctx,{show(){}})
+  try {
+    const text='Derive the solution and write a detailed explanation.'
+    await v.answer(text,0)
+    assert.deepEqual(paths.map(x=>x[0]),['/reply','/work'])
+    assert.equal(paths[0][1].allow_delegate,true)
+    assert.equal(paths[1][1].goal,text)
+    assert.equal(paths[1][1].dispatch,'router')
+    assert.equal(v.phase,'Listening')
+    await v.answer('In the background, duplicate.',0)
+    assert.equal(paths.length,2)
+  } finally {v.work.dispose()}
+})
+
+test('stale router decisions cannot launch work',async()=>{
+  const v=new Voice({rest:async()=>{v.revision++;return {delegate:true}}},snapshot(),{},new Vocabulary(),()=>{})
+  v.work={active:()=>null,start:()=>assert.fail('obsolete turn')}
+  await v.answer('Compute a plan.',0)
+})
+
+test('live local captions and final text use the same bounded project spellings',async()=>{
+  const captions=[],answers=[]
+  await testStream({rest:async(path,{body})=>{
+    if(path==='/start')return {id:'asr'}
+    return body.end?{text:'Use deep gram and Nemotran.'}:{partial:'Use deep gram',verified:true}
+  }},async v=>{
+    v.vocabulary.learn(v.owner.scope,'Deepgram and Nemotron')
+    v.answer=text=>answers.push(text)
+    v.show=s=>captions.push(s.caption)
+    frames(v,20)
+    await v.chain
+    frames(v,22,0)
+    await v.chain
+    assert.ok(captions.includes('Use Deepgram'))
+    assert.deepEqual(answers,['Use Deepgram and Nemotron.'])
+  })
+})
+
+test('context correction leaves uncertain words, commands, addresses and other projects alone',()=>{
+  const terms=new Vocabulary()
+  terms.learn('A','Deepgram Nemotron Nemotren MLX')
+  assert.equal(terms.correct('A','M L X and Nemotran'), 'MLX and Nemotran')
+  assert.equal(terms.correct('A','stop talking. https://nemotran.com me@deepgram.com'), 'stop talking. https://nemotran.com me@deepgram.com')
+  assert.equal(terms.correct('B','deep gram'), 'deep gram')
 })

@@ -43,7 +43,7 @@ flowchart LR
 
 **Architecture v1.** D8–D10 supersede the earlier Freefall-first plan. Agreed decisions define the product. Proposed methods and timing targets still require validation.
 
-**Preview 0.2.0.** D9 now includes offline Whisper and an optional macOS voice. D10 uses a confirmed, tool-free Hermes child. The remaining diagrams describe product goals. See the [verification record](https://github.com/justinruaya123/hermes-full-duplex/blob/main/docs/VOICE_TRIALS.md) for exactly which paths were exercised.
+**Preview 0.2.0.** D9 now includes offline Whisper and an optional macOS voice. D10 uses a tool-free Hermes child. The remaining diagrams describe product goals. See the [verification record](https://github.com/justinruaya123/hermes-full-duplex/blob/main/docs/VOICE_TRIALS.md) for exactly which paths were exercised.
 
 ### R18 · First release
 
@@ -144,7 +144,7 @@ flowchart TD
 
 ### D10 · Keep the conversation available
 
-**Implemented subset.** “In the background, …” proposes a goal after final recognition. Run confirms the exact text and model. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. If the task completes before synthesis starts, the next answer can include the notice. Otherwise the notice waits for a quiet gap. The player marks delivery on completion. An explicit cancellation takes priority over an older progress check. The card survives stopping voice in the same window. Durable transcript integration, general task routing and steering are future work.
+**Implemented subset.** After final recognition, “In the background, …” starts a tool-free job immediately. Otherwise the conversation model may answer, ask for missing input, or return a single handoff signal for a longer task. Only the original finalized request can become the job goal. A stale decision, partial caption or active job blocks a new launch. A dedicated Hermes parent with no tools launches one leaf via its lifecycle service. The local backend owns the child handle. The Desktop card polls only in the owning chat. A marked first line of public output can update the talker while the job runs. If the task completes before synthesis starts, the next answer can include the notice. Otherwise the notice waits for a quiet gap. The player marks delivery on completion. An explicit cancellation takes priority over an older progress check. The card survives stopping voice in the same window. A backend waiter saves the final goal and full successful answer in one Hermes transcript batch, independent of the microphone and status checks. The Desktop SDK refreshes the original saved local chat in place. The card retains a selectable copy on delivery failure. Foreground voice transcript persistence and steering remain future work.
 
 ```mermaid
 sequenceDiagram
@@ -152,8 +152,9 @@ sequenceDiagram
     participant P as Talker and local controller
     participant H as Local Hermes
     participant S as Hermes subagent
+    participant C as Owning Hermes chat
     U->>P: Compare the quotes
-    P->>H: Submit once with a request ID
+    P->>H: Explicit request or talker handoff, once per request ID
     H->>S: Start a hard task in this chat
     H-->>P: Accepted with child ID and revision
     S-->>H: Two of three quotes checked
@@ -171,6 +172,7 @@ sequenceDiagram
     U->>P: Stop talking
     Note over P,S: Playback stops. The task continues.
     S-->>H: Result with applied scope
+    H->>C: Save final goal and full answer once
     H-->>P: Current result ready
     P-->>U: Blend notice into the next natural reply
 ```

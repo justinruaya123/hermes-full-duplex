@@ -16,7 +16,7 @@ class Jobs(unittest.TestCase):
             goal="Compare A and B",
             provider="openai-codex",
             model="test",
-            confirmed=True,
+            dispatch="explicit",
         )
         self.service = SimpleNamespace()
         self.handle = SimpleNamespace(subagent_id="kid", capability="private")
@@ -71,9 +71,9 @@ class Jobs(unittest.TestCase):
         state = api.stop_work(api.Lookup(chat="chat-a", nonce="test-1"))
         self.assertEqual(state["state"], "stopping")
 
-    def test_reject_unconfirmed(self):
+    def test_reject_missing_dispatch(self):
         with self.assertRaises(HTTPException):
-            api.launch(self.request.model_copy(update={"confirmed": False}))
+            api.launch(self.request.model_copy(update={"dispatch": None}))
         self.build.assert_not_called()
 
     def test_long_result_is_kept_in_full(self):
@@ -83,3 +83,66 @@ class Jobs(unittest.TestCase):
             ready=True, terminal_state=SimpleNamespace(value="SUCCEEDED"), summary=full
         )
         self.assertEqual(api.progress(self.request)["result"], full)
+
+    def test_real_chat_receives_full_child_answer_once_without_polling(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Event
+
+        from persistence.conversation.sessions import NewSession
+        from persistence_assembly import open_persistence, profile_scope
+
+        done = Event()
+        self.service.wait = lambda handle: done.wait(4)
+        full = "Finding: ready.\n" + "Detailed result. " * 1500
+        with TemporaryDirectory() as folder, patch.object(api, "owner", return_value=Path(folder)):
+            scope = profile_scope(home=Path(folder))
+            with open_persistence(scope) as store:
+                for chat in ("local-original", "local-other"):
+                    store.sessions.create(NewSession(session_id=chat, source="local"))
+            work = self.request.model_copy(update={"stored_chat": "local-original", "profile": "default"})
+            api.launch(work)
+            job = api.find_job(work)
+            self.service.result = lambda _: SimpleNamespace(
+                ready=True, terminal_state=SimpleNamespace(value="SUCCEEDED"), summary=full
+            )
+            done.set()
+            job.watcher.join(5)
+            with open_persistence(scope) as store:
+                messages = store.messages.read_transcript("local-original")
+                self.assertEqual([m.role for m in messages], ["user", "assistant"])
+                self.assertEqual(messages[0].content, work.goal)
+                self.assertTrue(messages[1].content.endswith(full))
+                self.assertIn(work.model, messages[1].content)
+                for _ in range(2):
+                    self.assertTrue(api.progress(work)["saved"])
+                self.assertEqual(len(store.messages.read_transcript("local-original")), 2)
+                self.assertFalse(store.messages.read_transcript("local-other"))
+
+    def test_unavailable_transcript_preserves_result_and_refuses_wrong_profile(self):
+        work = self.request.model_copy(update={"stored_chat": "local-missing", "profile": "wrong"})
+        with self.assertRaises(HTTPException):
+            api.launch(work)
+        self.build.assert_not_called()
+        work.profile = "default"
+        self.service.wait = lambda handle: None
+        self.service.result = lambda _: SimpleNamespace(
+            ready=True, terminal_state=SimpleNamespace(value="SUCCEEDED"), summary="Done"
+        )
+        data = api.launch(work)
+        self.assertEqual(data["result"], "Done")
+        self.assertFalse(data["saved"])
+
+    def test_desktop_disconnect_does_not_close_the_stored_chat_to_delivery(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from persistence.conversation.sessions import NewSession
+        from persistence_assembly import open_persistence, profile_scope
+
+        with TemporaryDirectory() as folder:
+            home = Path(folder)
+            with open_persistence(profile_scope(home=home)) as store:
+                store.sessions.create(NewSession(session_id="local-a", source="local"))
+                store.sessions.end("local-a", reason="ws_orphan_reap")
+            request = self.request.model_copy(update={"stored_chat": "local-a"})
+            self.assertTrue(api.save_result(home, request, "Full answer."))

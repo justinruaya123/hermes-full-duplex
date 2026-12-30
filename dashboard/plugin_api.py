@@ -13,7 +13,7 @@ import wave
 from contextlib import suppress
 from importlib.util import find_spec
 from pathlib import Path
-from threading import RLock
+from threading import RLock, Thread
 from time import monotonic
 from typing import Literal
 from urllib.parse import urlencode
@@ -501,9 +501,14 @@ class Nemotron:
         if not nemotron_ready():
             raise HTTPException(409, "Nemotron streaming is unavailable on this Mac.")
 
-    async def decode(self, data, end):
-        if self.process is None:
-            proc, Nemotron.idle = Nemotron.idle, None
+    spawn_lock = asyncio.Lock()
+
+    @classmethod
+    async def worker(cls, *, reserve):
+        # Start loading weights without opening an audio stream. Only verified
+        # turns take ownership of a worker and send it microphone samples.
+        async with cls.spawn_lock:
+            proc = cls.idle
             if proc is None or proc.returncode is not None:
                 proc = await asyncio.create_subprocess_exec(
                     str(NEMOTRON / "env/bin/python"), "-I", "-B", "-u",
@@ -514,7 +519,12 @@ class Nemotron:
                     stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.DEVNULL,
                 )
-            self.process = proc
+            cls.idle = None if reserve else proc
+            return proc
+
+    async def decode(self, data, end):
+        if self.process is None:
+            self.process = await self.worker(reserve=True)
         proc = self.process
         request = {"audio": base64.b64encode(data).decode(), "end": end}
         proc.stdin.write(json.dumps(request).encode() + b"\n")
@@ -558,6 +568,15 @@ class Nemotron:
                 self.process.kill()
             await self.process.wait()
         self.process = None
+
+
+@router.post("/warm")
+async def warm():
+    if not nemotron_ready():
+        raise HTTPException(409, "Nemotron streaming is unavailable on this Mac.")
+    if not any(isinstance(t.engine, Nemotron) for t in turns.values()):
+        await Nemotron.worker(reserve=False)
+    return {}
 
 
 class Start(BaseModel):
@@ -695,6 +714,7 @@ class BackgroundContext(BaseModel):
 
 
 class Question(BaseModel):
+    allow_delegate: bool = False
     interrupted: str | None = Field(default=None, max_length=4000)
     task: BackgroundContext | None = None
     provider: str = Field(pattern=r"^[a-zA-Z0-9_.:-]{1,100}$")
@@ -718,6 +738,15 @@ def reply(question: Question):
                 "claim to see the screen, run tools or perform work."
             ),
         }
+        if question.allow_delegate:
+            system["content"] += (
+                " You also route requests. If a request needs deeper reasoning, a long "
+                "deliverable, or knowledge beyond a reliable quick answer, return exactly "
+                "[[DELEGATE]] and nothing else. The worker can only reason from the "
+                "request. Answer short questions, corrections and status checks yourself. "
+                "If essential user input is missing, ask one short question. Never route "
+                "requests that require tools, files, devices or online access."
+            )
         if question.interrupted:
             system["content"] += (
                 " The previous draft was interrupted. Do not assume any of it was heard. "
@@ -739,6 +768,10 @@ def reply(question: Question):
             timeout=30,
         )
         text = result.choices[0].message.content.strip()
+        if text == "[[DELEGATE]]":
+            if question.allow_delegate:
+                return {"delegate": True}
+            return {"text": "I can’t start another task right now."}
         if text:
             return {"text": text[:4000]}
     except Exception:
@@ -761,9 +794,40 @@ async def speak(message: Speech):
     return {"audio": result["data_url"]}
 
 
-# Handles never leave this process. One confirmed analysis per owning chat.
+# Handles never leave this process. One tool-free analysis per owning chat.
 jobs = {}
 jobs_lock = RLock()
+
+
+class TermRequest(Profile):
+    chat: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/terms")
+def chat_terms(request: TermRequest):
+    """Only return bounded spelling hints to the local recognizer."""
+    from persistence.conversation.messages import TranscriptRead
+    from persistence_assembly import open_persistence, profile_scope
+
+    home = owner()
+    if request.profile != (home.name if home.parent.name == "profiles" else "default"):
+        raise HTTPException(403, "Return to the original profile.")
+    with open_persistence(profile_scope(home=home)) as store:
+        chat = store.sessions.get(request.chat)
+        if not chat or chat.source != "local":
+            return {"terms": []}
+        rows = store.messages.read_transcript(request.chat, TranscriptRead(latest=True, limit=10))
+    counts = {}
+    for row in reversed(rows):
+        if row.role not in {"assistant", "user"} or row.display_kind or not isinstance(row.content, str):
+            continue
+        for token in row.content[:2000].split():
+            word = token.strip(".,:;!?()[]*'`“”")
+            if (re.fullmatch(r"[A-Za-z][a-zA-Z0-9]{2,23}", word)
+                    and re.search(r"[A-Z0-9]", word)
+                    and not re.search(r"token|secret|password|apikey|\d{5}", word, re.I)):
+                counts[word] = counts.get(word, 0) + 1
+    return {"terms": sorted(counts, key=counts.get, reverse=True)[:12]}
 
 
 class Lookup(BaseModel):
@@ -775,7 +839,9 @@ class Work(Lookup):
     goal: str = Field(min_length=1, max_length=4000)
     provider: str = Field(pattern=r"^[a-zA-Z0-9_.:-]{1,100}$")
     model: str = Field(min_length=1, max_length=200)
-    confirmed: bool = False
+    dispatch: Literal["explicit", "router"]
+    stored_chat: str | None = Field(default=None, min_length=1, max_length=200)
+    profile: str | None = None
 
 
 def make_parent(request, relay):
@@ -807,8 +873,29 @@ def make_parent(request, relay):
     return parent, SubagentLifecycleService(lambda: parent)
 
 
+def save_result(home, request, result):
+    """Use Hermes' transcript writer. Never submit the answer as a new prompt."""
+    from persistence.conversation.messages import NewMessage
+    from persistence_assembly import open_persistence, profile_scope
+
+    with open_persistence(profile_scope(home=home)) as store:
+        chat = store.sessions.get(request.stored_chat)
+        # ws_orphan_reap ends a runtime after a disconnect. Its local chat
+        # remains selectable. The store itself refuses compression-closed rows.
+        if not chat or chat.source != "local":
+            return False
+        store.messages.append_batch(chat.session_id, [
+            NewMessage(role="user", content=request.goal),
+            NewMessage(role="assistant", content=f"**Background task · {request.model}**\n\n{result}"),
+        ])
+    return True
+
+
 class Job:
     def __init__(self, request):
+        self.home = owner()
+        self.request = request
+        self.saved = False
         self.nonce = request.nonce
         self.state = "starting"
         self.handle = self.parent = self.service = None
@@ -828,6 +915,11 @@ class Job:
             if newline and first.startswith("Finding: "):
                 self.finding = first[9:].strip()[:280]
 
+    def follow(self, service, handle):
+        # Finish even if the user closes Desktop or moves to another chat.
+        service.wait(handle)
+        self.view()
+
     def finish(self, state, summary=""):
         self.state, self.result = state, summary or ""
         self.finished = monotonic()
@@ -835,6 +927,11 @@ class Job:
             with suppress(Exception):
                 self.parent.close()
         self.service = self.parent = None
+        if state == "completed" and self.request.stored_chat:
+            # Called once under the job lock, including when a poll wins the race.
+            # A delivery failure leaves the complete result available in the card.
+            with suppress(Exception):
+                self.saved = save_result(self.home, self.request, self.result)
 
     def view(self):
         with self.lock:
@@ -854,6 +951,7 @@ class Job:
                 "state": self.state,
                 "finding": self.finding,
                 "result": self.result,
+                "saved": self.saved,
                 "id": self.handle.subagent_id if self.handle else None,
             }
 
@@ -869,12 +967,16 @@ def find_job(request):
 @router.post("/work")
 def launch(request: Work):
     if (
-        not request.confirmed
+        not request.dispatch
         or not request.goal.strip()
         or request.provider in ("auto", "default")
     ):
-        raise HTTPException(400, "Confirm a task and model first.")
-    key = owner(), request.chat
+        raise HTTPException(400, "Specify a task and a background model.")
+    home = owner()
+    profile = home.name if home.parent.name == "profiles" else "default"
+    if (request.stored_chat or request.profile) and request.profile != profile:
+        raise HTTPException(403, "Return to the original profile.")
+    key = home, request.chat
     with jobs_lock:
         for k, item in list(jobs.items()):
             if not item.finished and k[0] == key[0]:
@@ -913,6 +1015,9 @@ def launch(request: Work):
         with job.lock:
             job.finish("failed")
         raise HTTPException(503, "Hermes could not start a tool-free subagent.") from None
+    if request.stored_chat:
+        job.watcher = Thread(target=job.follow, args=(service, handle), daemon=True)
+        job.watcher.start()
     return job.view()
 
 

@@ -18,9 +18,9 @@ Use configured recognition and synthesis. Keep the microphone open through playb
 
 ## [P2 · Talk while one real Hermes subagent works](https://github.com/justinruaya123/hermes-full-duplex/issues/3)
 
-Dispatch a confirmed long task in the owning chat. Keep the talker available, receive an intermediate finding and deliver one completion notice.
+Start an explicit background task automatically, or let the talker hand off a harder question after final recognition. Keep the talker available, receive an intermediate finding and deliver one completion notice.
 
-**Exit check.** With Freefall absent, interrupt a reply and finish a second exchange before the child finishes. Preserve the child ID, verify the result and test explicit cancellation separately. This is the minimum usable prototype.
+**Exit check.** With Freefall absent, interrupt a reply and finish a second exchange before the child finishes. Preserve the child ID across a lost status check. Reopen the owning chat and verify one copy of the final goal and the full answer. Test explicit cancellation separately. This is the minimum usable prototype.
 
 ## [P3 · Tune turn detection and voice ownership on Mac](https://github.com/justinruaya123/hermes-full-duplex/issues/4)
 
