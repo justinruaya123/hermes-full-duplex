@@ -586,3 +586,33 @@ test('a native summary gets an unknown marker when audio has no ranges and no du
   assert.equal(voice.cut.seconds,null)
   assert.ok(!calls.some(([path])=>path==='/exchange'))
 })
+
+test('a new parent turn invalidates both a delayed brief and an old decision playback callback',async()=>{
+  const {app,voice,ctx,event}=fixture()
+  const lines=[]
+  let finish,previous
+  voice.speak=(_,r,n)=>{lines.push(n.line);previous=n}
+  event('message.start',{turn_id:'a1'})
+  event('message.complete',{turn_id:'a1',text:'Should I include shipping?'})
+  event('message.start',{turn_id:'a2'})
+  previous.delivered()
+  assert.equal(app.desk.decision(voice.owner,'Yes.'),'unbound')
+  ctx.rest=()=>new Promise(r=>finish=r)
+  event('message.complete',{turn_id:'a2',text:'**Prior** report.'})
+  event('message.start',{turn_id:'a3'})
+  finish({text:'Stale report.'})
+  await new Promise(r=>setImmediate(r))
+  assert.deepEqual(lines,['Should I include shipping?'])
+  app.stop()
+})
+
+test('an explicit update to the running task is still steering during a spoken answer',async()=>{
+  const {app,voice,event,sent,calls}=fixture()
+  voice.speak=(_,r,n)=>n?.delivered()
+  event('subagent.start',{subagent_id:'abc'})
+  voice.interrupted='The Moon orbits the Earth.'
+  await voice.answer('Update the task, include delivery.',0)
+  assert.deepEqual(sent,[['a','Update the task, include delivery.']])
+  assert.deepEqual(calls,[])
+  app.stop()
+})

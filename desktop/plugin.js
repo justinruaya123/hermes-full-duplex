@@ -727,7 +727,8 @@ function needsContext(text='') {
 function routeHint(text,busy=false,interrupted=false,shortcuts=true) {
   if (taskFrom(text) || /\b(?:this|the current|our|my|selected) (?:project|repo(?:sitory)?|codebase|workspace|chat|folder|branch)\b/i.test(text)) return 'chat'
   if (/^(?:wait[, ]+)?(?:please )?(?:make (?:it|that) (?:shorter|simpler)|say that again|repeat that)\b/i.test(text)) return null
-  if (busy && !interrupted && /^(?:update (?:the )?task|instead|keep|make it|also|change|actually|add|include|use|just(?! (?:how|why|what|when|wondering)))\b[ ,]+\S/i.test(text)) return 'change'
+  if (busy && /^(?:please )?update (?:the )?task\b[,:. -]+\S/i.test(text)) return 'change'
+  if (busy && !interrupted && /^(?:instead|keep|make it|also|change|actually|add|include|use|just(?! (?:how|why|what|when|wondering)))\b[ ,]+\S/i.test(text)) return 'change'
   if (shortcuts && /^(?:please )?(?:run (?:the |my )?(?:tests?|build|linter)|(?:create|build|make) (?:a |an |the )?(?:website|web page|spreadsheet|file|pull request)|review (?:the |my )?(?:pull request|diff|code changes))\b/i.test(text)) return 'chat'
   return null
 }
@@ -1221,7 +1222,7 @@ function nativeDesk(app) {
       case 'message.start':
         if (p.turn_id && item.turn===p.turn_id) break
         item.turn=p.turn_id
-        item.question=null
+        item.token=item.update=item.question=null
         item.last=''
         item.updating=true
         break
@@ -1283,8 +1284,8 @@ function nativeDesk(app) {
           item.awaiting=Date.now()+30000
           break
         }
-        publish(item,failed?'failed':interim?'progress':'reply',p.text)
-        break
+        repaint()
+        return publish(item,failed?'failed':interim?'progress':'reply',p.text)
       }
       default:return
     }
