@@ -1,0 +1,37 @@
+clip,voice,reference,audio_ms,current,names_only,nova3,current_first_ms,names_first_ms,nova_first_ms,current_tail_ms,names_tail_ms,nova_tail_ms,nova_connection_ms
+1,Samantha,How many radishes and beets are on the list?,3028.8,How many Radishes and Beets are on the list?,How many Radishes and Beets are on the list?,How many Radishes and Beets are on the list?,1172.7,1189.6,1305.2,110.4,116.4,199.3,897.6
+2,Samantha,Is broccoli above Bok Choy?,2413.6,Is Broccoli above Bakhoi?,Is Broccoli above Bakhoi?,Is Broccoli above Bok Choy?,1193.6,1179.2,1311.0,92.2,98.6,190.5,605.7
+3,Samantha,Is there a carrot next to the broccoli?,2680.7,Is there a Carrot next to the Broccoli?,Is there a Carrot next to the Broccoli?,Is there a carrot next to the broccoli?,1187.5,1186.5,1311.8,119.2,115.3,199.8,590.5
+4,Samantha,How many beats does this song have?,2622.4,How many beads does this song have?,How many beads does this song have?,How many beats does this song have?,1188.9,1192.0,1308.6,108.5,93.6,190.9,526.3
+5,Samantha,Give me a one minute break.,2141.6,Give me a one minute break.,Give me a one minute break.,Give me a one minute break.,1177.7,1186.7,1309.8,52.4,62.6,188.4,539.3
+6,Samantha,What is the price in cash?,2198.4,What is the price in cash?,What is the price in cash?,What is the price in cash?,1191.8,1178.4,1301.9,85.0,89.0,184.1,535.7
+7,Samantha,Tell me where I can find the Redis cache.,3020.2,Tell me where I can find the redisk Cache.,Tell me where I can find the redisk Cache.,Tell me where I can find the Redis Cash.,1191.8,1196.9,1314.6,106.3,108.9,201.4,528.5
+8,Samantha,Do we need another site in Safari?,2640.6,Do we need another Site in Safari?,Do we need another Site in Safari?,Do we need another site in Safari?,1193.0,1185.7,1314.8,125.0,106.7,201.5,538.8
+9,Samantha,Can you try Kokoro with Hermes?,2683.4,Can you try Kakura with Hermes?,Can you try Kokoro with Hermes?,Can you try Kikora with Hermes?,1189.0,1209.8,1304.0,119.2,143.4,187.1,532.7
+10,Samantha,I would like a pair of gloves.,2319.9,I would like a pair of gloves.,I would like a pair of gloves.,I would like a pair of gloves.,862.5,858.8,1328.2,101.9,98.6,185.3,538.6
+11,Samantha,Can you compare the cost of basil and thyme?,3112.9,Can you compare the cost of basal and time?,Can you compare the cost of basal and time?,Can you compare the cost of Basil and Thyme?,1204.5,1206.2,1298.9,54.7,48.5,192.4,526.0
+12,Samantha,What time should we leave?,1977.9,What time should we leave?,What time should we leave?,What time should we leave?,1501.2,1501.4,1302.2,87.2,106.2,187.5,532.4
+13,Daniel,How many radishes and beets are on the list?,3164.8,How many Radishes and Beets are on the list?,How many Radishes and Beets are on the list?,How many Radishes and Beets are on the list?,1187.8,1169.0,1308.9,85.9,86.1,194.3,552.5
+14,Daniel,Is broccoli above Bok Choy?,2477.9,Is Broccoli above box choice?,Is Broccoli above box choice?,Is Broccoli above Bok Choy?,1201.7,1185.4,1303.7,54.7,56.8,196.4,532.0
+15,Daniel,Is there a carrot next to the broccoli?,2802.9,Is there a Carrot next to the Broccoli,Is there a Carrot next to the Broccoli,Is there a carrot next to the broccoli?,1184.3,1188.4,1314.7,47.0,47.1,197.4,536.7
+16,Daniel,How many beats does this song have?,2735.2,How many beats does this song have?,How many beats does this song have?,How many beats does this song have?,1183.7,1196.3,1302.7,85.8,112.3,186.1,534.4
+17,Daniel,Give me a one minute break.,2337.8,Give me a one minute break.,Give me a one minute break.,Give me a one minute break.,1181.4,1186.5,1300.1,102.6,102.6,188.7,533.0
+18,Daniel,What is the price in cash?,2326.0,What is the pricing cash?,What is the pricing cash?,What is the price in Cash?,1181.5,1180.9,1299.5,104.7,104.8,191.5,531.1
+19,Daniel,Tell me where I can find the Redis cache.,3296.0,Tell me where I can find the Radisk Cache.,Tell me where I can find the Radisk Cache.,Tell me where I can find the Radish Cache.,1183.7,1189.4,1311.8,122.2,126.2,231.1,534.6
+20,Daniel,Do we need another site in Safari?,2802.2,Do we need another Site in Safari,Do we need another Site in Safari,Do we need another site in Safari?,1182.2,1179.4,1332.6,46.1,46.5,210.7,523.3
+21,Daniel,Can you try Kokoro with Hermes?,2708.7,Can you try Kokero with Hermes?,Can you try Kokoro with Hermes?,Can you try Kokoro with Hermes?,1198.7,1189.8,1309.6,117.6,121.8,197.9,530.5
+22,Daniel,I would like a pair of gloves.,2433.3,I would like a pair of gloves.,I would like a pair of gloves.,I would like a pair of gloves.,1197.6,1187.0,1307.2,80.0,91.3,197.4,529.7
+23,Daniel,Can you compare the cost of basil and thyme?,3126.6,Can you compare the cost of Basel and Time,Can you compare the cost of Basel and Time,Can you compare the cost of Basil and Thyme?,1189.1,1177.4,1308.0,51.1,50.9,192.8,528.8
+24,Daniel,What time should we leave?,2035.8,What time should we leave?,What time should we leave?,What time should we leave?,1513.0,1510.9,1302.0,106.8,115.5,183.5,531.1
+25,Karen,How many radishes and beets are on the list?,3147.1,How many Radishes and Beets are on the list?,How many Radishes and Beets are on the list?,How many Radishes and Beets are on the list?,1171.6,1176.4,1304.9,81.2,87.9,190.8,523.7
+26,Karen,Is broccoli above Bok Choy?,2363.7,Is Broccoli above choi?,Is Broccoli above choi?,Is broccoli above Bok Choy?,1178.8,1172.3,1311.3,116.6,105.7,196.0,534.4
+27,Karen,Is there a carrot next to the broccoli?,2690.8,Is there a Carrot next to the Broccoli?,Is there a Carrot next to the Broccoli?,Is there a carrot next to the broccoli?,1186.6,1188.6,1302.3,112.6,115.8,213.9,533.0
+28,Karen,How many beats does this song have?,2740.8,How many beads does this song have?,How many beads does this song have?,How many beats does this song have?,1186.5,1178.0,1345.7,99.5,84.6,212.7,528.8
+29,Karen,Give me a one minute break.,2245.8,Give me a one minute break.,Give me a one minute break.,Give me a one minute break.,1199.7,1191.1,1309.8,86.0,92.2,190.2,529.7
+30,Karen,What is the price in cash?,2261.2,What is the price in cash?,What is the price in cash?,What is the price in cash?,1182.0,1170.4,1303.2,84.4,89.4,188.5,525.4
+31,Karen,Tell me where I can find the Redis cache.,2982.4,Tell me where I can find the Ridisk Cache.,Tell me where I can find the Ridisk Cache.,Tell me where I can find the Redis Cache.,1186.3,1186.6,1316.8,104.4,106.0,202.4,534.8
+32,Karen,Do we need another site in Safari?,2881.4,Do we need another Site in Safari?,Do we need another Site in Safari?,Do we need another site in Safari?,1181.3,1182.9,1305.1,89.1,87.3,187.3,524.8
+33,Karen,Can you try Kokoro with Hermes?,2612.0,Can you try Kakoro with Hermes?,Can you try Kokoro with Hermes?,Can you try Kokoro with Hermes?,1179.1,1183.9,1303.3,99.3,103.8,199.3,531.4
+34,Karen,I would like a pair of gloves.,2402.1,I would like a pair of gloves.,I would like a pair of gloves.,I would like a pair of gloves.,855.5,863.0,1309.7,95.6,107.9,195.9,530.5
+35,Karen,Can you compare the cost of basil and thyme?,3056.6,Can you compare the cost of Basil and Thyme?,Can you compare the cost of Basil and Thyme?,Can you compare the cost of Basil and Thyme?,1189.1,1187.3,1304.3,99.5,101.7,197.7,538.4
+36,Karen,What time should we leave?,2098.8,What time should we leave?,What time should we leave?,What time should we leave?,1503.8,1509.3,1300.7,98.8,110.2,189.6,529.8

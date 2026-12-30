@@ -20,6 +20,8 @@
 
 **P5.1n · Installed for trial.** [Chat vocabulary and pronunciation](docs/DUPLEX_BENCH.md#p51n--chat-vocabulary-and-pronunciation). Check how quickly a native response improves the next attempt, including mixed-language names, a same-folder chat switch and ordinary homophones. Retain the separate first-caption and finalization measures.
 
+**P5.1o · Benchmark only.** [Acoustic bias and Nova-3](docs/DUPLEX_BENCH.md#p51o--nemotron-acoustic-bias-and-nova-3). Keep broad boosts off. Test confirmed spellings from the selected chat against unseen names, Taglish, homophones, speaker echo and stop commands. Require no regression in first-caption or finalization latency under a background task before rollout.
+
 **Keep P2 as the release gate.** The integrated Mac build has the native Talk to Hermes entry, chat routing, Voice ID, Smart Turn and optional predictive listening. The [Mac benchmark](docs/duplex-bench.html) exposed unanswered turns under load. Keep Freefall closed for this work.
 
 | Order | Work | Evidence needed to advance |

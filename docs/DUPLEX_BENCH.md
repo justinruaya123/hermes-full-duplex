@@ -192,6 +192,58 @@ Word scoring ignores punctuation and case. The changes included “beads and rad
 
 **Installed check.** The running helper returned twelve terms for Voice test setup, including Bok, Choy, Kale and Cauliflower. It accepted the vocabulary on a Voice ID turn and released it without microphone input. Renderer tests cover native answer injection, rejected unconfirmed guesses, literal spelling corrections and isolation across chats sharing a folder. Verify acoustic results with the enrolled speaker separately.
 
+### P5.1o · Nemotron acoustic bias and Nova-3
+
+**Decision.** Keep P5.1n in Live. Test a short list of confirmed product names next. Broad boosting increased mistakes on ordinary speech. The local probe changes joint acoustic and prediction scores before greedy token selection. It leaves model weights, the installed worker, voice identity, playback and the chat untouched.
+
+**Why this approach.** [Nemotron 3.5 Streaming](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) uses an RNN-T decoder. Its installed MLX runtime exposes joint logits inside each streaming session. [NeMo GPU-PB](https://docs.nvidia.com/nemo-framework/user-guide/latest/nemotoolkit/asr/asr_customization/word_boosting.html) and [TurboBias 2.0](https://arxiv.org/abs/2608.21343) motivated a small token-prefix table. We wrote an independent MLX probe. [Streaming CTC word spotting](https://arxiv.org/abs/2605.18222) needs CTC outputs which this build does not expose. Adding a second encoder or replaying audio would change the latency comparison. Neither was tested.
+
+**Local setup.** M2 Air, 16 GB, mlx-speech 0.6.0, MLX 0.32.4. Fixed English US, attention context (56, 3), mono PCM16 at 16 kHz, 160 ms packets, fresh stream per clip and warm model. All 13,087 tokenizer entries matched the model vocabulary. For each hint we compiled the original case and lowercase token paths before timing. At each step the matching prefix selects a vector of additive logit offsets. The blank and isolated whitespace receive no bonus. An increased token can still beat a blank. With the two topic lists, the names probe uses about 0.25 or 0.80 MiB of float32 vectors per list, excluding MLX overhead. No further inference call.
+
+We reused P5.1n's two lists of 12 keywords and three macOS voices. The narrower trial used only Redis, Hermes, Kokoro, Parakeet, Nemotron or Safari when present, while text correction still saw the full list. This is a manually selected vocabulary experiment. Automatic name selection remains untested. Each local final went through the project's eSpeak spelling check and Desktop vocabulary correction with a fresh chat state. Deepgram used the plugin's Nova-3 multilingual URL, English and Tagalog [language hints](https://developers.deepgram.com/docs/nova-3-language-prompting) and the same 12 [keyterms](https://developers.deepgram.com/docs/keyterm) per clip. Only regenerated synthetic test audio that matched the local PCM byte for byte was eligible for upload.
+
+| Decoder and entry / continuation bonus | Dev errors / 240 words | Follow-up errors / 252 | Target hits / 45 | Extra terms | Unrelated errors / 267 |
+|---|---:|---:|---:|---:|---:|
+| Current local | 40 | 20 | 29 | 0 | 21 |
+| All terms, 0 / 1.6 | 38 | 21 | 29 | 2 | 21 |
+| All terms, 0.45 / 1.6 | 39 | — | — | — | — |
+| All terms, 0.8 / 2.4 | 36 | 21 | 29 | 3 | 20 |
+| Names only, 0.8 / 4 | 35 | 17 | 32 | 0 | 20 |
+| Deepgram Nova-3 | — | 3 | 42 | 0 | — |
+
+WER counts insertions, deletions and substitutions ignoring case and punctuation. Context counts compare the occurrences of listed words in each clip, including duplicates. The 45 development and 36 follow-up clips contain 15 and 12 sentences repeated by three voices. The 36 unrelated Full-Duplex-Bench clips stayed local. Each local variant inserted zero listed terms in those controls. The middle setting was screened on development only. We chose the narrower list after seeing broad boosting mishear “beats” as “beets” in the follow-up set. Treat that set as exploratory.
+
+All three additional follow-up hits came from one name, Kokoro. Redis still failed in “Tell me where I can find the Redis cache.” In one development clip, repairing Parakeet lost the adjacent Nemotron. On a separate 12-clip check with new sentences, names-only recognized 7/7 listed words against 4/7 for current Live. Errors fell from 4/68 to 0/68. This small check included “Redis logs”, a bird, ordinary homophones and “Stop talking for a moment.” No actions were dispatched.
+
+**Latency.** [Matched transcripts and times](p51o-results.csv) cover 36 clips and 94.57 seconds of synthetic audio. These values are milliseconds at the recognizer boundary. Each local pair alternated order and received the identical PCM in real time. The initial unpaced sweep was used for accuracy only. The Mac slowed during that sweep, so comparing its separate batches would be misleading. Nova-3 used a fresh session for each clip. Part of the local run overlapped the cloud test. The results are descriptive, with too few clips to certify tail latency.
+
+| Recognizer | WER | Exact clips | First nonempty text, median / p95 | Final after last packet, median / p95 |
+|---|---:|---:|---:|---:|
+| Current Nemotron and P5.1n | 7.94% | 22/36 | 1187.0 / 1503.8 | 99.0 / 122.2 |
+| Nemotron with selected names | 6.75% | 25/36 | 1186.5 / 1509.3 | 102.2 / 126.2 |
+| Deepgram Nova-3 with keyterms | 1.19% | 33/36 | 1308 / 1333 | 194 / 214 |
+
+The first clock starts at the beginning of PCM, including 320 ms of leading silence. The final clock starts at the scheduled last sample, after 448 ms of explicit trailing silence. The local clock ends at the decoder result. Nova ends when the plugin receives completion metadata. Both exclude VAD, speaker verification, display, postprocessing, the talker and TTS. Recognition time is distinct from time to first useful spoken answer. Prefix preparation occurred before streaming. The probe used no microphone and did not test Taglish, user enrollment or a live task.
+
+Across matched utterances, the median change from adding selected names was -0.2 ms to first text and +2.9 ms to finalization. Names-only finalized later on 26 of 36 clips. In the separate 12-clip check, current and names-only median first text was 1184 and 1182 ms, respectively. Finalization was 90 and 95 ms. No latency guarantee follows from this sample.
+
+**Cloud implications.** The separate WebSocket handshake took 532 ms median and 606 ms p95. Including the handshake, the first nonempty text took 1839 ms median. The probe saw interim words on all 36 clips. The installed Deepgram connector accumulates finalized segments and returns text on close. These interim times describe the service, not visible captions. If cloud speech is selected explicitly, open the connection earlier and forward revisable interim text before judging the UI. Keep dispatch final-only. Nova's three misses were “Redis Cash”, “Radish Cache” and “Kikora”. The one-time key was entered privately and discarded. No profile credential was installed.
+
+**Reproduce from the plugin root.** Use a new private directory for each run. The helper Python needs the plugin dependencies, tokenizers and websockets. Local scoring needs Node and eSpeak NG. Model execution uses the existing Nemotron environment. The Nova command is optional, requires a private Terminal and incurs API usage. The controls use the original local P5.1 and P5.1l manifests adjacent to the run directory, with the duplicated warm-up entry removed. No control recordings ship in this repository.
+
+```sh
+mkdir -p .review
+run=$(mktemp -d .review/bias.XXXXXX)
+mlx="$HOME/.hermes/voice/nemotron/env/bin/python"
+"$HERMES_PYTHON" -m experiments.acoustic_bias prepare "$run"
+"$mlx" -m experiments.acoustic_bias local "$run" dev base 0+1.6 0.45+1.6 0.8+2.4 names:0.8+4 > "$run/dev.jsonl"
+"$mlx" -m experiments.acoustic_bias local "$run" test base 0+1.6 0.8+2.4 names:0.8+4 > "$run/test.jsonl"
+"$mlx" -m experiments.acoustic_bias paced "$run" fresh base names:0.8+4 > "$run/fresh.jsonl"
+"$mlx" -m experiments.acoustic_bias paced "$run" test base names:0.8+4 > "$run/paired.jsonl"
+"$HERMES_PYTHON" -m experiments.acoustic_score "$run"/{dev,test,fresh,paired}.jsonl
+"$HERMES_PYTHON" -m experiments.acoustic_cloud "$run"
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.
