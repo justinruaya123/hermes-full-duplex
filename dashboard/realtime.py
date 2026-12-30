@@ -19,11 +19,13 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 if __package__:
-    from . import plugin_api as api
+    from . import plugin_api as api, pronunciation
 else:
     import plugin_api as api
+    import pronunciation
 
 
+english_phones = None
 HOME = Path.home() / ".hermes"
 DATA = Path.home() / "Library/Application Support/Hermes/plugin-files/data/hermes-full-duplex"
 HEADER = struct.Struct("!IIB")
@@ -168,6 +170,7 @@ async def session(ws, key):
         return await ws.close(1008)
 
     turn_id = None
+    spelling = None
     pending = set()
     warming = None
     voice = MacVoice() if MAC_LIB.is_dir() else None
@@ -191,8 +194,17 @@ async def session(ws, key):
         except ConnectionClosed:
             pass
 
+    async def recognize(packet, pcm):
+        result = await api.feed_packet(packet, pcm)
+        text = result.get("text" if packet.end else "partial")
+        if spelling and text:
+            corrected = spelling.correct(text)
+            if corrected != text:
+                result["spelling"] = corrected
+        return result
+
     async def dispatch(action, data, index):
-        nonlocal turn_id, warming, voice, playback
+        nonlocal turn_id, warming, voice, playback, spelling
         if action == "session.open" and data.get("profile") == "default":
             status = await asyncio.to_thread(ready)
             if playback is not None:
@@ -214,8 +226,11 @@ async def session(ws, key):
                 warming = asyncio.create_task(asyncio.to_thread(warm_imports, data.get("predictive") is True))
             return result
         if action == "turn.start" and data.get("asr") == "nemotron":
-            result = await api.start(api.Start(**data))
+            request = api.Start(**data)
+            result = await api.start(request)
             turn_id = result["id"]
+            spelling = (pronunciation.Spellings(request.terms, english_phones)
+                        if request.terms and english_phones else None)
             return result
         if action == "response.create":
             question = api.Question(**data)
@@ -263,7 +278,7 @@ async def session(ws, key):
                     break
                 packet = api.Packet(id=turn_id, sequence=sequence, end=bool(end), audio="")
                 decoding = asyncio.create_task(
-                    respond(index, api.feed_packet(packet, frame[HEADER.size:]))
+                    respond(index, recognize(packet, frame[HEADER.size:]))
                 )
                 if end:
                     turn_id = None
@@ -308,6 +323,7 @@ async def listen(key):
 
 
 async def main():
+    global english_phones
     from dotenv import load_dotenv
 
     os.umask(0o077)
@@ -325,6 +341,7 @@ async def main():
         # A transient config/import error can be retried by session.warm.
         with suppress(Exception):
             await asyncio.to_thread(api.require_enabled)
+            english_phones = await asyncio.to_thread(pronunciation.load_english)
             await asyncio.to_thread(warm_imports)
         await server.serve_forever()
 

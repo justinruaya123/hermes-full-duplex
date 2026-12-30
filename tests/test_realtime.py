@@ -156,6 +156,27 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(json.loads(await ws.recv())["id"], 5)
             await ws.close()
 
+    async def test_local_phonetics_keeps_raw_words_and_expires_with_the_turn(self):
+        stream = AsyncMock()
+        stream.started = True
+        stream.reference = [1]
+        stream.pause = {}
+        stream.feed.side_effect = ["Bok Choi", "Bok Choi.", "Bok Choi."]
+        phones = lambda word: tuple("choy" if word == "choi" else word)
+        with patch.object(api, "Nemotron", return_value=stream), \
+                patch.object(realtime, "english_phones", phones):
+            ws = await self.dial()
+            await self.call(ws, "turn.start", {"asr": "nemotron", "terms": ["Bok", "Choy"]})
+            for i, field in enumerate(["partial", "text"]):
+                await ws.send(struct.pack("!IIB", 2 + i, i, i) + bytes(512))
+                result = json.loads(await ws.recv())["data"]
+                self.assertEqual(result[field], "Bok Choi" + "." * i)
+                self.assertEqual(result["spelling"], "Bok Choy" + "." * i)
+            await self.call(ws, "turn.start", {"asr": "nemotron"})
+            await ws.send(struct.pack("!IIB", 6, 0, 1) + bytes(512))
+            self.assertNotIn("spelling", json.loads(await ws.recv())["data"])
+            await ws.close()
+
     async def test_local_exchange_and_terms_with_no_gateway(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

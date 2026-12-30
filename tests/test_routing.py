@@ -39,6 +39,24 @@ class Routing(unittest.TestCase):
             self.assertFalse({"OtherProject", "PrivateCloud"} & set(terms))
             self.assertLessEqual(len(terms), 12)
 
+    def test_saved_terms_rank_confirmed_answers_above_unconfirmed_speech(self):
+        from persistence.conversation.sessions import NewSession
+        from persistence.conversation.messages import NewMessage
+        from persistence_assembly import open_persistence, profile_scope
+
+        with TemporaryDirectory() as folder, patch.object(api, "owner", return_value=Path(folder)):
+            with open_persistence(profile_scope(home=Path(folder))) as store:
+                store.sessions.create(NewSession(session_id="a", source="local"))
+                for _ in range(3):
+                    store.messages.append("a", NewMessage(role="user", content="The Beats and Nemotran."))
+                store.messages.append("a", NewMessage(role="assistant", content=(
+                    "The **Beets** and Radishes are ready. Use Nemotron with Parakeet. "
+                    "Password: SensitiveValue. See `NotAName` or https://Secret.example.")))
+            found = api.chat_terms(api.TermRequest(profile="default", chat="a"))
+            self.assertTrue({"Beets", "Radishes", "Nemotron", "Parakeet"} <= set(found["confirmed"]))
+            self.assertFalse({"Beats", "Nemotran"} & set(found["confirmed"]))
+            self.assertFalse({"Use", "The", "SensitiveValue", "NotAName"} & set(found["terms"]))
+
     def test_native_route_never_uses_model_generated_task_arguments(self):
         client = Mock()
         question = api.Question(provider="test", model="fast", native=True,

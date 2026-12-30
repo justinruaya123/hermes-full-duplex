@@ -1487,3 +1487,100 @@ test('a short speaker match quiets playback provisionally and resumes after a no
   assert.equal(voice.player.volume,1)
   assert.deepEqual([sent,requests,calls],[[],[],[]])
 })
+
+test('a final Hermes answer teaches the next Nemotron turn without reinforcing the first ASR guess',async t=>{
+  const {voice,event,app,sent}=fixture()
+  t.after(()=>app.stop())
+  voice.prefs.hints=true
+  voice.speak=async(_,rev,note)=>note?.delivered()
+  await voice.answer('Check Beats and Radishes in this project.',0)
+  event('message.start',{turn_id:'a'})
+  event('message.interim',{text:'Maybe WrongSpelling.'})
+  event('message.complete',{turn_id:'a',text:'The list has **Beets**, Radishes and Bok Choy.'})
+  const requests=[]
+  voice.live={close(){},request:async(path,data)=>{
+    requests.push([path,data])
+    if(path==='/start')return {id:'n'}
+    return data.end?{text:'Swap beats and radishes.',spelling:'Swap Beets and radishes.'}:
+      {partial:'Swap beats and radishes',spelling:'Swap Beets and radishes',verified:true}
+  }}
+  const turn={rev:0,sequence:0,candidate:true}
+  await voice.send(turn,[new Int16Array(512)],false)
+  const terms=requests[0][1].terms
+  assert.ok(terms.includes('Beets') && terms.includes('Bok') && terms.includes('Choy'))
+  for (const token of ['Beats','The','WrongSpelling']) assert.ok(!terms.includes(token))
+  assert.equal(voice.transcript.user,'Swap Beets and Radishes')
+  assert.equal(sent.length,1)
+  await voice.send(turn,[new Int16Array(512)],true)
+  assert.deepEqual(sent.at(-1),['a','Swap Beets and Radishes.'])
+  assert.deepEqual(requests.map(([path])=>path),['/start','/chunk','/chunk'])
+})
+
+test('a result in another chat never trains the active microphone, even in the same folder',async t=>{
+  const {voice,app,state,ctx,event}=fixture()
+  t.after(()=>app.stop())
+  voice.prefs.hints=true
+  voice.speak=async(_,rev,note)=>note?.delivered()
+  ctx.rest=async()=>({terms:[],text:'Here is the update.'})
+  event('message.complete',{text:'Project AlphaNebula is ready.'})
+  assert.ok(voice.speechTerms().includes('AlphaNebula'))
+  Object.assign(state,{focusedSessionId:'live-b',focusedStoredSessionId:'b'})
+  app.follow()
+  event('message.complete',{text:'The FalconProject is ready.'})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(app.voice.speechTerms(),[])
+})
+
+test('only explicit spelling and final answers can promote novel local terms, with a bounded budget',async t=>{
+  const {voice,app,ctx,event}=fixture()
+  t.after(()=>app.stop())
+  Object.assign(voice.prefs,{hints:true,native:true})
+  voice.speak=async(_,rev,note)=>note?.delivered()
+  ctx.rest=async()=>({text:'Okay.'})
+  await voice.answer('Is it Nemotran?',0)
+  assert.ok(!voice.speechTerms().includes('Nemotran'))
+  await voice.answer('It is spelled Nemotron.',0)
+  assert.ok(voice.speechTerms().includes('Nemotron'))
+  event('message.complete',{text:'See https://HiddenHost and me@SecretCloud.com or `DontLearnMe`.'})
+  assert.ok(!voice.speechTerms().some(w=>/Hidden|Cloud|DontLearn/.test(w)))
+  voice.localTerms=Array.from({length:12},(_,i)=>'Project'+i)
+  assert.equal(voice.speechTerms().length,12)
+  voice.prefs.hints=false
+  assert.deepEqual(voice.speechTerms(),[])
+})
+
+test('confirmed names outrank sentence openers and punctuation, including split abbreviations',()=>{
+  const {Vocabulary}=Function(source+'\nreturn {Vocabulary}')()
+  const v=new Vocabulary()
+  v.learn('a','Sounds good. Check **Bok Choy** with **UI Pro Max**. Did it work?')
+  const terms=v.get('a')
+  assert.ok(terms.includes('UI'))
+  assert.ok(!terms.includes('Sounds') && !terms.includes('Did'))
+  assert.equal(v.correct('a','Use UIPro Max.',[],true),'Use UI Pro Max.')
+  assert.equal(v.correct('a','Visit UIPro.io and UIPro@example.com.',[],true),'Visit UIPro.io and UIPro@example.com.')
+})
+
+test('a literal spelling correction is never rewritten by an older near match',async t=>{
+  const {voice,app}=fixture()
+  t.after(()=>app.stop())
+  voice.prefs.hints=true
+  voice.localTerms=['Nemotran']
+  voice.live={close(){},request:async path=>path==='/start'?{id:'n'}:
+    {text:'It is spelled Nemotron.',spelling:'It is spelled Nemotran.'}}
+  let heard
+  voice.answer=text=>heard=text
+  await voice.send({sequence:0,rev:0},[new Int16Array(512)],true)
+  assert.equal(heard,'It is spelled Nemotron.')
+})
+
+test('newly confirmed spellings displace earlier guesses and stay private to the recognizer',async t=>{
+  const {voice,app,ctx,calls}=fixture()
+  t.after(()=>app.stop())
+  voice.prefs.hints=true
+  voice.speak=async(_,rev,note)=>note?.delivered()
+  voice.localTerms=['PrivateProjectWord']
+  voice.learnAnswer('Try Deepgram with **Nemotron**.')
+  await voice.answer('What color is a banana?',0)
+  assert.ok(!JSON.stringify(calls).includes('PrivateProjectWord'))
+  assert.ok(voice.speechTerms().includes('Nemotron'))
+})

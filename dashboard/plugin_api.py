@@ -864,7 +864,9 @@ class Turn:
 async def start(request: Start):
     if len(turns) >= 4 or any(t.owner == owner() for t in turns.values()):
         raise HTTPException(409, "Finish the active voice turn first.")
-    if any(not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9]{2,23}", t) for t in request.terms):
+    if any(not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9]{2,23}", t)
+           and not (request.asr == "nemotron" and re.fullmatch(r"[A-Z]{2}", t))
+           for t in request.terms):
         raise HTTPException(422, "Invalid speech hint.")
     if request.asr != "nemotron" and voice_path().exists():
         raise HTTPException(409, "Use Nemotron or delete Voice ID first.")
@@ -1252,18 +1254,34 @@ def chat_terms(request: TermRequest):
         chat = store.sessions.get(request.chat)
         if not chat or chat.source != "local":
             return {"terms": []}
-        rows = store.messages.read_transcript(request.chat, TranscriptRead(latest=True, limit=10))
-    counts = {}
+        rows = store.messages.read_transcript(request.chat, TranscriptRead(latest=True, limit=64))
+    counts, confirmed, seen = {}, set(), set()
     for row in reversed(rows):
-        if row.role not in {"assistant", "user"} or row.display_kind or not isinstance(row.content, str):
+        if (row.role not in {"assistant", "user"} or row.display_kind not in (None, "", "message")
+                or not isinstance(row.content, str) or getattr(row, "tool_calls", None)):
             continue
-        for token in row.content[:2000].split():
-            word = token.strip(".,:;!?()[]*'`“”")
-            if (re.fullmatch(r"[A-Za-z][a-zA-Z0-9]{2,23}", word)
-                    and re.search(r"[A-Z0-9]", word)
-                    and not re.search(r"token|secret|password|apikey|\d{5}", word, re.I)):
-                counts[word] = counts.get(word, 0) + 1
-    return {"terms": sorted(counts, key=counts.get, reverse=True)[:12],
+        text = re.sub(r"```[\s\S]*?(?:```|$)|`[^`]*`", " ", row.content[:2000])
+        text = re.sub(r"(?i)\b(?:token|api[_-]?key|secret|password|bearer)\b[ :=]+\S+", " ", text)
+        if text in seen:
+            continue
+        seen.add(text)
+        for token in dict.fromkeys(text.split()):
+            word = token.strip(".,:;!?()[]*'\"“”")
+            if (not re.fullmatch(r"[A-Za-z][a-zA-Z0-9]{2,23}|[A-Z]{2}", word)
+                    or not re.search(r"[A-Z0-9]", word)
+                    or re.search(r"token|secret|password|apikey|\d{5}", word, re.I)
+                    or word.lower() in {"the", "and", "this", "that", "for", "with", "can", "you",
+                                        "use", "how", "what", "yes", "your", "here", "now", "please",
+                                        "make", "let", "try", "see", "have", "from", "are", "will",
+                                        "did", "talk", "sounds", "good", "checked", "there", "swapped",
+                                        "change", "would", "could", "check", "where", "just", "which",
+                                        "do", "it", "or", "in", "to", "on", "no", "an", "is", "at"}):
+                continue
+            counts[word] = counts.get(word, 0) + 1
+            if row.role == "assistant" or re.search(r"\bspelled +" + word + r"\b", text, re.I):
+                confirmed.add(word)
+    terms = sorted(counts, key=lambda w: (w in confirmed, counts[w], w.isupper()), reverse=True)[:12]
+    return {"terms": terms, "confirmed": [w for w in terms if w in confirmed],
             "title": (chat.title or "")[:64]}
 
 

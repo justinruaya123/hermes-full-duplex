@@ -81,7 +81,10 @@ flowchart TD
     Local --> Verify{"Local speaker and addressee check"}
     Verify -->|Unknown| Hold
     Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
-    Terms["Scoped project vocabulary"] -.-> ASR
+    Answer["Selected chat's public replies and explicit spellings"] --> Terms["Up to 12 local terms"]
+    Terms -.-> Names["Compare English pronunciations in the helper"]
+    ASR -.->|Nemotron text| Names
+    Names -.->|Optional supported spelling| Partial
     Window["Choose the next Nemotron window from decoder time per second of audio"] -.-> ASR
     ASR -.->|Cancel mid-turn| Clear["Discard the Nemotron stream"]
     Clear -->|Reset acknowledged| Ready["Reuse only the loaded weights"]
@@ -474,6 +477,10 @@ Serialize device actions across chats and workers. Do not transfer a desktop gra
 **Turn ownership.** A local onset can quiet playback before the network replies. Apply revisions only to the current turn. Accumulate final segments and treat [endpointing](https://developers.deepgram.com/docs/endpointing) as a pause signal. Only a locally accepted turn can enter conversation. Never let a hint, partial or endpoint authorize work.
 
 **Vocabulary.** Snapshot up to 12 recent, distinctive terms per turn. Prefer corrections, repeated names, acronyms and code identifiers from committed user speech and confirmed playback in this profile and project. Age out old candidates, deduplicate case variants and reset on request. Fall back to chat scope when the project is unknown. Never learn from speculative text, unplayed tails, URLs, secrets, screen or raw files. Avoid self-reinforcement by testing agent-only terms against similar sounding ordinary words. Do not append a glossary to each model prompt.
+
+**D9 and R43 · P5.1n.** Nemotron’s installed MLX stream exposes language and attention windows. It returns one text hypothesis. Leave that decoder unchanged. On activation, read at most 64 recent rows asynchronously, skip tool results and repeated text, and prioritize public answer spellings and explicit user spellings. During Live, a final answer in the selected chat can refresh the next turn directly. A background announcement belonging to another chat cannot. Keep recent local terms keyed to connection, profile, project and chat. Clear them independently of saved history.
+
+Carry at most 12 terms in the existing start event. With eSpeak NG available, compare word pronunciations locally against that turn's terms. Ignore stress and account for voiced and unvoiced sounds such as the endings of “beads” and “beets”. Require a separate nearby term for single-word substitutions, reject collisions and protect commands, numbers and addresses. A split name can stand on its own if the complete pronunciation matches uniquely. Return supported spelling alongside the original text. Echo and stop controls inspect raw words. Only a settled turn may be submitted. No additional model call, glossary prompt, web lookup or audio replay. This estimates pronunciation from decoded text and cannot recover arbitrary missing sounds.
 
 **P5.1m short edits.** With local correction enabled, keep a matching “change that to” partial for this utterance only. Two short misrecognitions (“chin to” and “change standard”) may be repaired with a matching partial or a recent retry. “Chin to” can also use a preceding edit and a target mentioned in the same voice history. Keep the final noun, article if present and punctuation. Leave unsupported guesses alone. This is a bounded text correction with no inference or extra chat lookup.
 

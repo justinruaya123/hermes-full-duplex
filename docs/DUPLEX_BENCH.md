@@ -176,6 +176,22 @@ All six normalized transcripts matched. Larger chunks can delay first captions. 
 - **Local recognition.** With a temporary synthetic Samantha enrollment, “Stop” had eight voiced 32 ms frames. It missed the ordinary twelve-frame gate. The playback-only check accepted the command and rejected Daniel and Karen saying “Stop”. With packetized audio including 320 ms of leading silence, ducking became eligible after 960 ms of audio. The ordinary path recognized “Stop task” and “change that to a vegetable”, with “Uh” rendered as “Ah”. The skill name appeared as “UIPro Max”. An isolated comparison of longer clips at the ordinary verification threshold also accepted Karen saying “Stop talking” and “Change that to vegetable”. Speaker matching remains fallible. No operator recording or enrollment change.
 - **Still open.** Measure actual speech onset to quiet, actual interruption of a native foreground turn, accepted steering during a running job and delivery over the Mac speakers. Verify the enrolled speaker and competing speech separately.
 
+### P5.1n · Chat vocabulary and pronunciation
+
+On the M2 Air, macOS Samantha, Daniel and Karen generated 15 English sentences each for development and another 12 each for a follow-up. A local Nemotron MLX worker received 16 kHz PCM in 160 ms packets. The prior renderer and the new helper plus renderer scored identical decoded words with supplied topic lists capped at twelve. These lists represented known chat terms, so the table measures the correction pass under relevant context. It does not measure automatic learning success or recognition of the enrolled speaker.
+
+| Speech | Reference words | Prior errors | Updated errors | Fully correct clips before and after |
+|---|---:|---:|---:|---:|
+| Synthetic development, 45 clips | 240 | 47 | 40 | 17 → 22 |
+| Synthetic follow-up, 36 clips | 252 | 22 | 20 | 20 → 22 |
+| Existing Full-Duplex-Bench control transcripts, 36 clips | 267 | 21 | 21 | 23 → 23 |
+
+Word scoring ignores punctuation and case. The changes included “beads and radishes” becoming “Beets and Radishes” and “Bokchoi and broccoli” becoming “Bok Choy and Broccoli”. “Bag Choi” was only partially fixed to “Bag Choy”. The control transcripts used the prior fixed small-window output. The sample is too small to bound general error rates or Taglish performance.
+
+**Overhead.** Across 486 in-process measurements, median per-turn pronunciation index setup was 0.147 ms and the first hypothesis check took 0.013 ms median, 0.102 ms p95. Existing and updated renderer p95 across 5,160 caption passes was 0.030 and 0.031 ms respectively. An independent paced comparison used the same six short clips with temporary synthetic enrollment, Smart Turn, predictive listening, concurrent Heart preparation and loopback transport. First words from onset measured 760 versus 763.5 ms median. Endpoint to transcript measured 49 versus 46 ms. All six transcripts matched. This is a small timing control without physical playback or a talker request.
+
+**Installed check.** The running helper returned twelve terms for Voice test setup, including Bok, Choy, Kale and Cauliflower. It accepted the vocabulary on a Voice ID turn and released it without microphone input. Renderer tests cover native answer injection, rejected unconfirmed guesses, literal spelling corrections and isolation across chats sharing a folder. Verify acoustic results with the enrolled speaker separately.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

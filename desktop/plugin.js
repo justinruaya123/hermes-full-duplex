@@ -1,22 +1,35 @@
 import { Button, COMPOSER_AREAS, CHAT_OVERLAY_AREA, useChatOverlay, host, useValue } from '@hermes/plugin-sdk'
 import { createElement as h, useEffect, useState } from 'react'
 
-// Terms stay in this renderer. A profile or workspace name never enters the hints.
+// Nemotron hints stay local. Only Deepgram has an opt-in cloud vocabulary.
 const soundKey=s=>s.toLowerCase().replace(/\s+/g,'').replace(/([aeiou])[aeiou]+/g,'$1')
 const letters={ay:'a',bee:'b',cee:'c',dee:'d',ef:'f',gee:'g',aitch:'h',jay:'j',kay:'k',
     el:'l',em:'m',en:'n',oh:'o',pee:'p',cue:'q',ar:'r',ess:'s',tee:'t',vee:'v',ex:'x',zee:'z'}
 const spell=phrase=>phrase.toLowerCase().split(/\s+/).map(w=>w.length===1?w:letters[w] || '-').join('')
 
+const explicitSpelling=/\b(?:spelled|spell it|spelling is) ([a-z][a-z0-9]{2,23})[.!]?$/i
+
+function uniqueTerms(recent,stored=[]) {
+  const words=new Map()
+  for (const word of [...recent,...stored]) {
+    const key=word.toLowerCase()
+    if (!words.has(key)) words.set(key,word)
+    if (words.size===12) break
+  }
+  return [...words.values()]
+}
+
 class Vocabulary {
   scopes = new Map()
-  learn(scope, text) {
+  learn(scope, text, mentioned='') {
     const turns = this.scopes.get(scope) ?? []
     const terms = []
-    for (const token of text.split(/\s+/)) {
-      const word = token.replace(/^[("'“]+|[).,!?"”]+$/g, '')
-      if (!/^[A-Za-z][A-Za-z0-9]{2,23}$/.test(word)) continue
-      if (/^(Use|The|This|For|With|What|You|Can|Make|Are|And|That|How|Let|Yes|Here|Your|Now|Please|From|When|Will|Have|Was|But|Just|Its|Okay|Try|Start|Stop|Wait|Ang|Mga|Yung)$/i.test(word)) continue
-      if (/[A-Z0-9]/.test(word) && !/\d{5}|token|secret|password|apikey/i.test(word)) {
+    const prior=new Set(mentioned.toLowerCase().match(/\b[a-z]{5,24}\b/g))
+    for (const token of text.replace(/`[^`]*`/g,' ').split(/\s+/)) {
+      const word = token.replace(/^[*("'“]+|[*).,!?"”]+$/g, '')
+      if (!/^(?:[A-Za-z][A-Za-z0-9]{2,23}|[A-Z]{2})$/.test(word)) continue
+      if (/^(Use|The|This|For|With|What|You|Can|Make|Are|And|That|How|Let|Yes|Here|Your|Now|Please|From|When|Will|Have|Was|But|Just|Its|Okay|Try|Start|Stop|Wait|Ang|Mga|Yung|See|Change|Swap|Check|Could|Would|Should|Which|About|There|These|Those|Using|After|Before|Where|Every|While|Other|Their|Think|Did|Talk|Sounds|Good|Checked|Swapped|Do|It|Or|In|To|On|No|An|Is|At)$/i.test(word)) continue
+      if ((/[A-Z0-9]/.test(word) || prior.has(word)) && !/\d{5}|token|secret|password|apikey/i.test(word)) {
         terms.push(word)
       }
     }
@@ -38,6 +51,7 @@ class Vocabulary {
       .slice(0,12).map(x => x.word)
   }
   correct(scope, text, context=[], final=false) {
+    if (explicitSpelling.test(text)) return text
     if (final) text=text.replace(/^(can you|could we|could you|how do we|what is|make a)\s+\1(?=\s)/i,'$1')
     // Only an explicit definition question can introduce an unknown spelling.
     text=text.replace(/\b(what (?:does|do|is) )([a-z]+(?: [a-z]+){2,4}?)(?= (?:stand for|mean)\b)/i,
@@ -47,7 +61,7 @@ class Vocabulary {
       })
     // Re-evaluate each hypothesis from scratch. Never match links, names in
     // addresses, or two competing spellings. Keep original punctuation.
-    const words = [...new Set([...context,...this.get(scope)])]
+    const words = uniqueTerms(this.get(scope),context)
     if (!words.length) return text
     const tokens = text.split(/(\s+)/)
     for (let i=0; i<tokens.length; i+=2) {
@@ -60,6 +74,11 @@ class Vocabulary {
         if (exact) {
           if (i!==j && words.some(w=>w!==exact && soundKey(w)===soundKey(exact))) break
           tokens.splice(i,j-i+1,exact+match[2])
+          break
+        }
+        if (i===j && /^[A-Z]{2}[A-Z][a-z]+$/.test(match[1]) &&
+            words.includes(match[1].slice(0,2)) && words.includes(match[1].slice(2))) {
+          tokens[i] = match[1].slice(0,2)+' '+match[1].slice(2)+match[2]
           break
         }
         if (j===i && joined.length>=7 && /^[a-z]+$/.test(joined)) {
@@ -86,7 +105,7 @@ class Vocabulary {
 // Reconcile a split name with a unique spelling in scoped vocabulary or the public answer.
 // Keep the original whenever more than one plausible spelling survives.
 function refineTranscript(words,answer) {
-  if (words.length>600 || answer.length>600) return words
+  if (words.length>600 || answer.length>600 || explicitSpelling.test(words)) return words
   const terms=[...new Set(answer.match(/\b(?:[A-Z]{3,5}|[A-Z][a-zA-Z]{5,23})\b/g) || [])]
   const parts=words.split(/(\s+)/)
   for (let i=0;i<parts.length && terms.length;i+=2) {
@@ -535,14 +554,37 @@ class Voice {
     if (this.live) return this.live.request(path,body,onPreview)
     return this.ctx.rest(path, {method:'POST', body, timeoutMs:40000})
   }
+  get termScope() {
+    return this.gated && this.desk ? this.owner.key : this.owner.scope
+  }
+  speechTerms() {
+    if (!this.prefs.hints) return []
+    const recent=this.vocabulary.get(this.termScope)
+    if (!this.gated) return recent.filter(word=>word.length>=3)
+    return uniqueTerms(recent,this.localTerms)
+  }
+  learnAnswer(text) {
+    if (!this.gated || !this.prefs.hints || !this.current()) return
+    const last=this.history.findLast(m=>m.role==='user')
+    this.vocabulary.learn(this.termScope,publicUpdate(text),last?.content)
+  }
+  learnRequest(text) {
+    if (this.gated && this.desk) {
+      // One recognition guess is not a spelling authority.
+      const name=text.match(explicitSpelling)?.[1]
+      if (name && this.prefs.hints) this.vocabulary.learn(this.termScope,name,name)
+    } else if (this.prefs.asr!=='deepgram' || this.prefs.hints) {
+      this.vocabulary.learn(this.termScope,text)
+    }
+  }
   loadTerms() {
     if (this.gated && this.prefs.hints && this.owner.stored) {
-      this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({terms,title})=>{
-        if (!this.current()) return
-        this.localTerms = terms
+      this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({confirmed,terms,title})=>{
+        if (!this.current() || this.termsEpoch) return
+        this.localTerms = confirmed || terms
         const turn=this.turn
         if (turn?.raw && !turn.candidate && this.current(turn.rev)) {
-          turn.caption=this.vocabulary.correct(this.owner.scope,turn.raw,terms)
+          turn.caption=this.vocabulary.correct(this.termScope,turn.raw,this.localTerms)
           this.preview(turn.caption)
           this.show({state:this.phase,caption:turn.caption})
         }
@@ -829,7 +871,8 @@ class Voice {
     if (!this.current()) return
     if (turn.sequence === 0) {
       if (!this.current(turn.rev)) return
-      const terms = !this.gated && this.prefs.hints ? this.vocabulary.get(this.owner.scope) : []
+      const terms = this.speechTerms()
+      turn.termsEpoch = this.termsEpoch
       // Retry only an explicitly refused start. Never replay an audio packet.
       for (let attempt = 0; ; attempt++) {
         if (!this.current(turn.rev)) return
@@ -858,7 +901,9 @@ class Voice {
     const raw=data[key]?.trim() || ''
     if (this.gated && data[key] && this.prefs.hints !== false) {
       if (!end) turn.raw=data[key]
-      data[key] = this.vocabulary.correct(this.owner.scope, data[key], this.localTerms, end && !turn.preview)
+      const allow=turn.termsEpoch===this.termsEpoch && !explicitSpelling.test(raw)
+      const caption=allow && data.spelling || raw
+      data[key] = this.vocabulary.correct(this.termScope,caption,this.localTerms,end && !turn.preview)
     }
     if (!end && this.turn === turn && this.prefs.semantic && Number.isInteger(data.quiet)) {
       turn.pause = {at:turn.offset+frames.length,quiet:data.quiet,complete:data.complete}
@@ -985,7 +1030,10 @@ class Voice {
         this.show({state:'Listening',caption:this.hint})
         return
       }
-      if (hint || decision==='answer') this.history=[...this.history.slice(-6),{role:'user',content:text}]
+      if (hint || decision==='answer') {
+        this.learnRequest(text)
+        this.history=[...this.history.slice(-6),{role:'user',content:text}]
+      }
       native.timings.record(timing,correcting?'change':'chat')
       const line=cue?.played ? null : receiptLine(text,move,correcting || decision==='answer',this.lastAck)
       if (line) this.lastAck=line
@@ -1014,7 +1062,7 @@ class Voice {
     this.preview(text)
     this.show({state:'Replying…',caption:text})
     this.history = [...this.history.slice(-6), {role:'user',content:text}]
-    if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
+    this.learnRequest(text)
     const task = job ?
       {state:job.state, finding:job.finding || '', result:(job.result || '').slice(0,1500)} : null
     try {
@@ -1201,7 +1249,8 @@ class Voice {
         if (notice?.delivered) notice.delivered()
         else if (notice) notice.announced = true
         if (text) {
-          if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.owner.scope, text)
+          if (this.gated && this.desk) this.learnAnswer(text)
+          else if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.termScope,text)
           this.history.push(message)
         }
         this.player = null
@@ -1649,7 +1698,15 @@ function Settings({ctx, app}) {
     info && (info.status.enrolled || (prefs.asr === 'nemotron' && info.status.speaker)) &&
       h(VoiceID,{ctx,app,status:info.status,key:connection+':'+profile+':'+chat,
         changed:enrolled=>setInfo(old=>old && ({...old,status:{...old.status,enrolled,reenroll:false}}))}),
-    h('div',null,h(Button,{variant:'outline',size:'sm',onClick:()=>app.vocabulary.clear(snapshot().scope)},
+    h('div',null,h(Button,{variant:'outline',size:'sm',onClick:()=>{
+      const owner=snapshot()
+      app.vocabulary.clear(owner.scope)
+      app.vocabulary.clear(owner.key)
+      if (app.voice?.owner.key===owner.key) {
+        app.voice.localTerms=[]
+        app.voice.termsEpoch=(app.voice.termsEpoch || 0)+1
+      }
+    }},
       'Clear project terms')))
 }
 
@@ -1884,6 +1941,7 @@ function nativeDesk(app) {
     const here=app.owner?.key===item.owner.key
     const text=publicUpdate(raw)
     if (text && item.last===text && item.failed===(kind==='failed')) return
+    if (here && kind==='reply' && text) voice.learnAnswer(text)
     if (kind==='progress' && !importantUpdate(text)) {
       item.result=text.slice(0,1500)
       return

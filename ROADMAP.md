@@ -18,6 +18,8 @@
 
 **P5.1m · Installed for trial.** [Concurrent speech, steering and stop controls](docs/DUPLEX_BENCH.md#p51m--concurrent-speech-steering-and-stop-controls). Verify short commands with the enrolled speaker, a second speaker and room echo. Confirm one audible receipt and a public result during a real native steer. Check that a stale stop never reaches a later turn.
 
+**P5.1n · Installed for trial.** [Chat vocabulary and pronunciation](docs/DUPLEX_BENCH.md#p51n--chat-vocabulary-and-pronunciation). Check how quickly a native response improves the next attempt, including mixed-language names, a same-folder chat switch and ordinary homophones. Retain the separate first-caption and finalization measures.
+
 **Keep P2 as the release gate.** The integrated Mac build has the native Talk to Hermes entry, chat routing, Voice ID, Smart Turn and optional predictive listening. The [Mac benchmark](docs/duplex-bench.html) exposed unanswered turns under load. Keep Freefall closed for this work.
 
 | Order | Work | Evidence needed to advance |
