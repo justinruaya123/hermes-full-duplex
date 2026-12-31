@@ -15,7 +15,7 @@ const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]()
 const next=async()=>JSON.parse((await lines.next()).value)
 const {key,port,model,provider,stops,probe}=await next()
 const ctx={files:{readText:async()=>({ok:true,text:JSON.stringify({key,port})})},rest:async()=>{throw Error('REST disabled')}}
-const prefs={asr:'nemotron',voice:'heart',talker:JSON.stringify([provider,model]),native:true,hints:true,predictive:true}
+const prefs={asr:probe?.asr || 'nemotron',voice:'heart',talker:JSON.stringify([provider,model]),native:true,hints:true,predictive:true}
 const app=session(ctx),owner=app.owner=snapshot()
 const now=()=>performance.now()
 let label='warm',at=now(),first=false,final=false,verified=false,playing=false,submitted=false
@@ -28,6 +28,7 @@ voice.stream={getTracks:()=>[]}
 voice.desk=app.desk
 voice.desk.watch(owner)
 const event=(type,payload)=>voice.desk.event({type,session_id:owner.chat,payload})
+voice.phrases=probe?.phrases
 voice.localTerms=probe?.terms || ['Kokoro','Nemotron','Hermes']
 if(probe)voice.answer=async text=>{log('committed',text);voice.show({state:'Listening'})}
 voice.desk.save=()=>{}

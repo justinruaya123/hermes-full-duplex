@@ -50,9 +50,10 @@ class Routing(unittest.TestCase):
                 for _ in range(3):
                     store.messages.append("a", NewMessage(role="user", content="The Beats and Nemotran."))
                 store.messages.append("a", NewMessage(role="assistant", content=(
-                    "The **Beets** and Radishes are ready. Use Nemotron with Parakeet. "
+                    "The **Beets** and Radishes are ready. Use Nemotron with Parakeet. Bok Choy. "
                     "Password: SensitiveValue. See `NotAName` or https://Secret.example.")))
             found = api.chat_terms(api.TermRequest(profile="default", chat="a"))
+            self.assertEqual(found["phrases"], ["Bok Choy"])
             self.assertTrue({"Beets", "Radishes", "Nemotron", "Parakeet"} <= set(found["confirmed"]))
             self.assertFalse({"Beats", "Nemotran"} & set(found["confirmed"]))
             self.assertFalse({"Use", "The", "SensitiveValue", "NotAName"} & set(found["terms"]))

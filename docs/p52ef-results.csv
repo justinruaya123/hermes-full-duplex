@@ -1,0 +1,77 @@
+path,case,revision,partial_ms,commit_ms,cue_ms,matches,targets,transcript
+native,context,before,905,2754,,2,2,Compare Redis Cache and Bok Choy.
+native,letters,before,1254,2459,,1,1,What does MLX stand for?
+native,topic,before,1262,2541,,1,1,How do you use Redis Cache?
+native,split,before,903,2606,,2,2,Compare Deepgram with Freefall
+native,negative,before,1234,2894,,0,0,Count the beads and check the cash price.
+native,pair,before,909,2804,,1,2,Compare Bakhoi with Redis Cache.
+native,spoken,before,908,3487,,2,2,Compare MLX with ASR.
+native,longer,before,910,11354,7026,0,0,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home and worked on the website and called my friend to talk about it."
+native,terms,before,908,3158,,3,3,Compare Kokoro with Nemotron and Hermes.
+native,name,before,1245,2895,,2,2,Use Freefall with Hermes and Paragate.
+native,code,before,1255,2886,,2,2,Please check ASR and MLX.
+native,define,before,1263,2542,,1,1,What does ASR stand for?
+native,othercase,before,907,3221,,0,0,The cash register is next to the bookshelf.
+native,mixed,before,1253,2387,,2,2,Use Freefall with Hermes.
+native,edit,before,1233,2229,,0,0,Change that to a vegetable.
+native,riddles,before,910,5168,,0,0,"In the background, ride three short riddles about fruit use no tools"
+native,weather,before,909,9333,7014,0,0,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home"
+native,tech,before,909,10258,,0,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.
+native,walk,before,912,9832,,0,0,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+native,context,after,913,2764,,2,2,Compare Redis Cache and Bok Choy.
+native,letters,after,1245,2469,,1,1,What does MLX stand for?
+native,topic,after,1282,2564,,1,1,How do you use Redis Cache?
+native,split,after,914,2613,,2,2,Compare Deepgram with Freefall
+native,negative,after,1247,2929,,0,0,Count the beads and check the cash price
+native,pair,after,914,2784,,2,2,Compare Bok Choy with Redis Cache.
+native,spoken,after,912,2580,,2,2,Compare MLX with ASR.
+native,longer,after,915,11367,7027,0,0,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home and worked on the website and called my friend to talk about it."
+native,terms,after,907,3139,,3,3,Compare Kokoro with Nemotron and Hermes.
+native,name,after,1237,2893,,2,2,Use Freefall with Hermes and Paragate.
+native,code,after,1246,2911,,2,2,Please check ASR and MLX.
+native,define,after,1247,2548,,1,1,What does ASR stand for?
+native,othercase,after,903,3209,,0,0,The cash register is next to the bookshelf.
+native,mixed,after,1274,2383,,2,2,Use Freefall with Hermes.
+native,edit,after,1252,2214,,0,0,Change that to a vegetable.
+native,riddles,after,905,5133,,0,0,"In the background, ride three short riddles about fruit use no tools."
+native,weather,after,910,8508,7015,0,0,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home."
+native,tech,after,906,10255,,0,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.
+native,walk,after,908,9834,,0,0,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+realtime,context,before,1041,2853,,2,2,Compare Redis Cache and Bok Choy.
+realtime,letters,before,1056,2551,,1,1,What does MLX stand for?
+realtime,topic,before,1045,2533,,1,1,How do you use Redis Cache?
+realtime,split,before,1041,2720,,2,2,Compare Deepgram with Freefall.
+realtime,negative,before,1005,2995,,0,0,Count the beads and check the cash price.
+realtime,pair,before,1041,2871,,1,2,Compare Bagchoi with Redis Cache.
+realtime,spoken,before,1044,2711,,2,2,Compare MLX with ASR.
+realtime,longer,before,1041,11509,6938,0,0,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it."
+realtime,terms,before,1045,3193,,3,3,Compare Kokoro with Nemotron and Hermes.
+realtime,name,before,1059,3038,,2,2,Use Freefall with Hermes and Perragate.
+realtime,code,before,1049,3041,,2,2,Please check ASR and MLX.
+realtime,define,before,1003,2673,,1,1,What does ASR stand for?
+realtime,othercase,before,796,3363,,0,0,The cash register is next to the bookshelf.
+realtime,mixed,before,1007,2507,,2,2,Use Freefall with Hermes.
+realtime,edit,before,1043,2398,,0,0,Change that to a vegetable.
+realtime,riddles,before,1043,5269,,0,0,"In the background, Ride three short riddles about fruit use no tools."
+realtime,weather,before,1046,8628,6935,0,0,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home."
+realtime,tech,before,1044,10394,,0,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.
+realtime,walk,before,1048,9908,,0,0,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+realtime,context,after,1040,2848,,2,2,Compare Redis Cache and Bok Choy.
+realtime,letters,after,1070,2524,,1,1,What does MLX stand for?
+realtime,topic,after,1037,2526,,1,1,How do you use Redis Cache?
+realtime,split,after,1037,2718,,2,2,Compare Deepgram with Freefall.
+realtime,negative,after,1039,3053,,0,0,Count the beads and check the cash price.
+realtime,pair,after,999,2807,,2,2,Compare Bok Choy with Redis Cache.
+realtime,spoken,after,1038,2700,,2,2,Compare MLX with ASR.
+realtime,longer,after,1039,11488,6935,0,0,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it."
+realtime,terms,after,1037,3165,,3,3,Compare Kokoro with Nemotron and Hermes.
+realtime,name,after,1058,3033,,2,2,Use Freefall with Hermes and Perragate.
+realtime,code,after,1040,3026,,2,2,Please check ASR and MLX.
+realtime,define,after,1062,2704,,1,1,What does ASR stand for?
+realtime,othercase,after,778,3341,,0,0,The cash register is next to the bookshelf.
+realtime,mixed,after,1068,2540,,2,2,Use Freefall with Hermes.
+realtime,edit,after,1039,2384,,0,0,Change that to a vegetable.
+realtime,riddles,after,1039,5272,,0,0,"In the background, Ride three short riddles about fruit use no tools."
+realtime,weather,after,1040,8624,6929,0,0,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home."
+realtime,tech,after,1041,10385,,0,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.
+realtime,walk,after,1044,9889,,0,0,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."

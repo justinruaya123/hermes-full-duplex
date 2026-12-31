@@ -20,10 +20,11 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 if __package__:
-    from . import plugin_api as api, pronunciation
+    from . import plugin_api as api, pronunciation, titan
 else:
     import plugin_api as api
     import pronunciation
+    import titan
 
 
 english_phones = None
@@ -210,7 +211,7 @@ async def session(ws, key):
 async def active_session(ws):
     turn_id = None
     spelling = None
-    cloud = None
+    cloud = remote = None
     pending = set()
     warming = None
     voice = MacVoice() if MAC_LIB.is_dir() else None
@@ -244,7 +245,7 @@ async def active_session(ws):
         return result
 
     async def dispatch(action, data, index):
-        nonlocal turn_id, warming, voice, playback, spelling, cloud
+        nonlocal turn_id, warming, voice, playback, spelling, cloud, remote
         if action == "session.open" and data.get("profile") == "default":
             status = await asyncio.to_thread(ready)
             if playback is not None:
@@ -254,6 +255,15 @@ async def active_session(ws):
                 if not status.get("heart"):
                     raise api.HTTPException(503, "Kokoro Heart is unavailable. Check the local installation.")
                 voice = HeartVoice()
+            if data.get("asr") in titan.MODELS:
+                if not status.get("enrolled"):
+                    raise api.HTTPException(409, "Enroll Voice ID before using SCL-Titan.")
+                try:
+                    remote = titan.configured(data["asr"])
+                    await remote.connect()
+                except Exception:
+                    raise api.HTTPException(503, "SCL-Titan unavailable. Check the tunnel and selected worker.") from None
+                status["remote"] = remote.name
             if data.get("asr") == "deepgram":
                 key = await asyncio.to_thread(api.live_deepgram_key)
                 if not key:
@@ -269,19 +279,19 @@ async def active_session(ws):
             return {}
         await asyncio.to_thread(api.require_enabled)
         if action == "session.warm":
-            result = {} if cloud else await api.warm()
+            result = {} if cloud or remote else await api.warm()
             if warming is None:
                 warming = asyncio.create_task(asyncio.to_thread(warm_imports, data.get("predictive") is True))
             return result
         if action == "turn.start":
             request = api.Start(**data)
-            expected = "deepgram" if cloud else "nemotron"
+            expected = remote.name if remote else "deepgram" if cloud else "nemotron"
             if request.asr != expected:
                 raise api.HTTPException(409, "Reopen Live to change recognizers.")
             if cloud and data.get("scope") != cloud.scope:
                 await cloud.close()
                 cloud.scope = data.get("scope")
-            result = await api.start_turn(request, cloud)
+            result = await api.start_turn(request, cloud, remote)
             turn_id = result["id"]
             spelling = (pronunciation.Spellings(request.terms, english_phones)
                         if not cloud and request.terms and english_phones else None)
@@ -360,6 +370,8 @@ async def active_session(ws):
         if decoding:
             await asyncio.gather(decoding, return_exceptions=True)
         await release()
+        if remote:
+            await remote.close()
         if cloud:
             await cloud.close()
         if warming:

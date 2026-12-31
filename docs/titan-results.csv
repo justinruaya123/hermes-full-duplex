@@ -1,0 +1,25 @@
+model,case,partial_poll_ms,flush_ms,transcript,exact
+titan-unified,banana,1441,85,"What color is a ripe banana, just the color?",1
+titan-unified,context,1441,108,Compare rediscash and bokchoy.,0
+titan-unified,pair,1443,147,Compare Bok Choy with rediscash,0
+titan-unified,negative,1441,103,Count the beads and check the cash price.,0
+titan-unified,edit,1442,74,Change that to a vegetable,1
+titan-unified,spoken,1442,160,Compare MLX with ASR.,1
+titan-eou,banana,961,74,what color is a ripe banana just the color,1
+titan-eou,context,963,148,compare rediscash and bok choy,0
+titan-eou,pair,961,170,compare bog choy with rediscash,0
+titan-eou,negative,963,154,count the beats and check the cash price,1
+titan-eou,edit,963,98,change that to a vegetable,1
+titan-eou,spoken,962,175,compare m lx with asr,0
+titan-whisper,banana,1281,157,What color is a ripe banana? Just the color.,1
+titan-whisper,context,963,144,Compare Rediscash and bok choy,0
+titan-whisper,pair,1121,136,Compare bok choy with redisk cash.,0
+titan-whisper,negative,961,177,Count the beats and check the cash price.,1
+titan-whisper,edit,962,207,change that to a vegetable,1
+titan-whisper,spoken,1122,169,Compare MLX with ASR.,1
+titan-nemotron,banana,1123,77,What color is a ripe banana?  Just the color,1
+titan-nemotron,context,1121,150,Compare rediscash and back choi.,0
+titan-nemotron,pair,1282,72,Compare Bakhoi with Redis Cash,0
+titan-nemotron,negative,1122,232,Count the beats and check the cash price.,1
+titan-nemotron,edit,1282,68,Change that to a vegetable,1
+titan-nemotron,spoken,1122,103,Compare MLX with ASR.,1

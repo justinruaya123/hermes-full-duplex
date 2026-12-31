@@ -38,24 +38,30 @@ def project_terms(prompt):
     """Only a small comma-separated vocabulary is accepted as an ASR prompt."""
     if not isinstance(prompt, str) or len(prompt) > 312:
         raise ValueError
-    terms = [word.strip() for word in prompt.split(",")] if prompt else []
+    entries = [word.strip() for word in prompt.split(",")] if prompt else []
+    phrases = [entry for entry in entries if " " in entry]
+    terms = [word for entry in entries for word in entry.split(" ")]
+    if phrases != api.acoustic_phrases(terms, phrases):
+        raise ValueError
     if len(terms) > 12 or any(
         not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{2,23}|[A-Z]{2}", word)
         or re.search(r"token|secret|password|apikey|\d{5}", word, re.I) for word in terms
     ):
         raise ValueError
-    return list(dict.fromkeys(terms))
+    return list(dict.fromkeys(terms)), phrases
 
 
 class Speech:
     """Shared implementations, fresh recognition state and provider cache per caller."""
 
-    def __init__(self, provider, model, terms=(), *, predictive=False):
+    def __init__(self, provider, model, terms=(), *, predictive=False, asr="nemotron"):
         from agent.auxiliary_client import resolve_provider_client
         self.resolve = lru_cache(maxsize=1)(resolve_provider_client)
         self.provider, self.model = provider, model
-        self.terms = project_terms(",".join(terms))
+        self.terms, self.phrases = project_terms(",".join(terms))
         self.pinned = self.terms
+        self.asr = asr
+        self.remote = live.titan.configured(asr) if asr != "nemotron" else None
         self.predictive = predictive
         self.spelling = self.cue_pcm = None
         self.voice = live.HeartVoice()
@@ -81,11 +87,11 @@ class Speech:
     async def feed(self, pcm, end, playback):
         if not self.turn:
             await asyncio.to_thread(api.require_enabled)
-            request = api.Start(asr="nemotron", require_voice=True, playback=playback,
-                                semantic=True, terms=self.terms, predictive=self.predictive)
+            request = api.Start(asr=self.asr, require_voice=True, playback=playback,
+                                semantic=True, terms=self.terms, phrases=self.phrases, predictive=self.predictive)
             phones = live.pronunciation.load_english() if self.terms else None
             self.spelling = live.pronunciation.Spellings(self.terms, phones) if phones else None
-            self.turn = (await api.start_turn(request))["id"]
+            self.turn = (await api.start_turn(request, remote=self.remote))["id"]
             self.seq = 0
         # A new turn may have begun with quiet audio before the reply started.
         turn = api.lookup(self.turn)
@@ -133,6 +139,8 @@ class Speech:
 
     async def close(self):
         await self.reset()
+        if self.remote:
+            await self.remote.close()
         await self.voice.close()
         self.resolve.cache_clear()
 
@@ -147,6 +155,7 @@ def pcm24(url):
 class Session:
     def __init__(self, ws, engine):
         self.ws, self.engine = ws, engine
+        self.asr = getattr(engine, "asr", "nemotron")
         self.id = uid("sess")
         self.auto = True
         self.cue = False
@@ -195,7 +204,7 @@ class Session:
         vad = {"type": "server_vad", "create_response": True, "interrupt_response": True} if self.auto else None
         await self.emit(event, session=dict(
             id=self.id, type="realtime", model=MODEL, output_modalities=["audio"], tools=self.tools,
-            audio={"input": {"format": FORMAT, "turn_detection": vad, "transcription": {"model": "nemotron"}},
+            audio={"input": {"format": FORMAT, "turn_detection": vad, "transcription": {"model": self.asr}},
                    "output": {"format": FORMAT, "voice": "heart"}}))
 
     async def update(self, s):
@@ -209,11 +218,11 @@ class Session:
             raise ValueError
         audio = s.get("audio", {})
         inp, out = audio.get("input", {}), audio.get("output", {})
-        transcription = inp.get("transcription", {"model": "nemotron"})
+        transcription = inp.get("transcription", {"model": self.asr})
         terms = project_terms(transcription["prompt"]) if "prompt" in transcription else None
         if (audio.keys() - {"input", "output"} or inp.keys() - {"format", "turn_detection", "transcription"}
                 or out.keys() - {"format", "voice"} or out.get("voice", "heart") != "heart"
-                or transcription.keys() - {"model", "prompt"} or transcription.get("model") != "nemotron"
+                or transcription.keys() - {"model", "prompt"} or transcription.get("model") != self.asr
                 or any(x.get("format", FORMAT) != FORMAT for x in (inp, out))):
             raise ValueError
         if "turn_detection" in inp:
@@ -224,7 +233,8 @@ class Session:
                 raise ValueError
             self.auto = vad is not None
         if terms is not None:
-            self.engine.terms = self.engine.pinned = terms
+            self.engine.terms, self.engine.phrases = terms
+            self.engine.pinned = self.engine.terms
         self.tools = [] if s.get("tool_choice") == "none" else s.get("tools", self.tools)
         await self.describe("session.updated")
 
@@ -648,21 +658,30 @@ async def main():
     os.environ["HERMES_HOME"] = str(live.HOME)
     load_dotenv(live.HOME / ".env", override=False)
     status = live.ready()
-    if not all(status[k] for k in ("speaker", "enrolled", "semantic", "nemotron", "heart")):
+    asr = os.environ.get("DUPLEX_ASR", "nemotron")
+    if asr != "nemotron":
+        if asr not in live.titan.MODELS:
+            raise ValueError("Unknown streaming ASR")
+        probe = live.titan.configured(asr)
+        await probe.connect()
+        await probe.close()
+    if not all(status[k] for k in ("speaker", "enrolled", "semantic", "heart")) or (
+            asr == "nemotron" and not status["nemotron"]):
         raise RuntimeError("Set up Nemotron, Smart Turn, Heart and Voice ID in Hermes first")
     provider, model = os.environ["DUPLEX_PROVIDER"], os.environ["DUPLEX_TALKER"]
     predictive = os.environ.get("DUPLEX_PREDICTIVE") == "1"
     if predictive and not status["predictive"]:
         raise RuntimeError("Install Streaming Turn before enabling predictive listening")
     server = await listen(os.environ["DUPLEX_TOKEN"],
-                          lambda: Speech(provider, model, predictive=predictive))
+                          lambda: Speech(provider, model, predictive=predictive, asr=asr))
     done = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, done.set)
     try:
         async with server:
-            await api.warm()
+            if asr == "nemotron":
+                await api.warm()
             await done.wait()
     finally:
         worker, api.Nemotron.idle = api.Nemotron.idle, None

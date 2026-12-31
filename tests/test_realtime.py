@@ -122,7 +122,8 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(api.turns)
             await self.call(ws,'turn.start',{'asr':'nemotron'})
             await ws.close()
-            await asyncio.sleep(0)
+            self.server.close()
+            await self.server.wait_closed()
         self.assertEqual(stream.close.await_count,2)
 
     async def test_stale_or_out_of_order_audio_drops_the_turn(self):
@@ -283,7 +284,8 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
                 "content": "test", "role": "assistant", "voice": "mac"})
             self.assertIn("error", wrong)
             await ws.close()
-            await asyncio.sleep(0)
+            self.server.close()
+            await self.server.wait_closed()
             voice.close.assert_awaited_once()
 
     async def test_connection_owns_renderer_but_never_plays_audio(self):
@@ -299,7 +301,8 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             factory.assert_called_once()
             self.assertEqual(voice.render.await_count, 2)
             await ws.close()
-            await asyncio.sleep(0)
+            self.server.close()
+            await self.server.wait_closed()
             voice.close.assert_awaited_once()
 
 class VoicePrefetchTests(unittest.IsolatedAsyncioTestCase):

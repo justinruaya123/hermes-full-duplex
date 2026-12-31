@@ -250,7 +250,13 @@ function microphoneError(error,input) {
 
 const outputError='Selected output unavailable. Choose another in Voice settings.'
 
-const streamingASR = asr => asr==='nemotron' || asr==='deepgram'
+const titanModels = new Map([
+  ['titan-nemotron','Nemotron 3.5'],
+  ['titan-unified','Parakeet Unified'],
+  ['titan-eou','Parakeet Realtime EOU'],
+  ['titan-whisper','Whisper Turbo · rolling']
+])
+const streamingASR = asr => asr==='nemotron' || asr==='deepgram' || titanModels.has(asr)
 
 function preferences(ctx, profile) {
   return {asr:profile==='default'?'nemotron':'hermes', voice:'hermes', hints:true, cloudHints:false, talker:'',idle:'0', ...ctx.storage.get('voice.' + profile, {}), ...devices(ctx,profile), native:true}
@@ -326,7 +332,7 @@ function prepare(info, prefs, checkingSettings=false) {
   }
   const heart=prefs.voice==='heart'
   const localVoice=heart || prefs.voice==='mac'
-  if (heart && (!streamingASR(prefs.asr) || !prefs.talker)) throw Error('Kokoro Heart needs Nemotron or Deepgram and a saved conversation model.')
+  if (heart && (!streamingASR(prefs.asr) || !prefs.talker)) throw Error('Kokoro Heart needs a streaming recognizer and a saved conversation model.')
   if (!localVoice && status.missing?.includes('tts')) {
     throw Error('Kokoro is unavailable. Choose macOS system voice in Full Duplex settings.')
   }
@@ -339,8 +345,11 @@ function prepare(info, prefs, checkingSettings=false) {
   if (status.enrolled && (!streamingASR(prefs.asr) || !status.speaker)) throw Error('Voice ID requires a streaming recognizer and the local speaker model.')
   if (prefs.asr === 'nemotron' && !status.nemotron) throw Error('Nemotron needs the local MLX streaming worker. Check the installation and restart the gateway.')
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
-  const recognition = {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
-  const hints = prefs.asr==='deepgram' ? prefs.cloudHints===true : prefs.asr==='nemotron' && prefs.hints
+  if (titanModels.has(prefs.asr) && (!status.enrolled || (!checkingSettings && status.remote!==prefs.asr))) {
+    throw Error('SCL-Titan needs Voice ID and a connected streaming endpoint.')
+  }
+  const recognition = titanModels.has(prefs.asr) ? 'SCL-Titan · '+titanModels.get(prefs.asr) : {hermes:status.stt, whisper:'Local Whisper · English', deepgram:'Deepgram Nova-3', nemotron:'Nemotron streaming · English only', parakeet:'Local Parakeet · English only'}[prefs.asr]
+  const hints = prefs.asr==='deepgram' ? prefs.cloudHints===true : streamingASR(prefs.asr) && prefs.hints
   const semantic=streamingASR(prefs.asr) && !!status.semantic && prefs.semanticTurns!==false
   const predictive=semantic && prefs.predictive===true && status.enrolled && localVoice
   if (predictive && !status.predictive) throw Error('Install Streaming Turn v0.7 or disable predictive listening.')
@@ -487,10 +496,11 @@ function gatewayReady() {
 async function startVoice(ctx,owner,prefs) {
   // Inherit the active chat model only when explicitly configured to do so.
   const heart=prefs.voice==='heart'
-  if (heart && (!prefs.talker || !streamingASR(prefs.asr))) throw Error('Kokoro Heart needs Nemotron or Deepgram and a saved conversation model.')
+  if (heart && (!prefs.talker || !streamingASR(prefs.asr))) throw Error('Kokoro Heart needs a streaming recognizer and a saved conversation model.')
   if (!prefs.talker && prefs.asr==='deepgram' && owner.name==='default') {
     throw Error('Choose a conversation model in Full Duplex settings for Deepgram Live.')
   }
+  if (titanModels.has(prefs.asr) && !prefs.talker) throw Error('Choose a conversation model for SCL-Titan.')
   if (!prefs.talker) return {info:await inspect(ctx,owner)}
   let pair
   try {pair=JSON.parse(prefs.talker)} catch { /* handled below */ }
@@ -504,9 +514,10 @@ async function startVoice(ctx,owner,prefs) {
     if (prefs.asr==='deepgram' && profile==='default' && !live) {
       throw Error('Deepgram Live needs the local helper, a saved conversation model and Heart or macOS speech.')
     }
+    if (titanModels.has(prefs.asr) && !live) throw Error('SCL-Titan requires the local Live helper and Heart or macOS speech.')
     if (heart && !live) throw Error('Kokoro Heart requires the local Live helper on the default profile.')
     const status=live ? await live.request('/status',{profile,voice:prefs.voice,
-      ...(prefs.asr==='deepgram' ? {asr:'deepgram',scope:owner.key} : {})}) : await ctx.rest('/status')
+      ...(prefs.asr==='deepgram' ? {asr:'deepgram',scope:owner.key} : titanModels.has(prefs.asr) ? {asr:prefs.asr} : {})}) : await ctx.rest('/status')
     if (heart && !status.heart) throw Error('Kokoro Heart is unavailable. Check the local Live helper.')
     checkStatus(status,profile)
     return {live,info:{route,status,savedTalker:pair}}
@@ -593,9 +604,10 @@ class Voice {
   }
   loadTerms() {
     if (this.gated && this.prefs.hints && this.owner.stored) {
-      this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({confirmed,terms,title})=>{
+      this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({confirmed,terms,title,phrases})=>{
         if (!this.current() || this.termsEpoch) return
         this.localTerms = confirmed || terms
+        this.phrases = phrases
         const turn=this.turn
         if (turn?.raw && !turn.candidate && this.current(turn.rev)) {
           turn.caption=this.vocabulary.correct(this.termScope,turn.raw,this.localTerms)
@@ -832,7 +844,7 @@ class Voice {
           if (final) break
         } catch (error) {
           if (!this.current(turn.rev)) return
-          if (this.prefs.asr==='deepgram' || !/ECONNRESET|timed? ?out|socket hang up|connection (reset|closed)|voice turn expired/i.test(error?.message)) throw error
+          if (this.prefs.asr==='deepgram' || titanModels.has(this.prefs.asr) || !/ECONNRESET|timed? ?out|socket hang up|connection (reset|closed)|voice turn expired/i.test(error?.message)) throw error
           this.cancel()
           if (turn.retried) {
             if (this.turn === turn) this.turn = null
@@ -895,6 +907,7 @@ class Voice {
             !this.player && Date.now() >= (this.echoUntil || 0)
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
             ...(this.prefs.asr==='deepgram' ? {scope:this.owner.key} : {}),
+            ...(this.prefs.asr==='nemotron' && terms.length && this.phrases ? {phrases:this.phrases} : {}),
             ...(this.prefs.asr==='nemotron' && this.spelled && terms.length ? {spelled:this.spelled} : {}),
             ...(predict ? {predictive:true} : {}),
             ...(this.gated && this.player && turn.echo ? {playback:true} : {}),
@@ -915,7 +928,7 @@ class Voice {
     if (end) this.id = null
     const key = end ? 'text' : 'partial'
     const raw=data[key]?.trim() || ''
-    if (this.prefs.asr==='nemotron' && data[key] && this.prefs.hints !== false) {
+    if ((this.prefs.asr==='nemotron' || titanModels.has(this.prefs.asr)) && data[key] && this.prefs.hints !== false) {
       if (!end) turn.raw=data[key]
       const allow=turn.termsEpoch===this.termsEpoch && !explicitSpelling.test(raw)
       const caption=allow && data.spelling || raw
@@ -1699,11 +1712,13 @@ function Settings({ctx, app}) {
       ['whisper','Local Whisper · English'],
       ['deepgram','Deepgram Nova-3 · Cloud · English and Tagalog'],
       ['nemotron','Nemotron streaming · English only'],
-      ['parakeet','Local Parakeet · English only']]),
+      ['parakeet','Local Parakeet · English only'],
+      ...Array.from(titanModels,([key,label])=>[key,'SCL-Titan · '+label])]),
+    titanModels.has(prefs.asr) && h('p',null,'Voice ID checks speech on this Mac before audio goes to SCL-Titan. Project terms stay here.'),
     prefs.asr === 'deepgram' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.cloudHints===true,onChange:e=>save('cloudHints',e.target.checked)}),
       ' Send up to 12 recent project terms to Deepgram'),
-    prefs.asr === 'nemotron' && h('label',null,h('input',{type:'checkbox',
+    (prefs.asr === 'nemotron' || titanModels.has(prefs.asr)) && h('label',null,h('input',{type:'checkbox',
       checked:prefs.hints,onChange:e=>save('hints',e.target.checked)}),
       ' Correct project terms locally from this chat and recent speech'),
     streamingASR(prefs.asr) && info?.status.enrolled && select('Pause after inactivity · say “Hermes” to resume','idle',
@@ -1735,6 +1750,7 @@ function Settings({ctx, app}) {
       app.vocabulary.clear(owner.key)
       if (app.voice?.owner.key===owner.key) {
         app.voice.localTerms=[]
+        app.voice.phrases=[]
         app.voice.spelled=[]
         app.voice.termsEpoch=(app.voice.termsEpoch || 0)+1
       }

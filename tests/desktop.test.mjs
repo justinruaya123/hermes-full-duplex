@@ -992,3 +992,26 @@ test('Nemotron defaults to the Mac profile and respects an explicit provider',()
   ctx.storage.get=(key,fallback)=>key==='voice.default'?{asr:'deepgram'}:fallback
   assert.equal(preferences(ctx,'default').asr,'deepgram')
 })
+
+test('remote recognition must match the selected worker and enrolled user',()=>{
+  const prefs={asr:'titan-eou',voice:'mac',hints:true}
+  const status={speaker:true,enrolled:true,mac:true,remote:'titan-eou',semantic:true}
+  const info={provider:'local',model:'test',status}
+  const ready=prepare(info,prefs)
+  assert.match(ready.recognition,/SCL-Titan.*EOU/)
+  assert.ok(ready.semantic && ready.hints)
+  status.remote='titan-nemotron'
+  assert.throws(()=>prepare(info,prefs),/SCL-Titan/)
+  status.enrolled=false
+  assert.throws(()=>prepare(info,prefs,true),/Voice ID/)
+})
+
+test('a remote reset never replays buffered audio',async()=>{
+  const v=new Voice({},snapshot(),{asr:'titan-eou',enrolled:true},new Vocabulary(),()=>{})
+  let calls=0
+  v.send=async()=>{ calls++; throw Error('read ECONNRESET') }
+  const turn={rev:v.revision,ended:true,frames:[new Int16Array(512)],offset:0}
+  await assert.rejects(v.drain(turn),/ECONNRESET/)
+  assert.equal(calls,1)
+  assert.equal(turn.frames.length,0)
+})

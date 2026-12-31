@@ -1,6 +1,6 @@
 # Use Full Duplex as a local voice model
 
-**P5.2a–d · Developer preview.** Connect one local agent to `hermes-duplex` using the [OpenAI Realtime WebSocket events](https://developers.openai.com/api/docs/guides/realtime-conversations). The caller supplies microphone audio, plays the reply and owns its chat. The model can listen during playback. No OpenAI voice model, extra router or Freefall installation is required.
+**P5.2a–f · Developer preview.** Connect one local agent to `hermes-duplex` using the [OpenAI Realtime WebSocket events](https://developers.openai.com/api/docs/guides/realtime-conversations). The caller supplies microphone audio, plays the reply and owns its chat. The model can listen during playback. No OpenAI voice model, extra router or Freefall installation is required.
 
 This implements an audio subset of Realtime. GPT-Live's WebRTC media, session delegation and commentary protocol are separate. Clients that require those features cannot use this endpoint unchanged. The existing Hermes Desktop call remains the recommended everyday path.
 
@@ -60,17 +60,19 @@ asyncio.run(main())
 
 4. After disconnecting the client, stop the temporary process with `kill -TERM "$voice_pid"` and run `unset DUPLEX_TOKEN`.
 
+The optional [GPU recognizer](TITAN_ASR.md) is selected before server startup with `DUPLEX_ASR`. Use the model name advertised by the session for transcription settings. The speech output stays on this Mac.
+
 ## Project vocabulary and listening cues
 
-Send a small vocabulary in an idle session. For example, this Python SDK call pins three spellings.
+Send a small vocabulary in an idle session. For example, this Python SDK call pins two names and an acronym.
 
 ```python
 await call.session.update(session={"type": "realtime", "audio": {"input": {
-    "transcription": {"model": "nemotron", "prompt": "Redis, Cache, ASR"}
+    "transcription": {"model": "nemotron", "prompt": "Redis Cache, Bok Choy, ASR"}
 }}})
 ```
 
-Use at most 12 comma-separated terms. Each starts with an ASCII letter and has 3–24 alphanumeric characters, or is a two-letter uppercase acronym. Instructions, paths and secret-like terms are rejected. Send an empty prompt to clear vocabulary. Pinned terms get priority. A completed exchange can contribute explicit spellings, acronyms, mixed-case names or names supported by both speakers. No chat import or extra model call. Use a new connection for a new project, since clearing vocabulary leaves conversation history intact. The local English pronunciation pass needs eSpeak NG. Clients should replace the displayed hypothesis with the completed transcript.
+Use at most 12 words across comma-separated entries. Up to two entries can be two-word names with both words capitalized. Each word in a pair needs 3–16 ASCII letters. Local Nemotron can bias the corresponding token sequence. Each starts with an ASCII letter and has 3–24 alphanumeric characters, or is a two-letter uppercase acronym. Instructions, paths and secret-like terms are rejected. Send an empty prompt to clear vocabulary. Pinned terms get priority. A completed exchange can contribute explicit spellings, acronyms, mixed-case names or names supported by both speakers. No chat import or extra model call. Use a new connection for a new project, since clearing vocabulary leaves conversation history intact. The local English pronunciation pass needs eSpeak NG. Clients should replace the displayed hypothesis with the completed transcript.
 
 To opt in, install [Streaming Turn](PREDICTIVE_BACKCHANNELS.md) and set `DUPLEX_PREDICTIVE=1` before starting the server. Use automatic turns. Heart caches one “Hmm” while input starts. If the clip is still loading, the opportunity is skipped. A cue uses the normal audio events with `response.metadata.kind` set to `backchannel` and a null conversation ID. Keep sending speech and omit these responses from chat history and task routing. Drop any pending playback on cancellation. Task handoffs, replies and pauses take priority.
 

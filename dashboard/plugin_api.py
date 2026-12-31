@@ -542,15 +542,27 @@ def turn_model():
     model = ort.InferenceSession(str(TURN_MODEL), options, providers=["CPUExecutionProvider"])
     extract = FeatureExtractor(chunk_length=8)
 
-    def complete(pcm):
+    def probability(pcm):
         # Smart Turn v3 expects normalized, left-padded 8 s Whisper features.
         x = np.frombuffer(pcm[-256000:], dtype="<i2").astype(np.float32) / 32768
         x = np.pad(x, (128000 - len(x), 0))
         x = (x - x.mean()) / np.sqrt(x.var() + 1e-7)
         features = extract(x, padding=0)[None]
-        return model.run(None, {"input_features": features})[0].item() > 0.5
+        return model.run(None, {"input_features": features})[0].item()
 
-    return complete
+    return lambda pcm: complete_pause(pcm, probability)
+
+
+def complete_pause(pcm, score):
+    confidence = score(pcm)
+    # Only a marginal hold on a clean release gets a second view. Use an
+    # already buffered frame and require stronger evidence to override it.
+    if 0.4 <= confidence <= 0.5 and len(pcm) > 4096:
+        import numpy as np
+        tail = np.frombuffer(pcm[-4098:], dtype="<i2").astype(np.int32)
+        if abs(tail[0]) > 100 and np.max(np.abs(tail[1:])) <= 100:
+            return score(pcm[:-1024]) >= 0.75
+    return confidence > 0.5
 
 
 def speech_scores(data):
@@ -671,6 +683,24 @@ class ListenerCue:
         self.last = 0
 
 
+def turn_window(audio, quiet):
+    """Stabilize the feature window without waiting for additional samples."""
+    import numpy as np
+
+    # Keep Silero's decision in noise. On a clean release snap within two
+    # frames of that boundary, using only the silence already received.
+    boundary = len(audio) - quiet * 1024
+    default = audio[:boundary + 3072]
+    start = max(0, boundary - 2048)
+    tail = np.frombuffer(audio, dtype="<i2", offset=start)
+    active = np.flatnonzero(np.abs(tail.astype(np.int32)) > 100)
+    if active.size:
+        end = start + 2 * (int(active[-1]) + 1)
+        if abs(end - boundary) <= 2048 and end + 4096 <= len(audio):
+            return audio[:end + 4096]
+    return default
+
+
 class TurnDetector:
     """Track confirmed speech in 32 ms frames and classify each pause once."""
 
@@ -702,8 +732,7 @@ class TurnDetector:
             else:
                 self.quiet += 1
         if self.quiet >= 5 and self.complete is None:
-            # Keep 96 ms of release, independent of packet size or decoder lag.
-            self.complete = self.score(self.audio[:-(self.quiet - 3) * 1024])
+            self.complete = self.score(turn_window(self.audio, self.quiet))
         return {"quiet": self.quiet, "complete": self.complete}
 
 
@@ -739,6 +768,17 @@ PRODUCTS = {"Hermes", "Nemotron", "Kokoro", "Parakeet", "Deepgram", "Redis",
             "Safari", "Freefall", "Qwen", "Whisper"}
 
 
+def acoustic_phrases(terms, phrases):
+    if __package__:
+        from .pronunciation import PROTECTED
+    else:
+        from pronunciation import PROTECTED
+    allowed = {word for word in terms if re.fullmatch(r"[A-Z][a-zA-Z]{2,15}", word)
+               and word.lower() not in PROTECTED}
+    return [pair for pair in dict.fromkeys(phrases)
+            if len(pair.split(" ")) == 2 and all(w in allowed for w in pair.split(" "))][:2]
+
+
 def acoustic_names(terms, spelled):
     return [word for word in terms if re.fullmatch("[a-zA-Z]{4,24}", word)
             and word.lower() not in {"stop", "cancel", "task", "start", "pause", "resume"}
@@ -761,6 +801,9 @@ def bias_packet(names):
     tokenizer, boundary = speech_tokenizer()
     paths = [tokenizer.encode(form, add_special_tokens=False).ids
              for word in names for form in dict.fromkeys([word, word.lower()])]
+    paths = [path for path in paths if 0 < len(path) <= 32]
+    if not paths:
+        return b""
     return json.dumps([boundary, paths], separators=(",", ":")).encode()
 
 
@@ -971,6 +1014,30 @@ class CloudCall:
             self.idle = None
 
 
+class TitanTurn(Nemotron):
+    """Share the local gate and endpoint. Only verified samples reach the worker."""
+
+    def __init__(self, client):
+        super().__init__()
+        self.client = client
+
+    async def open(self):
+        self.reference = load_voice()
+        if not self.reference or not SPEAKER_MODEL.is_file():
+            raise HTTPException(409, "Enroll Voice ID before using remote ASR.")
+
+    async def decode(self, data, end):
+        try:
+            return await self.client.feed(data, end)
+        except Exception:
+            raise HTTPException(503, "Remote speech dropped. Check the ASR endpoint.") from None
+
+    async def close(self):
+        await super().close()
+        if self.client.reader is not None:
+            await self.client.close()
+
+
 class CloudTurn(Nemotron):
     """Share local VAD, speaker verification and endpointing before any upload."""
 
@@ -1037,8 +1104,10 @@ class Start(BaseModel):
     playback: bool = False
     semantic: bool = False
     predictive: bool = False
-    asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron"]
+    asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron",
+                 "titan-nemotron", "titan-unified", "titan-eou", "titan-whisper"]
     terms: list[str] = Field(default_factory=list, max_length=12)
+    phrases: list[str] = Field(default_factory=list, max_length=2)
     spelled: list[str] = Field(default_factory=list, max_length=12)
 
 
@@ -1082,12 +1151,14 @@ async def start(request: Start):
     return await start_turn(request)
 
 
-async def start_turn(request, cloud=None):
-    gated = request.asr == "nemotron" or (request.asr == "deepgram" and cloud is not None)
+async def start_turn(request, cloud=None, remote=None):
+    if request.asr.startswith("titan-") and (remote is None or remote.name != request.asr):
+        raise HTTPException(409, "Select the remote recognizer in the local Live helper.")
+    gated = remote is not None or request.asr == "nemotron" or (request.asr == "deepgram" and cloud is not None)
     if len(turns) >= 4 or any(t.owner == owner() for t in turns.values()):
         raise HTTPException(409, "Finish the active voice turn first.")
     if any(not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9]{2,23}", t)
-           and not (request.asr == "nemotron" and re.fullmatch(r"[A-Z]{2}", t))
+           and not ((request.asr == "nemotron" or remote is not None) and re.fullmatch(r"[A-Z]{2}", t))
            for t in request.terms):
         raise HTTPException(422, "Invalid speech hint.")
     if not gated and voice_path().exists():
@@ -1099,12 +1170,13 @@ async def start_turn(request, cloud=None):
         "whisper": Whisper,
         "deepgram": lambda: CloudTurn(cloud, request.terms) if cloud else Deepgram(request.terms),
     }
-    turn = Turn(engines[request.asr]())
+    turn = Turn(TitanTurn(remote) if remote else engines[request.asr]())
     turns[turn.id] = turn
     try:
         await turn.engine.open()
         if request.asr == "nemotron":
-            names = acoustic_names(request.terms, request.spelled)
+            pairs = acoustic_phrases(request.terms, request.phrases)
+            names = acoustic_names(request.terms, request.spelled) + pairs
             if names:
                 turn.engine.bias = await asyncio.to_thread(bias_packet, names)
         if request.require_voice and not getattr(turn.engine, "reference", None):
@@ -1484,6 +1556,7 @@ def chat_terms(request: TermRequest):
             return {"terms": []}
         rows = store.messages.read_transcript(request.chat, TranscriptRead(latest=True, limit=64))
     counts, confirmed, seen = {}, set(), set()
+    phrases = []
     for row in reversed(rows):
         if (row.role not in {"assistant", "user"} or row.display_kind not in (None, "", "message")
                 or not isinstance(row.content, str) or getattr(row, "tool_calls", None)):
@@ -1493,6 +1566,8 @@ def chat_terms(request: TermRequest):
         if text in seen:
             continue
         seen.add(text)
+        if row.role == "assistant":
+            phrases.extend(re.findall(r"\b[A-Z][a-z]{2,15} [A-Z][a-z]{2,15}\b", text))
         for token in dict.fromkeys(text.split()):
             word = token.strip(".,:;!?()[]*'\"“”")
             if (not re.fullmatch(r"[A-Za-z][a-zA-Z0-9]{2,23}|[A-Z]{2}", word)
@@ -1509,7 +1584,7 @@ def chat_terms(request: TermRequest):
             if row.role == "assistant" or re.search(r"\bspelled +" + word + r"\b", text, re.I):
                 confirmed.add(word)
     terms = sorted(counts, key=lambda w: (w in confirmed, counts[w], w.isupper()), reverse=True)[:12]
-    return {"terms": terms, "confirmed": [w for w in terms if w in confirmed],
+    return {"phrases": acoustic_phrases(terms, phrases), "terms": terms, "confirmed": [w for w in terms if w in confirmed],
             "title": (chat.title or "")[:64]}
 
 

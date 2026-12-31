@@ -12,6 +12,7 @@ from experiments.realtime_bench import native, to_wire
 
 TERMS = ['Hermes', 'Freefall', 'Kokoro', 'Nemotron', 'Redis', 'Cache', 'Bok', 'Choy',
          'Deepgram', 'MLX', 'ASR', 'Beets']
+PHRASES = ['Redis Cache', 'Bok Choy']
 LINES = {
     'banana': 'What color is a ripe banana? Just the color.',
     'context': 'Compare Redis Cache and Bok Choy.',
@@ -37,19 +38,23 @@ LINES = {
 }
 
 
-async def external(path, names):
+async def external(path, names, asr):
     from dashboard import realtime_provider as rt
     from websockets.asyncio.client import connect
 
     key = secrets.token_hex(32)
-    voice = rt.Speech('test', 'unused', TERMS)
+    voice = rt.Speech('test', 'unused', TERMS, asr=asr)
     voice.predictive = True
+    voice.phrases = PHRASES
 
     async def no_reply(*args):
         await asyncio.Event().wait()
 
     voice.answer = no_reply
-    await rt.api.warm()
+    if voice.remote:
+        await voice.remote.connect()
+    else:
+        await rt.api.warm()
     async with await rt.listen(key, lambda: voice, port=0) as server:
         port = server.sockets[0].getsockname()[1]
         async with connect(f'ws://127.0.0.1:{port}/v1/realtime?model={rt.MODEL}',
@@ -112,6 +117,8 @@ async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('mode', choices=['generate', 'native', 'realtime'])
     parser.add_argument('folder', type=Path)
+    from dashboard.titan import MODELS
+    parser.add_argument('--asr', choices=['nemotron', *MODELS], default='nemotron')
     parser.add_argument('--ws', type=Path)
     parser.add_argument('--cases', choices=LINES, nargs='+', default=list(LINES))
     args = parser.parse_args()
@@ -131,9 +138,9 @@ async def main():
         with patch.object(api, 'load_voice', return_value=ref):
             if args.mode == 'native':
                 await native(path, args.ws.resolve().as_uri(), 'eeei', 'Qwen/Qwen4-35B-A3B', 0,
-                             dict(terms=TERMS, names=args.cases))
+                             dict(terms=TERMS, phrases=PHRASES, names=args.cases, asr=args.asr))
             else:
-                await external(path, args.cases)
+                await external(path, args.cases, args.asr)
     finally:
         proc = api.Nemotron.idle
         if proc and proc.returncode is None:

@@ -354,6 +354,25 @@ To reproduce, use the helper interpreter and supply the absolute path to Desktop
 "$HERMES_PYTHON" -m experiments.context_replay realtime .review/probe
 ```
 
+### P5.2e and P5.2f
+
+**Diagnosis.** With identical audio, 40 ms of additional leading silence shifted the 32 ms Silero frame boundary. The old fixed-frame crop left 116, 108, 100 or 92 ms of release on the weather clip depending on offset. Smart Turn classified two of those four as unfinished. Waiting 40 instead of 14 frames costs 832 ms before packet rounding. The original 771 ms difference was a change in endpoint verdict.
+
+**Endpoint change.** For a clean trailing edge within 64 ms of the Silero boundary, align the window to 128 ms after the last sample above 100 PCM units. All of those samples must already be present. Otherwise retain the previous crop. A 0.40–0.50 hold can be reconsidered using the buffered 96 ms view, requiring at least 0.75 probability to change the verdict. This extra local Smart Turn inference is limited to borderline clean releases. There is no added silence timer or LLM call. A single-view trial slowed the warm-up question from 3,408 to 4,321 ms on native. With the bounded recheck it committed at 3,453 ms.
+
+**Phrase bias.** The two contextual phrases were “Bok Choy” and “Redis Cache”, using the same 12 words as P5.2d with explicit grouping. They are fixed for every clip, including controls. Native can extract adjacent capitalized names from the selected chat’s public answers. Realtime accepts the same grouping in the session vocabulary. A first attempt displaced a product name. The final version keeps six name paths plus up to two phrase paths in both casings. Phrases enter the existing Nemotron joint-score adjustment before the spelling pass, without a separate decoder. The raw native “Bakhoi” became “Bok Choy”. Direct recognition errors like “ride” for “write” remain.
+
+**Matched synthetic Mac replay.** The [per-clip results](p52ef-results.csv) use the stored P5.2d output from `07b0ab6` and a fresh run on the same synthetic files, including both extra long passages. Each path committed all 19 scored clips and rejected the second voice. Both produced two cached cues as before. The P5.2d target list and clock definitions above apply. These are development examples with a small sample size. The median of paired differences and the difference of two medians need not agree.
+
+| Path | Correct targets | Median first partial, ms | Median commit, ms | Median paired change, partial / commit |
+| --- | --- | --- | --- | --- |
+| Native | 19/20 → 20/20 | 910 → 914 | 2,894 → 2,893 | +1 / −2 ms |
+| Realtime | 19/20 → 20/20 | 1,043 → 1,039 | 2,995 → 3,026 | −4 / −9 ms |
+
+Native committed the weather clip at 8,508 ms versus 9,333 ms and the acronym comparison at 2,580 ms versus 3,487 ms. The largest individual increases in commit time were 35 ms native and 58 ms Realtime. The full Realtime weather run took 8,624 ms versus 8,628 ms. The shorter Realtime sequence that exposed the delay now took 8,615 ms versus 9,399 ms on P5.2d. That leaves a 9 ms difference between the two current sequences. The controlled offset experiment isolates the alignment effect from run-to-run scheduling.
+
+Run `python -m experiments.turn_alignment .review/probe` after generating the clips. On the Mac, all ten complete clips took the short endpoint at 0, 40, 80 and 120 ms offsets. Seven of eight unfinished prompts retained the hold. “I am not sure whether to use” falsely triggered completion. These trials do not test live echo, Taglish or overlapping speakers. [Separate GPU comparison and endpoint checks](TITAN_ASR.md#synthetic-gpu-comparison) cover four SCL-Titan workers.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

@@ -57,7 +57,7 @@ def main():
             if session is not None or not size or not 0 < length <= 4096:
                 raise ValueError("Invalid hint header")
             boundary, paths = json.loads(sys.stdin.buffer.read(length))
-            if not 0 < len(paths) <= 12 or any(not 0 < len(path) <= 32 for path in paths):
+            if not 0 < len(paths) <= 16 or any(not 0 < len(path) <= 32 for path in paths):
                 raise ValueError("Invalid hint paths")
             bias = PrefixBias(paths, boundary)
         if size > 65536 or size % 2:
