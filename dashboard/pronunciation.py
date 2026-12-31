@@ -55,7 +55,7 @@ def signature(phones):
 class Spellings:
     """Only use evidence in this utterance. Never feed a correction back as evidence."""
 
-    def __init__(self, terms, phones, phrases=()):
+    def __init__(self, terms, phones, phrases=(), corrections=()):
         self.phones = lru_cache(maxsize=96)(phones)
         self.terms = {w.lower(): w for w in terms if w.lower() not in PROTECTED}
         self.pairs = set()
@@ -68,6 +68,34 @@ class Spellings:
             key = signature(self.phones(word))
             if len(key) >= 2:
                 self.index[key] = None if key in self.index else spelling
+
+        # A correction grants one local vowel pattern, never an arbitrary replacement.
+        self.learned = {}
+        for heard, target in corrections:
+            if not all(re.fullmatch(r"[a-zA-Z]{4,24}", w) for w in (heard, target)):
+                continue
+            if heard.lower() in PROTECTED or heard.lower() in self.terms:
+                continue
+            key = self.pattern(heard.lower())
+            if key:
+                self.learned.setdefault(key, set()).add(target.lower())
+
+    def pattern(self, word):
+        sounds = signature(self.phones(word))
+        shape = tuple("*" if p and p[0] in "aeiouAEIOU@V0" else p for p in sounds)
+        if len(shape) >= 7 and len(shape) - shape.count("*") >= 4:
+            return shape
+
+    def personal_name(self, word):
+        shape = self.pattern(word)
+        names = self.learned.get(shape, ())
+        if len(names) != 1:
+            return None
+        target, = names
+        if (target not in self.terms or self.pattern(target) != shape
+                or any(self.pattern(other) == shape for other in self.terms if other != target)):
+            return None
+        return self.terms[target]
 
     def pair(self, left, right):
         """Resolve a boundary only if both neighbors support a unique reading."""
@@ -122,6 +150,8 @@ class Spellings:
 
     def correct(self, text, *, canonical=False):
         if not self.terms or len(text) > 600 or re.search(r"[@/\\`=]|https?:|--|\b(?:token|secret|password|spelled|spell it|spelling is)\b", text, re.I):
+            return text
+        if re.match(r"(?:no[, ]+)?I meant .+?,? not ", text, re.I):
             return text
         # Only combine individual letters for a known project acronym.
         def initials(match):
@@ -189,7 +219,7 @@ class Spellings:
                     parts[i] = joined[0] + tokens[i][2]
                     continue
             if len(word) >= 6 and anchored(i, i):
-                name = self.near_name(word)
+                name = (self.personal_name(word) if self.learned else None) or self.near_name(word)
                 if name:
                     parts[i] = name + tokens[i][2]
                     continue

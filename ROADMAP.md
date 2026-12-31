@@ -27,6 +27,8 @@
 | P5.2n | Use the selected project to disambiguate long names and consonants at confirmed word boundaries. | Test unseen terminology and ordinary words that resemble project names. |
 | P5.2o | Shorten native release for verified short interruptions during playback. | Exercise pauses between “stop” and “the task”, echo and listener sounds. |
 | P5.2p | [Paired load and long-stream results](docs/DUPLEX_BENCH.md#p52m-through-p52p). Skip rendering unchanged hypotheses and always flush the final. | Profile encoder cost separately under sustained pressure. |
+| P5.2q | [Automatic vocabulary selection](docs/DUPLEX_BENCH.md#p52q-and-p52r) from the selected chat or completed Realtime exchanges. Preserve explicit spellings and supported phrases within 12 terms. | Evaluate more projects with competing names and long histories. |
+| P5.2r | [Local pronunciation learning](docs/ARCHITECTURE.md#d11--full-duplex-as-a-voice-model) from explicit corrections. Require another topic clue and a unique sound match. | Test natural corrections, actual accents, unrelated vocabulary and Taglish on the built-in mic. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

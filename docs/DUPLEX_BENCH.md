@@ -595,6 +595,46 @@ HF_HUB_OFFLINE=1 "$HOME/.hermes/voice/nemotron/env/bin/python" -m experiments.st
 
 Use `experiments.score_extended.summarize` for input and `stops` for interruptions. Match on client and trial within a stage. Require a successful result for each worker. Retain excluded trials in the data. Run the long-stream comparison on the new checkout only. Built-in mic, room noise, echo, spontaneous corrections and Taglish remain live acceptance work.
 
+### P5.2q and P5.2r
+
+**Method.** Compare `2535c64` with automatic term selection and local pronunciation learning on the same Mac. Nemotron 3.5 INT8, the initial 320 ms window, Voice ID with temporary Samantha enrollment, Smart Turn and the listener remain unchanged. Use the same 20 paced clips for every run. The native probe exercises the Desktop controller with simulated devices and the local voice helper. Realtime uses a loopback WebSocket. No mic, audible playback, real user messages, task execution from speech or talker answer generation. The [background jobs](p52qr-jobs.csv) were real tool-free GPT-6.2 Sol children generating 100-case voice test plans.
+
+**Context.** Each path gets the same six public exchanges in [HISTORY](../experiments/context_replay.py), including older technical acronyms and one correction, “I meant Parakeet, not Paragate.” The history is supplied as text before replay. Native reads a temporary local Hermes chat and Realtime learns from completed exchanges. The probe does not pin any vocabulary or feed reference answers to the recognizer. The test measures reuse of a correction once it is known. It does not measure whether Nemotron can hear the correction itself.
+
+Both clients selected the same 12 words, in order, Parakeet, Bok, Choy, Redis, Cache, Nemotron, Kokoro, Hermes, Freefall, ASR, MLX and HTML. The two confirmed phrases were Bok Choy and Redis Cache. Neither baseline selected Parakeet. Realtime previously omitted Bok Choy as well.
+
+**Paired results.** [First pass](p52qr-first.csv) ran baseline then candidate. [Reverse pass](p52qr-reverse.csv) ran the final candidate then baseline after adding credential and stale-caption safeguards. Match on pass, path, trial and clip. Exclude warm-ups, the different-speaker control and both sides of a pair if either saw a subagent handoff. Keep all rows in the CSVs. Exact scores ignore punctuation and case and use canonical project spellings. Times start at the beginning of the clip, including its 320 ms leading silence, and end at the first caption or committed text. Deltas are medians of per-clip differences. Negative values are faster.
+
+| Pass | Path | Exact before → after | Word edits | Paired first caption | Paired commit |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | Native | 14 → 17 of 18 | 5 → 2 | −3 ms | −1.5 ms |
+| First | Realtime | 10 → 15 of 16 | 9 → 2 | +2 ms | +6 ms |
+| Reverse | Native | 14 → 17 of 17 | 3 → 0 | +1 ms | 0 ms |
+| Reverse | Realtime | 10 → 14 of 17 | 10 → 4 | 0 ms | 0 ms |
+| Combined | Native | 28 → 34 of 35 | 8 → 2 | −1 ms | −1 ms |
+| Combined | Realtime | 20 → 29 of 33 | 19 → 6 | +1 ms | +4 ms |
+
+All seven children completed successfully. The second pass reused the same worker across revision boundaries until it finished. Across 160 trials, remove eight warm-ups and eight different-speaker controls, then exclude four pairs that crossed worker boundaries. All eight controls were rejected. This leaves 68 matched pairs. The general set includes the three questions about Parakeet. Each client got 2/6 of those questions right before and 6/6 after. These are three unique questions repeated twice.
+
+In the reverse pass median paired commit time was unchanged on both paths. The combined Realtime median rose by 4 ms. The largest increases were 129 ms for a first caption on the bird sentence and 116 ms for a commit on “cash price”, both in the reverse Realtime pass. Those same clips rose by 1 ms and 3 ms respectively on the first pass. The timing data cannot rule out regressions on individual turns. Native had a maximum increase of 12 ms to commit. Realtime still heard “beads” for “beats” and “paraget” for the bird in the reverse pass. The corrected project name was reliable only in these specific contextual trials.
+
+**Verification.** 231 Python and 208 Node tests passed with zero skips. Python compilation passed. The two passes include the same algorithm. The repeat also covers the final Desktop caption guard. Neither pass measures full conversational response latency.
+
+
+**Isolating the pronunciation step.** Reprocess the 36 non-warm-up owner transcripts from the first baseline, including handoffs, as text. Keep the newly selected terms fixed. With no personal mapping, spelling repair changed three transcripts. With the mapping, it also fixed two “Peregate” variants, one per client. In 50 repetitions with warm eSpeak NG, median index construction rose from 161 to 190 µs and median per-transcript correction from 11.9 to 13.3 µs. This is an isolated CPU measurement. It excludes streaming decode and device timing.
+
+**Limits.** One synthetic English voice and repeated clips provide a regression check. They cannot establish accent generalization, live speakerphone performance or long-run tail latency. Capitalizing “Parakeet” in the ordinary bird sentence counts as a word match. The scorer counts “bookshelf” instead of “book shelf” as two word edits. The model still needs a real speaker trial for corrections, Taglish and normal conversational overlap.
+
+#### Reproducing the paired history trial
+
+Use the same harness in each checkout, preserving its own `dashboard` and `desktop` sources. Generate the PCM once in a fresh directory shared by both runs. The load command uses the configured Hermes account and can incur charges. Set `RESULT` separately for baseline and candidate. Repeat in reverse order to check timing.
+
+```sh
+"$HERMES_PYTHON" -m experiments.context_replay generate "$PCM"
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" --asr nemotron --series --history --cases banana name colleague project context pair money garden negative topic letters spoken code define terms mixed edit othercase banana other > "$RESULT"
+"$HERMES_PYTHON" -m experiments.score_history baseline.jsonl candidate.jsonl paired.csv
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

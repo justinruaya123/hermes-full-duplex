@@ -17,6 +17,8 @@ def sample(ms=160):
 
 
 class Fixture:
+    set_project = provider.Speech.set_project
+
     def __init__(self):
         self.final = 'How many days?'
         self.pause = False
@@ -634,3 +636,26 @@ class HandoffTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('Filenames', speech.terms)
         self.assertLessEqual(len(speech.terms), 12)
         self.assertEqual(provider.Speech('test', 'model').terms, [])
+
+class PersonalVocabularyTests(unittest.TestCase):
+    def test_user_correction_is_local_and_reset_replaces_learned_evidence(self):
+        speech = provider.Speech('test', 'test', ['Hermes'])
+        speech.learn('I meant Parakeet, not Paragate.', 'Okay.')
+        self.assertEqual(speech.corrections, [('Paragate', 'Parakeet')])
+        self.assertEqual(speech.terms[:2], ['Hermes', 'Parakeet'])
+        self.assertFalse(provider.Speech('test', 'test').corrections)
+        speech.set_project(['Freefall'], [])
+        speech.learn('Test', 'Okay.')
+        self.assertNotIn('Parakeet', speech.terms)
+        self.assertFalse(speech.corrections)
+
+    def test_bounded_learning_does_not_store_credentials_or_crowd_out_pinned_terms(self):
+        speech = provider.Speech('test', 'test', ['Hermes'])
+        speech.learn('My password is spelled HiddenWord.', 'The password is HiddenWord.')
+        self.assertNotIn('HiddenWord', str(speech.evidence))
+        for i in range(18):
+            speech.learn(f'Is it Version{i}?', f'Version{i} supports MLX and ASR.')
+        self.assertEqual(len(speech.evidence), 24)
+        self.assertEqual(speech.terms[0], 'Hermes')
+        self.assertEqual(len(speech.terms), 12)
+        self.assertNotIn('Version0', speech.terms)

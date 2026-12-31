@@ -9,6 +9,11 @@ const spell=phrase=>phrase.toLowerCase().split(/\s+/).map(w=>w.length===1?w:lett
 
 const explicitSpelling=/\b(?:spelled|spell it|spelling is) ([a-z][a-z0-9]{2,23})[.!]?$/i
 
+const personalCorrection=/^(?:no[, ]+)?I meant ([a-z]{4,24}),? not ([a-z]{4,24})[.!?]?$/i
+const protectedName=/token|secret|password|apikey|\d{5}|^(?:stop|start|task|turn|pause|resume|cancel|send|remove|delete|update|scroll|interrupt|open|save|write|change|never|bearer)$/i
+const credential=/\b(?:token|api[ _-]?key|secret|password|bearer)\b/i
+const literal=text=>explicitSpelling.test(text) || personalCorrection.test(text)
+
 function uniqueTerms(recent,stored=[]) {
   const words=new Map()
   for (const word of [...recent,...stored]) {
@@ -25,7 +30,7 @@ class Vocabulary {
     const turns = this.scopes.get(scope) ?? []
     const terms = []
     const prior=new Set(mentioned.toLowerCase().match(/\b[a-z]{5,24}\b/g))
-    for (const token of text.replace(/`[^`]*`/g,' ').split(/\s+/)) {
+    for (const token of text.split(credential,1)[0].replace(/`[^`]*`/g,' ').split(/\s+/)) {
       const word = token.replace(/^[*("'“]+|[*).,!?"”]+$/g, '')
       if (!/^(?:[A-Za-z][A-Za-z0-9]{2,23}|[A-Z]{2})$/.test(word)) continue
       if (/^(Use|The|This|For|With|What|You|Can|Make|Are|And|That|How|Let|Yes|Here|Your|Now|Please|From|When|Will|Have|Was|But|Just|Its|Okay|Try|Start|Stop|Wait|Ang|Mga|Yung|See|Change|Swap|Check|Could|Would|Should|Which|About|There|These|Those|Using|After|Before|Where|Every|While|Other|Their|Think|Did|Talk|Sounds|Good|Checked|Swapped|Do|It|Or|In|To|On|No|An|Is|At)$/i.test(word)) continue
@@ -50,8 +55,8 @@ class Vocabulary {
     return [...scores.values()].sort((a,b) => b.count - a.count || b.recent - a.recent)
       .slice(0,12).map(x => x.word)
   }
-  correct(scope, text, context=[], final=false) {
-    if (explicitSpelling.test(text)) return text
+  correct(scope, text, context=[], final=false, selected) {
+    if (literal(text)) return text
     if (final) text=text.replace(/^(can you|could we|could you|how do we|what is|make a)\s+\1(?=\s)/i,'$1')
     // Only an explicit definition question can introduce an unknown spelling.
     text=text.replace(/\b(what (?:does|do|is) )([a-z]+(?: [a-z]+){2,4}?)(?= (?:stand for|mean)\b)/i,
@@ -61,7 +66,7 @@ class Vocabulary {
       })
     // Re-evaluate each hypothesis from scratch. Never match links, names in
     // addresses, or two competing spellings. Keep original punctuation.
-    const words = uniqueTerms(this.get(scope),context)
+    const words = selected ?? uniqueTerms(this.get(scope),context)
     if (!words.length) return text
     const tokens = text.split(/(\s+)/)
     for (let i=0; i<tokens.length; i+=2) {
@@ -105,7 +110,7 @@ class Vocabulary {
 // Reconcile a split name with a unique spelling in scoped vocabulary or the public answer.
 // Keep the original whenever more than one plausible spelling survives.
 function refineTranscript(words,answer) {
-  if (words.length>600 || answer.length>600 || explicitSpelling.test(words)) return words
+  if (words.length>600 || answer.length>600 || literal(words)) return words
   const terms=[...new Set(answer.match(/\b(?:[A-Z]{3,5}|[A-Z][a-zA-Z]{5,23})\b/g) || [])]
   const parts=words.split(/(\s+)/)
   for (let i=0;i<parts.length && terms.length;i+=2) {
@@ -585,7 +590,12 @@ class Voice {
     const recent=this.vocabulary.get(this.termScope)
     if (this.prefs.asr==='deepgram') return uniqueTerms(recent,this.localTerms).filter(word=>word.length>=3)
     if (!this.gated) return recent.filter(word=>word.length>=3)
-    return uniqueTerms(recent,this.localTerms)
+    if (this.prefs.asr!=='nemotron') return uniqueTerms(recent,this.localTerms)
+    // Keep confirmed corrections first and reserve room for the selected chat.
+    const active=[...(this.spelled || []),...recent.slice(0,6),...(this.localTerms || []),...recent]
+    if (!this.corrections?.length) return uniqueTerms(active)
+    const rejected=new Set(this.corrections.map(([word])=>word.toLowerCase()))
+    return uniqueTerms(active.filter(word=>!rejected.has(word.toLowerCase())))
   }
   learnAnswer(text) {
     if (!this.gated || !this.prefs.hints || !this.current()) return
@@ -593,10 +603,19 @@ class Voice {
     this.vocabulary.learn(this.termScope,publicUpdate(text),last?.content)
   }
   learnRequest(text) {
+    if (credential.test(text)) return
     if (this.gated && this.desk) {
       // One recognition guess is not a spelling authority.
+      const correction=this.prefs.asr==='nemotron' && text.match(personalCorrection)
+      if (correction && this.prefs.hints) {
+        const [,name,heard]=correction
+        if ([name,heard].some(w=>protectedName.test(w)) || name.toLowerCase()===heard.toLowerCase()) return
+        this.corrections=[[heard,name],...(this.corrections || []).filter(([a,b])=>a!==heard || b!==name)].slice(0,4)
+        this.spelled=uniqueTerms([name],this.spelled)
+        return
+      }
       const name=text.match(explicitSpelling)?.[1]
-      if (name && this.prefs.hints) {
+      if (name && !protectedName.test(name) && this.prefs.hints) {
         this.vocabulary.learn(this.termScope,name,name)
         this.spelled=uniqueTerms([name],this.spelled)
       }
@@ -606,9 +625,13 @@ class Voice {
   }
   loadTerms() {
     if (this.gated && this.prefs.hints && this.owner.stored) {
-      this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({confirmed,terms,title,phrases})=>{
+      this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({confirmed,terms,title,phrases,spelled,corrections})=>{
         if (!this.current() || this.termsEpoch) return
         this.localTerms = confirmed || terms
+        if (this.prefs.asr==='nemotron') {
+          this.spelled=uniqueTerms(this.spelled || [],spelled)
+          this.corrections=[...(this.corrections || []),...(corrections || [])].slice(0,4)
+        }
         this.phrases = phrases
         const turn=this.turn
         if (turn?.raw && !turn.candidate && this.current(turn.rev)) {
@@ -905,6 +928,8 @@ class Voice {
     if (turn.sequence === 0) {
       if (!this.current(turn.rev)) return
       const terms = this.speechTerms()
+      // Freeze the same corrected vocabulary for the helper and caption pass.
+      if (this.prefs.asr==='nemotron' && this.corrections?.length) turn.selected=terms
       turn.termsEpoch = this.termsEpoch
       // Retry only an explicitly refused start. Never replay an audio packet.
       for (let attempt = 0; ; attempt++) {
@@ -916,6 +941,7 @@ class Voice {
             ...(this.prefs.asr==='deepgram' ? {scope:this.owner.key} : {}),
             ...((this.prefs.asr==='nemotron' || titanModels.has(this.prefs.asr)) && terms.length && this.phrases ? {phrases:this.phrases} : {}),
             ...((this.prefs.asr==='nemotron' || shareTitan(this.prefs)) && this.spelled && terms.length ? {spelled:this.spelled} : {}),
+            ...(this.prefs.asr==='nemotron' && terms.length && this.corrections?.length ? {corrections:this.corrections} : {}),
             ...(predict ? {predictive:true} : {}),
             ...(this.gated && this.player && turn.echo ? {playback:true} : {}),
             ...(this.prefs.semantic ? {semantic:true} : {}), ...(this.prefs.enrolled ? {require_voice:true} : {})})
@@ -937,9 +963,10 @@ class Voice {
     const raw=data[key]?.trim() || ''
     if ((this.prefs.asr==='nemotron' || titanModels.has(this.prefs.asr)) && data[key] && this.prefs.hints !== false) {
       if (!end) turn.raw=data[key]
-      const allow=turn.termsEpoch===this.termsEpoch && !explicitSpelling.test(raw)
+      const allow=turn.termsEpoch===this.termsEpoch && !literal(raw)
       const caption=allow && data.spelling || raw
-      data[key] = this.vocabulary.correct(this.termScope,caption,this.localTerms,end && !turn.preview)
+      data[key] = this.vocabulary.correct(this.termScope,caption,this.localTerms,end && !turn.preview,
+        allow ? turn.selected : undefined)
     }
     if (!end && this.turn === turn && this.prefs.semantic && Number.isInteger(data.quiet)) {
       turn.pause = {at:turn.offset+frames.length,quiet:data.quiet,complete:data.complete}
@@ -1804,6 +1831,7 @@ function Settings({ctx, app}) {
         app.voice.localTerms=[]
         app.voice.phrases=[]
         app.voice.spelled=[]
+        app.voice.corrections=[]
         app.voice.termsEpoch=(app.voice.termsEpoch || 0)+1
       }
     }},

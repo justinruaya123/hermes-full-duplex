@@ -111,3 +111,34 @@ class PronunciationTests(unittest.TestCase):
         self.assertEqual(fix('Try redisk cache.'), 'Try Redis Cache.')
         for text in ('Redisk.', 'Redisk. Cache.', 'Redisk prices.', 'Redisk charge.'):
             self.assertEqual(fix(text), text)
+
+    def test_personal_corrections_require_a_close_sound_and_independent_anchor(self):
+        phones = sound.load_english()
+        if not phones:
+            self.skipTest('eSpeak NG unavailable')
+        terms = ['Hermes', 'Parakeet', 'Kokoro']
+        fix = sound.Spellings(terms, phones, corrections=[('Paragate', 'Parakeet')]).correct
+        self.assertEqual(fix('Hermes and Peregate.'), 'Hermes and Parakeet.')
+        for text in ('Peregate.', 'Hermes. Peregate.', 'Hermes and Peregrine.',
+                     'Hermes and Peregate.io', 'Stop task.', 'I meant Peregate, not Parakeet.'):
+            self.assertEqual(fix(text), text)
+        self.assertEqual(fix('I meant Parakeet, not Paragate.'), 'I meant Parakeet, not Paragate.')
+        raw = 'Hermes and Peregate.'
+        for corrections in ([], [('Peregate', 'Kokoro')],
+                            [('Paragate', 'Parakeet'), ('Peregate', 'Kokoro')]):
+            self.assertEqual(sound.Spellings(terms, phones, corrections=corrections).correct(raw), raw)
+        self.assertEqual(sound.Spellings(terms + ['Peregate'], phones,
+                         corrections=[('Paragate', 'Parakeet')]).correct(raw), raw)
+
+    def test_personal_pattern_transfers_vowel_variants_without_relaxing_other_names(self):
+        phones = sound.load_english()
+        if not phones:
+            self.skipTest('eSpeak NG unavailable')
+        for target, taught, variant in [('Nemotron', 'Nemotran', 'Nomitran'),
+                                        ('TensorFlow', 'Tensorflaw', 'Tansorflow'),
+                                        ('Dockerfile', 'Dackerfile', 'Deckerfile')]:
+            with self.subTest(target=target):
+                fix = sound.Spellings(['Hermes', target], phones, corrections=[(taught, target)]).correct
+                self.assertEqual(fix(f'Hermes and {variant}.'), f'Hermes and {target}.')
+                self.assertEqual(fix(f'{variant}.'), f'{variant}.')
+                self.assertEqual(fix(f'Hermes and {variant}.io'), f'Hermes and {variant}.io')

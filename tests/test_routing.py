@@ -152,3 +152,26 @@ class Routing(unittest.TestCase):
         prompt = client.chat.completions.create.call_args.kwargs["messages"][0]["content"]
         self.assertIn("misheard", prompt)
         self.assertIn("never guess", prompt)
+
+class TermRankingTests(unittest.TestCase):
+    def test_recency_confirmation_and_explicit_correction_outweigh_noise(self):
+        rows = [('assistant', 'HTTP XML YAML JSON DNS ASCII HTML CSS TCP UDP GPU CPU.')] * 10
+        rows += [('user', 'What about Nemotran?'), ('assistant', 'Try Redis Cache with Hermes.'),
+                 ('user', 'I meant Nemotron, not Nemotran.'),
+                 ('assistant', 'I meant OtherName, not OtherWrong.')]
+        result = api.project_vocabulary([api.term_evidence(*r) for r in rows])
+        self.assertEqual(result['confirmed'][0], 'Nemotron')
+        self.assertEqual(result['corrections'], [('Nemotran', 'Nemotron')])
+        self.assertEqual(result['phrases'], ['Redis Cache'])
+        self.assertNotIn('Nemotran', result['terms'])
+        self.assertLessEqual(len(result['terms']), 12)
+
+    def test_code_commands_credentials_and_partial_quotes_do_not_teach_aliases(self):
+        rows = [('user', t) for t in ['I meant Stop, not Stopp.', 'I meant APIKey, not Another.',
+                'He said I meant Alpha, not Alpho.', 'It is spelled Bearer.',
+                'I meant Delete, not Deleat.', 'I meant Scroll, not Scrawl.']]
+        rows.append(('assistant', 'password: MyPrivateValue. See `InternalName` or https://Other.site.'))
+        result = api.project_vocabulary([api.term_evidence(*r) for r in rows])
+        self.assertFalse(result['corrections'])
+        self.assertFalse(result['spelled'])
+        self.assertFalse({'MyPrivateValue','InternalName','Other'} & set(result['confirmed']))

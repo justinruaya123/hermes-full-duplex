@@ -1,0 +1,81 @@
+revision,mode,trial,clip,job,bucket,first_ms,commit_ms,cue_ms,cues,transcript,exact,reference,edits,matched
+base,native,1,banana,2,warmup,1065,3407,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0
+base,native,2,name,2,short,1099,2908,,0,Use Freefall with Hermes and Paragate,0,Use Freefall with Hermes and Parakeet.,1,1
+base,native,3,colleague,2,short,814,2768,,0,Can we use parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1
+base,native,4,project,2,short,813,2447,,0,Compare Hermes and Peregate.,0,Compare Hermes and Parakeet.,1,1
+base,native,5,context,2,short,898,2759,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1
+base,native,6,pair,2,short,812,2731,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1
+base,native,7,money,2,short,1066,2446,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1
+base,native,8,garden,2,short,816,2445,,0,The paraget flew out the window.,0,The parakeet flew out the window.,1,1
+base,native,9,negative,2,short,1064,2868,,0,Count the beats and check the cash price.,1,Count the beats and check the cash price.,0,1
+base,native,10,topic,2,short,1099,2480,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1
+base,native,11,letters,2,short,1068,2412,,0,What does MLX stand for?,1,What does MLX stand for?,0,1
+base,native,12,spoken,2,short,814,2590,,0,Compare MLX with ASR,1,Compare MLX with ASR.,0,1
+base,native,13,code,2,short,1092,2834,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1
+base,native,14,define,2,short,1068,2483,,0,What does ASR stand for?,1,What does ASR stand for?,0,1
+base,native,15,terms,2,short,814,3089,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1
+base,native,16,mixed,2,short,1089,2408,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1
+base,native,17,edit,2,short,1069,2159,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+base,native,18,othercase,2,transition,819,3150,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,0
+base,native,19,banana,3,short,1064,3406,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1
+base,native,20,other,3,nonowner,,,,0,,,(reject),,0
+base,realtime,1,banana,3,warmup,1138,3540,,0,What color is a ripe banana just the color,1,What color is a ripe banana? Just the color.,0,0
+base,realtime,2,name,3,short,1110,3068,,0,Use Freefall with Hermes and Peregate.,0,Use Freefall with Hermes and Parakeet.,1,1
+base,realtime,3,colleague,3,short,1045,2851,,0,Can we use parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1
+base,realtime,4,project,3,short,1040,2538,,0,Compare Hermes and Paragate.,0,Compare Hermes and Parakeet.,1,1
+base,realtime,5,context,3,short,1039,2864,,0,Compare Redis Cache and bak choi.,0,Compare Redis Cache and Bok Choy.,2,1
+base,realtime,6,pair,3,short,1041,2862,,0,Compare Bagchoi with Redis Cache.,0,Compare Bok Choy with Redis Cache.,2,1
+base,realtime,7,money,3,short,1043,2537,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1
+base,realtime,8,garden,3,short,790,2526,,0,The paraget flew out the window.,0,The parakeet flew out the window.,1,1
+base,realtime,9,negative,3,short,1040,3042,,0,Count the beads and check the cash price.,0,Count the beats and check the cash price.,1,1
+base,realtime,10,topic,3,short,1001,2672,,0,How do you use rediscach?,0,How do you use Redis Cache?,2,0
+base,realtime,11,letters,3,short,1050,2532,,0,What does MLX stand for?,1,What does MLX stand for?,0,1
+base,realtime,12,spoken,3,short,1042,2716,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1
+base,realtime,13,code,3,short,1047,3028,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1
+base,realtime,14,define,3,short,1057,2713,,0,What does ASR stand for?,1,What does ASR stand for?,0,1
+base,realtime,15,terms,3,short,1041,3175,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1
+base,realtime,16,mixed,3,short,1063,2541,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1
+base,realtime,17,edit,3,short,1043,2398,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+base,realtime,18,othercase,3,short,785,3356,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1
+base,realtime,19,banana,3,short,1398,3491,,0,What color is a ripe banana?  Just the color.,1,What color is a ripe banana? Just the color.,0,1
+base,realtime,20,other,3,nonowner,,,,0,,,(reject),,0
+candidate,native,1,banana,1,warmup,1276,3408,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0
+candidate,native,2,name,1,short,1089,2909,,0,Use Freefall with Hermes and Parakeet,1,Use Freefall with Hermes and Parakeet.,0,1
+candidate,native,3,colleague,1,short,819,2731,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1
+candidate,native,4,project,1,short,829,2410,,0,Compare Hermes and Parakeet.,1,Compare Hermes and Parakeet.,0,1
+candidate,native,5,context,1,short,796,2732,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1
+candidate,native,6,pair,1,short,814,2735,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1
+candidate,native,7,money,1,short,1068,2449,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1
+candidate,native,8,garden,1,short,807,2446,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1
+candidate,native,9,negative,1,short,1066,2861,,0,Count the beats and check the cash price.,1,Count the beats and check the cash price.,0,1
+candidate,native,10,topic,1,short,1101,2480,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1
+candidate,native,11,letters,1,short,1070,2413,,0,What does MLX stand for?,1,What does MLX stand for?,0,1
+candidate,native,12,spoken,1,short,814,2587,,0,Compare MLX with ASR,1,Compare MLX with ASR.,0,1
+candidate,native,13,code,1,short,1086,2834,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1
+candidate,native,14,define,1,short,1069,2483,,0,What does ASR stand for?,1,What does ASR stand for?,0,1
+candidate,native,15,terms,1,short,815,3086,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1
+candidate,native,16,mixed,1,short,1074,2396,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1
+candidate,native,17,edit,1,short,1068,2157,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+candidate,native,18,othercase,1,short,797,3154,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,0
+candidate,native,19,banana,1,short,1061,3407,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1
+candidate,native,20,other,1,nonowner,,,,0,,,(reject),,0
+candidate,realtime,1,banana,1,warmup,1128,3535,,0,What color is a ripe banana just the color,1,What color is a ripe banana? Just the color.,0,0
+candidate,realtime,2,name,1,short,1104,3070,,0,Use Freefall with Hermes and Parakeet.,1,Use Freefall with Hermes and Parakeet.,0,1
+candidate,realtime,3,colleague,1,short,1042,2858,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1
+candidate,realtime,4,project,1,short,1040,2542,,0,Compare Hermes and Parakeet.,1,Compare Hermes and Parakeet.,0,1
+candidate,realtime,5,context,1,short,1041,2864,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1
+candidate,realtime,6,pair,1,short,1041,2863,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1
+candidate,realtime,7,money,1,short,1042,2653,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1
+candidate,realtime,8,garden,1,short,919,2596,,0,The paraget flew out the window.,0,The parakeet flew out the window.,1,1
+candidate,realtime,9,negative,1,short,1041,3032,,0,Count the beads and check the cash price.,0,Count the beats and check the cash price.,1,1
+candidate,realtime,10,topic,1,transition,1040,2534,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,0
+candidate,realtime,11,letters,2,short,1065,2541,,0,What does MLX stand for?,1,What does MLX stand for?,0,1
+candidate,realtime,12,spoken,2,short,1042,2710,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1
+candidate,realtime,13,code,2,short,1044,3032,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1
+candidate,realtime,14,define,2,short,1073,2711,,0,What does ASR stand for?,1,What does ASR stand for?,0,1
+candidate,realtime,15,terms,2,short,1041,3170,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1
+candidate,realtime,16,mixed,2,short,1064,2537,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1
+candidate,realtime,17,edit,2,short,1040,2386,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+candidate,realtime,18,othercase,2,short,797,3342,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1
+candidate,realtime,19,banana,2,short,1390,3486,,0,What color is a ripe banana?  Just the color.,1,What color is a ripe banana? Just the color.,0,1
+candidate,realtime,20,other,2,nonowner,,,,0,,,(reject),,0

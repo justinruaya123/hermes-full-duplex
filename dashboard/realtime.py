@@ -296,7 +296,8 @@ async def active_session(ws):
                 cloud.scope = data.get("scope")
             result = await api.start_turn(request, cloud, remote)
             turn_id = result["id"]
-            spelling = (pronunciation.Spellings(request.terms, english_phones, request.phrases)
+            spelling = (pronunciation.Spellings(request.terms, english_phones, request.phrases,
+                                                  request.corrections if request.asr == "nemotron" else ())
                         if not cloud and request.terms and english_phones else None)
             return result
         if action == "response.create":

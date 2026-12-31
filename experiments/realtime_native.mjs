@@ -29,6 +29,8 @@ voice.desk=app.desk
 voice.desk.watch(owner)
 const event=(type,payload)=>voice.desk.event({type,session_id:owner.chat,payload})
 voice.phrases=probe?.phrases
+voice.corrections=probe?.corrections
+voice.spelled=probe?.spelled
 voice.localTerms=probe?.terms || ['Kokoro','Nemotron','Hermes']
 if(probe)voice.answer=async text=>{log('committed',text);voice.show({state:'Listening'})}
 voice.desk.save=()=>{}

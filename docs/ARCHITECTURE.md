@@ -83,7 +83,9 @@ flowchart TD
     Local --> Verify{"Local speaker and addressee check"}
     Verify -->|Unknown| Hold
     Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
-    Answer["Selected chat's public replies and explicit spellings"] --> Terms["Up to 12 local terms"]
+    Answer["Selected chat · public exchanges and explicit corrections"] --> Terms["Rank up to 12 local terms"]
+    Terms -.-> Personal["Up to four pronunciation corrections"]
+    Personal -.->|Same topic and unique match| Names
     Terms -.-> Names["Compare English pronunciations with selected project terms"]
     Verify -->|Short speaker match during playback| Duck["Lower volume and allow continuation"]
     Duck -->|Speech resumes| Monitor
@@ -239,6 +241,8 @@ sequenceDiagram
     participant P as Talker and local speaker
     participant C as Selected Hermes chat
     participant S as Native subagent
+    C-->>P: Load only this chat's confirmed names and corrections
+    Note over P,C: Discard late vocabulary on a chat change
     U->>P: Compare the quotes in the background
     P-->>C: Replace transient caption in this view only
     Note over P,C: Resolve only unambiguous names in this scope. Recheck ownership at commit
@@ -427,6 +431,10 @@ flowchart LR
     Align --> N["Default local Nemotron INT8 · render on new tokens or final"]
     G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
     N --> P["Local project spelling"]
+    B -.->|Selected chat| Words["Rank confirmed terms within this owner"]
+    V -.->|Pinned terms and completed exchanges| Words
+    Words -.-> N
+    Words -.->|Scoped pronunciation corrections| P
     T -->|Revisable text and one final| P
     S -.-> Q["Optional listener · ready audio only"]
     V -->|Committed request and call ID| H["Calling agent decides and authorizes"]
@@ -458,6 +466,14 @@ Confirmed word pairs can support local spelling repair of joined names and voici
 For verified text, a long project name needs another term nearby, matching initial sounds, at least seven phonemes, a unique candidate and one differing vowel after normalizing voicing. A repeated boundary consonant can resolve a confirmed pair. Both use the current vocabulary only. Native stop commands still use the original final text. During native playback a fresh short speaker match can shorten the quiet release to ten frames. An emerging syllable suspends that shortcut. A short match alone cannot submit work or stop a task.
 
 The MLX worker keeps the last rendered partial inside a single stream. MLX reports new token IDs on each feed. Without new IDs, the worker returns the cached text. It always renders after the final flush. Cancellation discards the decoder and the next turn starts with empty text. See [paired results](DUPLEX_BENCH.md#p52m-through-p52p).
+
+**R54 · P5.2q and P5.2r, D9–D11.** Native loads up to 64 saved messages from the active local chat in the owning profile. Only public user and assistant messages qualify. The helper discards code spans, excludes tool calls and ignores text after a credential marker. The Desktop controller also learns from current public answers and explicit corrections. It reserves space for stored terms after the first six recent words and freezes corrected hints for the turn. A late load cannot follow the microphone to another chat. Clearing hints invalidates in-flight spelling results. Reopening the chat can reconstruct them from saved messages.
+
+Realtime retains only extracted vocabulary evidence for the latest 12 completed public exchanges. A new transcription prompt replaces that evidence. Pinned terms have first priority and still count toward the 12-term budget. Use separate sessions for separate projects. Neither the Realtime adapter nor a background agent reads Desktop chats to collect names.
+
+The shared selector prioritizes explicit spellings, then terms supported by both speakers, known names and two-word phrases, with bounded frequency and recency. It ranks outside the audio loop. A plain unconfirmed user guess cannot become a recognizer hint by itself. Up to two phrases and six eligible names can bias local Nemotron. The work adds no model call, audio pass or vocabulary file.
+
+An explicit user correction such as “I meant Parakeet, not Paragate” records the intended name and the mishearing. Keep at most four such pairs. For the local Nemotron correction, compare approximate eSpeak NG phonemes after voicing normalization. Require the same consonants and vowel positions, at least seven sounds and four consonants, a unique target and another nearby original project term. Preserve exact known words and literal corrections. Conflicting personal matches cannot authorize a substitution. Ordinary spelling checks still apply independently. The correction pairs never go to an external ASR service. See [loaded replays](DUPLEX_BENCH.md#p52q-and-p52r).
 
 ## Freefall
 

@@ -1126,6 +1126,7 @@ class Start(BaseModel):
     terms: list[str] = Field(default_factory=list, max_length=12)
     phrases: list[str] = Field(default_factory=list, max_length=2)
     spelled: list[str] = Field(default_factory=list, max_length=12)
+    corrections: list[tuple[str, str]] = Field(default_factory=list, max_length=4)
 
 
 class Packet(BaseModel):
@@ -1556,6 +1557,92 @@ jobs = {}
 jobs_lock = RLock()
 
 
+# Store only term evidence, never recordings or full messages in a learner.
+_NOISE = set("""
+the and this that for with can you use how what yes your here now please make let
+try see have from are will did talk sounds good checked there swapped change would
+could check where just which do it or in to on no an is at when using thanks
+compare review update start stop wait task cancel pause resume scroll delete remove
+send run open write save never spelled spelling meant not bearer turn interrupt
+""".split())
+_CREDENTIAL = re.compile(r"\b(?:token|api[ _-]?key|secret|password|bearer)\b", re.I)
+_CORRECTION = re.compile(r"(?:no[, ]+)?I meant ([a-z]{4,24}),? not ([a-z]{4,24})[.!?]?", re.I)
+_SPELLING = re.compile(r"\b(?:spelled|spell it|spelling is) ([a-z][a-z0-9]{2,23})[.!?]*$", re.I)
+
+
+def term_evidence(role, content):
+    """Extract candidates from one public message. Only users can teach a correction."""
+    text = re.sub(r"```[\s\S]*?(?:```|$)|`[^`]*(?:`|$)", " ", content[:2000])
+    # Drop the entire suffix. A secret can be introduced as an explicit spelling.
+    text = _CREDENTIAL.split(text, maxsplit=1)[0]
+
+    def safe(word):
+        return (word.lower() not in _NOISE
+                and not re.search(r"token|secret|password|apikey|\d{5}", word, re.I))
+
+    if (role == "user" and len(content) <= 2000 and not _CREDENTIAL.search(content)
+            and not re.search(r"[@/\\`=]", content)):
+        match = _CORRECTION.fullmatch(content.strip())
+        if match and all(map(safe, match.groups())) and match[1].lower() != match[2].lower():
+            return role, [match[1]], [], match[1], (match[2], match[1])
+        match = _SPELLING.search(content.strip())
+        if match and safe(match[1]):
+            return role, [match[1]], [], match[1], None
+
+    words = {}
+    for token in text.split():
+        word = token.strip(".,:;!?()[]*'\"“”")
+        if (re.fullmatch(r"[A-Za-z][a-zA-Z0-9]{2,23}|[A-Z]{2}", word)
+                and re.search(r"[A-Z0-9]", word) and safe(word)):
+            words.setdefault(word.lower(), word)
+    pairs = []
+    if role == "assistant":
+        for pair in re.findall(r"\b(?=([A-Z][a-z]{2,15} [A-Z][a-z]{2,15})\b)", text):
+            if all(w.lower() in words for w in pair.split()):
+                pairs.append(pair)
+    return role, list(words.values())[:32], pairs[:4], None, None
+
+
+def project_vocabulary(evidence, pinned=(), pinned_pairs=()):
+    """Rank public evidence once per context change, outside the packet loop."""
+    confirmed, requests, recent, counts = {}, {}, {}, {}
+    phrases, spelled, corrections = list(pinned_pairs), {}, []
+    for age, (role, words, pairs, explicit, correction) in enumerate(reversed(evidence)):
+        if explicit:
+            spelled.setdefault(explicit.lower(), explicit)
+        if correction and correction not in corrections and len(corrections) < 4:
+            corrections.append(correction)
+        phrases.extend(pairs)
+        for word in words:
+            key = word.lower()
+            recent.setdefault(key, age)
+            counts[key] = counts.get(key, 0) + 1
+            (confirmed if role == "assistant" else requests).setdefault(key, word)
+
+    rejected = {bad.lower() for bad, _ in corrections}
+    paired = {w.lower() for pair in phrases for w in pair.split()}
+
+    def rank(key):
+        word = confirmed[key]
+        relevant = key in paired or word in PRODUCTS or re.search("[a-z][A-Z]", word)
+        return (key in requests, bool(relevant), min(counts[key], 3) - recent[key] // 4, -recent[key])
+
+    chosen = {word.lower(): word for word in pinned}
+    for key, spelling in spelled.items():
+        chosen.setdefault(key, spelling)
+    for key in sorted(confirmed, key=rank, reverse=True):
+        if key not in rejected:
+            chosen.setdefault(key, confirmed[key])
+    active = list(chosen.values())[:12]
+    for key, word in requests.items():
+        if key not in rejected:
+            chosen.setdefault(key, word)
+    return dict(terms=list(chosen.values())[:12], confirmed=active,
+                phrases=acoustic_phrases(active, phrases),
+                spelled=[w for w in active if w.lower() in spelled],
+                corrections=[pair for pair in corrections if pair[1] in active])
+
+
 class TermRequest(Profile):
     chat: str = Field(min_length=1, max_length=200)
 
@@ -1574,37 +1661,10 @@ def chat_terms(request: TermRequest):
         if not chat or chat.source != "local":
             return {"terms": []}
         rows = store.messages.read_transcript(request.chat, TranscriptRead(latest=True, limit=64))
-    counts, confirmed, seen = {}, set(), set()
-    phrases = []
-    for row in reversed(rows):
-        if (row.role not in {"assistant", "user"} or row.display_kind not in (None, "", "message")
-                or not isinstance(row.content, str) or getattr(row, "tool_calls", None)):
-            continue
-        text = re.sub(r"```[\s\S]*?(?:```|$)|`[^`]*`", " ", row.content[:2000])
-        text = re.sub(r"(?i)\b(?:token|api[_-]?key|secret|password|bearer)\b[ :=]+\S+", " ", text)
-        if text in seen:
-            continue
-        seen.add(text)
-        if row.role == "assistant":
-            phrases.extend(re.findall(r"\b[A-Z][a-z]{2,15} [A-Z][a-z]{2,15}\b", text))
-        for token in dict.fromkeys(text.split()):
-            word = token.strip(".,:;!?()[]*'\"“”")
-            if (not re.fullmatch(r"[A-Za-z][a-zA-Z0-9]{2,23}|[A-Z]{2}", word)
-                    or not re.search(r"[A-Z0-9]", word)
-                    or re.search(r"token|secret|password|apikey|\d{5}", word, re.I)
-                    or word.lower() in {"the", "and", "this", "that", "for", "with", "can", "you",
-                                        "use", "how", "what", "yes", "your", "here", "now", "please",
-                                        "make", "let", "try", "see", "have", "from", "are", "will",
-                                        "did", "talk", "sounds", "good", "checked", "there", "swapped",
-                                        "change", "would", "could", "check", "where", "just", "which",
-                                        "do", "it", "or", "in", "to", "on", "no", "an", "is", "at"}):
-                continue
-            counts[word] = counts.get(word, 0) + 1
-            if row.role == "assistant" or re.search(r"\bspelled +" + word + r"\b", text, re.I):
-                confirmed.add(word)
-    terms = sorted(counts, key=lambda w: (w in confirmed, counts[w], w.isupper()), reverse=True)[:12]
-    return {"phrases": acoustic_phrases(terms, phrases), "terms": terms, "confirmed": [w for w in terms if w in confirmed],
-            "title": (chat.title or "")[:64]}
+    evidence = [term_evidence(row.role, row.content) for row in rows
+                if row.role in {"assistant", "user"} and row.display_kind in (None, "", "message")
+                and isinstance(row.content, str) and not getattr(row, "tool_calls", None)]
+    return dict(project_vocabulary(evidence), title=(chat.title or "")[:64])
 
 
 class Lookup(BaseModel):

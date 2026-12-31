@@ -47,14 +47,45 @@ PROJECT_LINES = {
 }
 
 
-async def external(path, names, asr, hints, wait, series, terms):
+# The same completed public exchanges precede every trial, including controls.
+# Older distractors exercise the budget. No reference answers enter the history.
+HISTORY = [
+    ('Review the older services.', 'The SDK uses HTTP, JSON, HTML, TLS, DNS and CSS.'),
+    ('Any more details?', 'The CLI uses YAML, TCP, USB, SSH, PDF, HTML and JSON.'),
+    ('How does Hermes handle Freefall?', 'Hermes connects to Freefall through an adapter.'),
+    ('Does the model use Kokoro and Nemotron?', 'Nemotron handles ASR and Kokoro uses MLX.'),
+    ('Review Redis Cache and Bok Choy.', 'We indexed Bok Choy with Redis Cache.'),
+    ('I meant Parakeet, not Paragate.', 'Thanks for clarifying.'),
+]
+
+
+def stored_terms(api):
+    from tempfile import TemporaryDirectory
+    from persistence.conversation.sessions import NewSession
+    from persistence.conversation.messages import NewMessage
+    from persistence_assembly import open_persistence, profile_scope
+
+    with TemporaryDirectory() as folder, patch.object(api, 'owner', return_value=Path(folder)):
+        with open_persistence(profile_scope(home=Path(folder))) as store:
+            store.sessions.create(NewSession(session_id='probe', source='local'))
+            for exchange in HISTORY:
+                for role, text in zip(('user', 'assistant'), exchange):
+                    store.messages.append('probe', NewMessage(role=role, content=text))
+        return api.chat_terms(api.TermRequest(profile='default', chat='probe'))
+
+
+async def external(path, names, asr, hints, wait, series, terms, history=False):
     from dashboard import realtime_provider as rt
     from websockets.asyncio.client import connect
 
     key = secrets.token_hex(32)
     voice = rt.Speech('test', 'unused', terms, asr=asr)
     voice.predictive = True
-    voice.phrases = PHRASES
+    if history:
+        for exchange in HISTORY:
+            voice.learn(*exchange)
+    else:
+        voice.phrases = PHRASES
 
     async def no_reply(*args):
         await asyncio.Event().wait()
@@ -138,13 +169,15 @@ async def main():
     from dashboard.titan import MODELS
     parser.add_argument('--asr', choices=['nemotron', *MODELS], default='nemotron')
     parser.add_argument('--ws', type=Path)
-    parser.add_argument('--project', action='store_true', help='Swap Deepgram for Parakeet in the project vocabulary')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--history', action='store_true', help='Use only completed synthetic exchanges')
+    group.add_argument('--project', action='store_true', help='Swap Deepgram for Parakeet in the project vocabulary')
     parser.add_argument('--cases', choices=LINES | PROJECT_LINES, nargs='+', default=list(LINES))
     parser.add_argument('--hints', action='store_true')
     parser.add_argument('--wait-for-load', action='store_true')
     parser.add_argument('--series', action='store_true')
     args = parser.parse_args()
-    terms = PROJECT_TERMS if args.project else TERMS
+    terms = [] if args.history else PROJECT_TERMS if args.project else TERMS
     path = args.folder
     if args.mode == 'generate':
         from experiments.acoustic_bias import synth
@@ -160,11 +193,14 @@ async def main():
     try:
         with patch.object(api, 'load_voice', return_value=ref):
             if args.mode == 'native':
+                context = stored_terms(api) if args.history else dict(confirmed=terms, phrases=PHRASES)
                 await native(path, args.ws.resolve().as_uri(), 'eeei', 'Qwen/Qwen4-35B-A3B', 0,
-                             dict(terms=terms, phrases=PHRASES, names=args.cases, asr=args.asr,
+                             dict(terms=context['confirmed'], phrases=context['phrases'],
+                                  corrections=context.get('corrections', []), spelled=context.get('spelled', []),
+                                  names=args.cases, asr=args.asr,
                                   hints=args.hints, load=args.wait_for_load, series=args.series))
             else:
-                await external(path, args.cases, args.asr, args.hints, args.wait_for_load, args.series, terms)
+                await external(path, args.cases, args.asr, args.hints, args.wait_for_load, args.series, terms, args.history)
     finally:
         proc = api.Nemotron.idle
         if proc and proc.returncode is None:

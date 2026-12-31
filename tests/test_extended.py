@@ -82,3 +82,38 @@ class ExtendedTests(unittest.TestCase):
         for clip, text in PROJECT_LINES.items():
             self.assertEqual(REFERENCE[clip], text)
         self.assertEqual(REFERENCE['mixed'], 'Use Freefall with Hermes.')
+
+    def test_history_replay_uses_only_the_synthetic_chat(self):
+        from experiments.context_replay import stored_terms
+        from dashboard import plugin_api as api
+
+        result = stored_terms(api)
+        self.assertIn('Parakeet', result['confirmed'])
+        self.assertNotIn('Paragate', result['confirmed'])
+        self.assertLessEqual(len(result['confirmed']), 12)
+        self.assertIn(('Paragate', 'Parakeet'), result['corrections'])
+
+    def test_history_comparison_retains_exclusions_and_rejects_missing_trials(self):
+        from experiments.score_history import compare
+
+        def run(state):
+            events = [dict(event='result', job=1, calls=1, chars=100)]
+            for i, label in enumerate(['banana', 'edit', 'name', 'other'], 1):
+                row = dict(mode='native', trial=i, label=label, job=1, worker='RUNNING')
+                events.append(dict(row, event='trial'))
+                if label == 'other':
+                    events.append(dict(row, event='rejected', ms=900))
+                    continue
+                events.append(dict(row, event='partial', ms=1000))
+                if label == 'name':
+                    row['worker'] = state
+                events.append(dict(row, event='committed', value='Change that to a vegetable.', ms=2400))
+            return events
+
+        a, b = run('RUNNING'), run('SUCCEEDED')
+        rows = compare(a, b)
+        self.assertEqual([r['clip'] for r in rows if r['matched']], ['edit', 'edit'])
+        self.assertEqual(len(rows), 8)
+        for invalid in (b[1:], b[:-2]):
+            with self.assertRaises(ValueError):
+                compare(a, invalid)

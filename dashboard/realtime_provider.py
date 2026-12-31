@@ -58,8 +58,7 @@ class Speech:
         from agent.auxiliary_client import resolve_provider_client
         self.resolve = lru_cache(maxsize=1)(resolve_provider_client)
         self.provider, self.model = provider, model
-        self.terms, self.phrases = project_terms(",".join(terms))
-        self.pinned = self.terms
+        self.set_project(*project_terms(",".join(terms)))
         self.asr = asr
         self.remote = live.titan.configured(asr) if asr != "nemotron" else None
         if self.remote:
@@ -69,30 +68,33 @@ class Speech:
         self.voice = live.HeartVoice()
         self.turn = None
 
+    def set_project(self, terms, phrases):
+        self.terms = self.pinned = terms
+        self.phrases = self.pinned_pairs = phrases
+        self.evidence = []
+        self.corrections = []
+        self.spelled = []
+
     def learn(self, text, answer):
-        # Only a completed exchange may contribute to the next turn. Never
-        # promote an isolated ASR hypothesis or a private worker report.
-        spelled = re.search(r"\b(?:spelled|spell it|spelling is) ([a-z][a-z0-9]{2,23})[.!?]*$", text, re.I)
-        candidates = [spelled[1]] if spelled else []
-        if not re.search(r"token|secret|password|apikey|[@/\\`=]", answer, re.I):
-            for word in re.findall(r"\b[A-Za-z][A-Za-z0-9]{1,23}\b", answer):
-                if (word.isupper() or re.search("[a-z][A-Z]", word)
-                        or (word.istitle() and len(word) >= 5 and
-                            re.search(r"\b" + word + r"\b", text, re.I))):
-                    candidates.append(word)
-        terms = {}
-        for word in [*self.pinned, *candidates, *self.terms]:
-            if not re.search(r"token|secret|password|apikey|\d{5}", word, re.I):
-                terms.setdefault(word.lower(), word)
-        self.terms = list(terms.values())[:12]
+        # Only completed public exchanges reach this method. No raw history is retained here.
+        self.evidence = [*self.evidence[-22:], api.term_evidence("user", text),
+                         api.term_evidence("assistant", answer)]
+        selected = api.project_vocabulary(self.evidence, self.pinned, self.pinned_pairs)
+        self.terms = selected["confirmed"]
+        self.phrases = selected["phrases"]
+        self.corrections = selected["corrections"]
+        self.spelled = selected["spelled"]
 
     async def feed(self, pcm, end, playback):
         if not self.turn:
             await asyncio.to_thread(api.require_enabled)
             request = api.Start(asr=self.asr, require_voice=True, playback=playback,
-                                semantic=True, terms=self.terms, phrases=self.phrases, predictive=self.predictive)
+                                semantic=True, terms=self.terms, phrases=self.phrases,
+                                spelled=self.spelled if not self.remote else [], predictive=self.predictive)
             phones = live.pronunciation.load_english() if self.terms else None
-            self.spelling = live.pronunciation.Spellings(self.terms, phones, self.phrases) if phones else None
+            self.spelling = (live.pronunciation.Spellings(self.terms, phones, self.phrases,
+                                                          self.corrections if not self.remote else ())
+                             if phones else None)
             self.turn = (await api.start_turn(request, remote=self.remote))["id"]
             self.seq = 0
         # A new turn may have begun with quiet audio before the reply started.
@@ -236,8 +238,7 @@ class Session:
                 raise ValueError
             self.auto = vad is not None
         if terms is not None:
-            self.engine.terms, self.engine.phrases = terms
-            self.engine.pinned = self.engine.terms
+            self.engine.set_project(*terms)
         self.tools = [] if s.get("tool_choice") == "none" else s.get("tools", self.tools)
         await self.describe("session.updated")
 

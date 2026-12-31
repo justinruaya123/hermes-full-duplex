@@ -1,0 +1,8 @@
+stage,revision,event,job,model,calls,chars,seconds
+first,base,result,1,gpt-6.2-sol,1,19368,85.57
+first,base,result,2,gpt-6.2-sol,1,18484,81.03
+first,candidate,result,1,gpt-6.2-sol,1,20669,89.4
+first,candidate,result,2,gpt-6.2-sol,1,18701,84.9
+reverse,shared,result,1,gpt-6.2-sol,1,19864,86.59
+reverse,shared,result,2,gpt-6.2-sol,1,18957,82.67
+reverse,shared,result,3,gpt-6.2-sol,1,20039,84.03

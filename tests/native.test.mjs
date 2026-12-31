@@ -1605,3 +1605,72 @@ test('a later listener cue can vary without asking the talker or generating audi
   assert.deepEqual(spoken,['Mm-hmm.'])
   voice.player.onended()
 })
+
+test('explicit personal corrections survive noisy answers within one local voice scope',async t=>{
+  const {voice,app}=fixture()
+  t.after(()=>app.stop())
+  Object.assign(voice.prefs,{hints:true,asr:'nemotron'})
+  voice.learnRequest('I meant Parakeet, not Paragate.')
+  voice.learnAnswer('CLI HTML PPT TCP SQL SDK GPU DNS YAML PDF XML CSV.')
+  assert.equal(voice.speechTerms()[0],'Parakeet')
+  assert.equal(voice.speechTerms().length,12)
+  assert.deepEqual(voice.corrections,[['Paragate','Parakeet']])
+  voice.learnRequest('I meant Stop, not Stopp.')
+  voice.learnRequest('I meant PrivateToken, not Paragate.')
+  assert.deepEqual(voice.corrections,[['Paragate','Parakeet']])
+  const calls=[]
+  voice.live={close(){},request:async (path,data)=>{
+    if(path==='/start'){calls.push(data);return {id:'start'}}
+    return {partial:''}
+  }}
+  for (const hints of [true,false]){
+    voice.prefs.hints=hints
+    await voice.send({sequence:0,rev:0},[new Int16Array(512)],false)
+  }
+  assert.deepEqual(calls[0].corrections,voice.corrections)
+  assert.equal(calls[1].corrections,undefined)
+})
+
+test('a prior public mishearing and a credential cannot override a live correction',t=>{
+  const {voice,app}=fixture()
+  t.after(()=>app.stop())
+  Object.assign(voice.prefs,{hints:true,asr:'nemotron'})
+  voice.learnAnswer('Hermes and Paragate.')
+  voice.learnRequest('My password is spelled HiddenWord.')
+  voice.learnRequest('I meant Parakeet, not Paragate.')
+  assert.ok(!voice.speechTerms().includes('HiddenWord'))
+  assert.ok(!voice.speechTerms().includes('Paragate'))
+  assert.equal(voice.speechTerms()[0],'Parakeet')
+})
+
+test('a learned spelling is not reversed by the desktop caption pass',async t=>{
+  const {voice,app}=fixture()
+  t.after(()=>app.stop())
+  Object.assign(voice.prefs,{hints:true,asr:'nemotron'})
+  voice.learnAnswer('Hermes and Nemotran.')
+  voice.learnRequest('I meant Nemotron, not Nemotran.')
+  voice.live={close(){},request:async path=>path==='/start'?{id:'n'}:
+    {text:'Hermes and Nemotran.',spelling:'Hermes and Nemotron.'}}
+  let heard
+  voice.answer=text=>heard=text
+  await voice.send({sequence:0,rev:0},[new Int16Array(512)],true)
+  assert.equal(heard,'Hermes and Nemotron.')
+})
+
+test('switching chats in the same folder discards late pronunciation hints',async t=>{
+  const {voice,ctx,app,state}=fixture()
+  t.after(()=>app.stop())
+  voice.prefs.hints=true
+  let resolve
+  ctx.rest=async(path,{body})=>path==='/terms' && body.chat==='a'
+    ? new Promise(done=>{resolve=done})
+    : {confirmed:['Freefall']}
+  voice.learnRequest('I meant Parakeet, not Paragate.')
+  voice.loadTerms()
+  Object.assign(state,{focusedSessionId:'live-b',focusedStoredSessionId:'b'})
+  app.follow()
+  resolve({confirmed:['Parakeet'],corrections:[['Paragate','Parakeet']]})
+  await new Promise(done=>setImmediate(done))
+  assert.deepEqual(app.voice.speechTerms(),['Freefall'])
+  assert.deepEqual(app.voice.corrections,[])
+})
