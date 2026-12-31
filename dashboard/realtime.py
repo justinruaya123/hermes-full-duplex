@@ -10,7 +10,7 @@ import re
 import secrets
 import struct
 import sys
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from importlib import import_module
 from functools import lru_cache
 from pathlib import Path
@@ -172,6 +172,25 @@ async def phrase_reply(question, voice, resolve, preview=None):
             audio.cancel()
 
 
+@contextmanager
+def speaker_slot():
+    """An authenticated call owns playback until its tasks have drained."""
+    import fcntl
+    import tempfile
+
+    path = Path(tempfile.gettempdir()) / f"hermes-duplex-{os.getuid()}.lock"
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+    finally:
+        os.close(fd)
+
+
 async def session(ws, key):
     if ws.request.path != "/live":
         return await ws.close(1008)
@@ -182,6 +201,13 @@ async def session(ws, key):
     except (ConnectionClosed, ValueError, TypeError, TimeoutError):
         return await ws.close(1008)
 
+    with speaker_slot() as acquired:
+        if not acquired:
+            return await ws.close(1008, "Another voice session is active")
+        await active_session(ws)
+
+
+async def active_session(ws):
     turn_id = None
     spelling = None
     cloud = None

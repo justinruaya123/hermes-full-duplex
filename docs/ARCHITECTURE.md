@@ -233,7 +233,7 @@ sequenceDiagram
     participant S as Native subagent
     U->>P: Compare the quotes in the background
     P-->>C: Replace transient caption in this view only
-    Note over P,C: Recheck project terms and turn ownership at commit
+    Note over P,C: Check project spellings on verified speech and recheck ownership at commit
     break Gateway disconnected
         P-->>U: Task not sent. Quick conversation remains available.
         Note over P,C: Resume updates on reconnect. Never replay work.
@@ -410,8 +410,11 @@ flowchart LR
     E <--> R["Local Realtime WebSocket"]
     C["Other Realtime client"] <--> R
     R <--> V["One external voice session"]
-    B --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
-    V --> S
+    B --> L["One active local call"]
+    V --> L
+    L --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
+    S --> P["Verified speech · bounded project spelling"]
+    S -.-> Q["Optional listener · ready audio only"]
     V -->|Committed request and call ID| H["Calling agent decides and authorizes"]
     H -->|One public result| V
     H -->|Hard task or existing handle| J["Hermes lifecycle"]
@@ -423,6 +426,8 @@ flowchart LR
 **R46 · P5.2b and P5.2c.** Keep the two transports. [Matched replays](DUPLEX_BENCH.md#p52b-and-p52c-matched-replay) exposed a shared pause alignment issue and a stale prompt after an explicit stop. D10 keeps the native composer. D11 offers an optional single function for handing verified speech to the host. The host binds it to a project and chooses whether to steer a specific existing worker or create one. One outstanding request per connection. Keep microphone traffic flowing during the job. The host returns public text. A short completed answer can go straight to Heart. Otherwise the same talker prepares a spoken update. Keep the report out of conversational history. An approval request grants nothing.
 
 **R47 · External Freefall companion.** Run the [adapter](REALTIME_PROVIDER.md#freefall) in the client, with Freefall Live as a library. Freefall retains its own installation and update channel. A separate stock MCP process carries only an approved action. Host grants bind profile, chat, window, frame and dimensions. A lost receipt disables that capability. No automatic retries, capture, mode changes, account changes or edits to Freefall. The app picker and Hermes Desktop remain separate. P6 device qualification and P7 app lifecycle testing remain open.
+
+**R48 · P5.2d.** D10 and D11 share a turn-local pronunciation index and a predictive listener. D10 keeps project selection and caption repair in Desktop. D11 takes a small caller vocabulary and learns within one session. Open a new connection for a different project. Both hosts take a nonblocking local speaker lock after authentication. Release follows teardown. Predictions are disposable, with no wait in the decoder, no chat entry and no authority to steer a worker. See the [synthetic comparisons](DUPLEX_BENCH.md#p52d-context-and-listener-replay).
 
 ## Freefall
 

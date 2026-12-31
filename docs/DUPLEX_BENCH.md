@@ -329,6 +329,31 @@ Native lowered the simulated volume to 6% earlier. Realtime held outgoing packet
 
 **Verification.** 164 Python and 198 Node tests passed with no skips. The 11 companion tests ran against `97f98bf4` and `fa158a33`. The stdio test used Freefall's MCP server and parser with an inert device bridge. No real click, scroll, screen, stock GUI, app update or acoustic capture was tested.
 
+### P5.2d context and listener replay
+
+Replayed the same synthetic English PCM on this Mac at speech rate with temporary Samantha enrollment, Nemotron, Smart Turn and a warmed Heart cue. Baseline `258e9a0` used the same probe. The native run uses the Desktop controller with simulated playback. Realtime uses a loopback socket and receives actual PCM. The probe stops at committed input and suppresses the talker, jobs, playback and chat writes. [Per-clip transcripts and times](p52d-results.csv) use milliseconds from clip start, including the same 320 ms leading silence.
+
+| Path | Project terms before → after | Median first partial | Median commit | Median paired change, partial / commit |
+| --- | ---: | ---: | ---: | ---: |
+| Native Hermes | 17/20 → 19/20 | 909 → 910 ms | 2,891 → 2,886 ms | 0 / +1 ms |
+| Realtime | 12/20 → 19/20 | 1,042 → 1,043 ms | 2,865 → 2,871 ms | +2 / +1 ms |
+
+Timing uses 17 matched utterances per path after a warm-up. All committed. The last column takes the median of individual clip differences. The largest observed increases in commit time were 34 ms native and 47 ms Realtime. This small run cannot establish tail latency or distinguish millisecond changes from scheduling noise. A separate 1,020-iteration CPU check constructed a new 12-term index and corrected each of the 34 baseline transcripts 30 times with eSpeak NG already loaded. Combined median was 0.190 ms and p95 was 0.481 ms. These are local processing costs only.
+
+Score whole words and word boundaries case-insensitively. Count Redis Cache and Bok Choy in `context` and `pair`, Redis Cache in `topic`, Deepgram and Freefall in `split`, Freefall and Hermes in `mixed` and `name`, all three names in `terms`, and the six spoken acronyms in `letters`, `spoken`, `code` and `define`. Fused “Bakhoi” and “Bagchoi” stayed unresolved. Both paths kept “cash register” and avoided a spurious “Beets”. This measures vocabulary recovery on development examples. Other recognition errors remain, including “beads” for “beats”, “ride” for “write” and the unhinted name Parakeet.
+
+Neither baseline produced a cue. Both updated paths delivered one “Hmm” on each grocery story, around 7.02 s native and 6.94 s Realtime, with the rest of the sentence intact. The stories share an opening, so this demonstrates one repeatable cue opportunity. No other cues occurred, including on two extra long passages (`tech`, `walk`) run only after the change. A second synthetic voice (Daniel) produced no commitment on either path. The probe cannot assess perceived timing, echo, live speaker isolation, Taglish or interruption quality.
+
+A separate short replay (`--cases banana context negative weather other`) again recovered both names, emitted one cue per path and rejected Daniel. Realtime committed the weather clip at 9,399 ms versus 9,389 ms on the baseline. Both are about 0.77 s slower than the corresponding full sequence. The delay predates P5.2d. Its dependence on preceding audio needs further isolation before changing Smart Turn.
+
+To reproduce, use the helper interpreter and supply the absolute path to Desktop's installed `ws/wrapper.mjs`. Generate once and reuse the folder. Run the paths sequentially.
+
+```sh
+"$HERMES_PYTHON" -m experiments.context_replay generate .review/probe
+"$HERMES_PYTHON" -m experiments.context_replay native .review/probe --ws "$WS_WRAPPER"
+"$HERMES_PYTHON" -m experiments.context_replay realtime .review/probe
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

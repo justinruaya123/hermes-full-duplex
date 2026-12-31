@@ -98,3 +98,13 @@ class PredictiveTests(unittest.IsolatedAsyncioTestCase):
             await predictor.worker
             predictor.read(pause)
             self.assertTrue(pause.get("listener"))
+
+    def test_sustained_prediction_needs_a_long_turn_and_future_speech(self):
+        cue = api.ListenerCue()
+        with patch.object(cue, 'step', return_value=(.38, .96)):
+            self.assertIsNone(cue.feed(bytes(1280 * 60)))
+        with patch.object(cue, 'step', return_value=(.42, .8)):
+            self.assertIsNone(cue.feed(bytes(1280 * 20)))
+        with patch.object(cue, 'step', return_value=(.38, .96)):
+            self.assertIsNone(cue.feed(bytes(1280 * 2)))
+            self.assertEqual(cue.feed(bytes(1280)), 0)

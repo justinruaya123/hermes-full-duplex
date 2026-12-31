@@ -49,6 +49,19 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ConnectionClosed):
             await ws.recv()
 
+    async def test_native_call_excludes_realtime_before_engine_creation(self):
+        from dashboard import realtime_provider as provider
+        ws = await self.dial()
+        self.addAsyncCleanup(ws.close)
+        key = secrets.token_hex(32)
+        async with await provider.listen(key, self.fail, port=0) as server:
+            url = f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}/v1/realtime?model={provider.MODEL}'
+            async with connect(url, additional_headers={'Authorization': 'Bearer ' + key},
+                               proxy=None) as other:
+                with self.assertRaises(ConnectionClosed) as closed:
+                    await other.recv()
+                self.assertEqual(closed.exception.rcvd.code, 1008)
+
     async def test_only_local_voice_and_no_chat_execution(self):
         ws = await self.dial()
         for action, body in [('work', {}), ('turn.start', {'asr':'deepgram'}),

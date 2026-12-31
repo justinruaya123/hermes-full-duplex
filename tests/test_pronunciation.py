@@ -44,3 +44,25 @@ class PronunciationTests(unittest.TestCase):
         self.assertEqual(self.fix("Bokchoi and broccoli.", *terms), "Bok Choy and broccoli.")
         self.assertEqual(self.fix("Bokchoi is ready.", *terms), "Bokchoi is ready.")
         self.assertEqual(self.fix("Bokchoi and broccoli.", *terms, "Bokchoi"), "Bokchoi and broccoli.")
+
+    def test_corroborated_boundary_errors_and_acronyms(self):
+        terms = ('Redis', 'Cache', 'Bok', 'Choy', 'MLX', 'ASR', 'Freefall')
+        for raw, fixed in [
+            ('Try redisc cache.', 'Try Redis Cache.'),
+            ('Compare Redis cash and bak choi.', 'Compare Redis Cache and Bok Choy.'),
+            ('M L X and A S R.', 'MLX and ASR.'),
+            ('Use free fall.', 'Use Freefall.'),
+        ]:
+            self.assertEqual(self.fix(raw, *terms), fixed)
+        for raw in ('Count the beats.', 'Redisc prices.', 'The cash register.', 'Bak to school.',
+                    'The word is spelled Choi.', 'A S R token = ABC', 'Stop.', 'Never write here.'):
+            self.assertEqual(self.fix(raw, *terms), raw)
+        self.assertEqual(self.fix('Try redisc cache.', *terms, 'Redisc'), 'Try redisc cache.')
+        self.assertEqual(self.fix('Try bak choi.', *terms, 'Bek'), 'Try bak choi.')
+
+    def test_context_cannot_create_or_remove_a_control_phrase(self):
+        sounds = {'scrawl': 'scroll', 'dawn': 'down', 'tusk': 'task', 'talkin': 'talking'}
+        phones = lambda word: tuple(sounds.get(word, word))
+        fix = sound.Spellings(['Scroll', 'Down', 'Task', 'Talking', 'Tusk'], phones)
+        for raw in ['scroll down', 'scrawl down', 'stop talking', 'update task, test']:
+            self.assertEqual(fix.correct(raw, canonical=True), raw)

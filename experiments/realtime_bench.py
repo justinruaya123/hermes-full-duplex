@@ -121,7 +121,7 @@ def generate(path):
         (path / (name + '.pcm')).write_bytes(synth('Daniel' if name == 'other' else 'Samantha', phrase))
 
 
-async def native(path, ws, provider, model, stops):
+async def native(path, ws, provider, model, stops, probe=None):
     from dashboard import realtime as live
     live.english_phones = live.pronunciation.load_english()
     key = secrets.token_hex(32)
@@ -143,10 +143,10 @@ async def native(path, ws, provider, model, stops):
             return row
 
         try:
-            await send(key=key, port=server.sockets[0].getsockname()[1], model=model, provider=provider, stops=stops)
+            await send(key=key, port=server.sockets[0].getsockname()[1], model=model, provider=provider, stops=stops, probe=probe)
             if (await read())['event'] != 'ready':
                 raise RuntimeError('Native warmup failed')
-            if stops:
+            if stops or probe:
                 while (await read())['event'] != 'done':
                     pass
                 return

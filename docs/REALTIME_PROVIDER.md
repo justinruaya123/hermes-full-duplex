@@ -1,12 +1,12 @@
 # Use Full Duplex as a local voice model
 
-**P5.2a–c · Developer preview.** Connect one local agent to `hermes-duplex` using the [OpenAI Realtime WebSocket events](https://developers.openai.com/api/docs/guides/realtime-conversations). The caller supplies microphone audio, plays the reply and owns its chat. The model can listen during playback. No OpenAI voice model, extra router or Freefall installation is required.
+**P5.2a–d · Developer preview.** Connect one local agent to `hermes-duplex` using the [OpenAI Realtime WebSocket events](https://developers.openai.com/api/docs/guides/realtime-conversations). The caller supplies microphone audio, plays the reply and owns its chat. The model can listen during playback. No OpenAI voice model, extra router or Freefall installation is required.
 
 This implements an audio subset of Realtime. GPT-Live's WebRTC media, session delegation and commentary protocol are separate. Clients that require those features cannot use this endpoint unchanged. The existing Hermes Desktop call remains the recommended everyday path.
 
 ## Run it
 
-Use a checkout of this branch and the Python environment of the Hermes voice helper. Complete the [Mac setup](../README.md#optional-local-live-service-on-macos), including **local Voice ID**, Smart Turn, Nemotron Streaming MLX, Kokoro Heart and PyAV. The plugin must be enabled in the local default profile. Stop any active Desktop call first. Running both independently can duplicate MLX workers. The preview does not install a service.
+Use a checkout of this branch and the Python environment of the Hermes voice helper. Complete the [Mac setup](../README.md#optional-local-live-service-on-macos), including **local Voice ID**, Smart Turn, Nemotron Streaming MLX, Kokoro Heart and PyAV. The plugin must be enabled in the local default profile. Stop any active Desktop call first. The two updated servers allow one active voice connection per local user in the same temporary directory. A second call is rejected. Running idle servers can still duplicate warm MLX workers. The preview does not install a service.
 
 1. In a private terminal set `HERMES_PYTHON` to the helper interpreter. Set `DUPLEX_PROVIDER` and `DUPLEX_TALKER` to the provider identifier and model ID already configured in Hermes. The standalone process has no access to the Desktop picker.
 2. From the checkout root, start the local server. Keep this shell open. Launch your client in the same shell so it inherits the token. Never use a cloud API key for this socket.
@@ -59,6 +59,20 @@ asyncio.run(main())
 ```
 
 4. After disconnecting the client, stop the temporary process with `kill -TERM "$voice_pid"` and run `unset DUPLEX_TOKEN`.
+
+## Project vocabulary and listening cues
+
+Send a small vocabulary in an idle session. For example, this Python SDK call pins three spellings.
+
+```python
+await call.session.update(session={"type": "realtime", "audio": {"input": {
+    "transcription": {"model": "nemotron", "prompt": "Redis, Cache, ASR"}
+}}})
+```
+
+Use at most 12 comma-separated terms. Each starts with an ASCII letter and has 3–24 alphanumeric characters, or is a two-letter uppercase acronym. Instructions, paths and secret-like terms are rejected. Send an empty prompt to clear vocabulary. Pinned terms get priority. A completed exchange can contribute explicit spellings, acronyms, mixed-case names or names supported by both speakers. No chat import or extra model call. Use a new connection for a new project, since clearing vocabulary leaves conversation history intact. The local English pronunciation pass needs eSpeak NG. Clients should replace the displayed hypothesis with the completed transcript.
+
+To opt in, install [Streaming Turn](PREDICTIVE_BACKCHANNELS.md) and set `DUPLEX_PREDICTIVE=1` before starting the server. Use automatic turns. Heart caches one “Hmm” while input starts. If the clip is still loading, the opportunity is skipped. A cue uses the normal audio events with `response.metadata.kind` set to `backchannel` and a null conversation ID. Keep sending speech and omit these responses from chat history and task routing. Drop any pending playback on cancellation. Task handoffs, replies and pauses take priority.
 
 ## Boundaries
 

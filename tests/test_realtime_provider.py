@@ -499,3 +499,138 @@ class HandoffTests(unittest.IsolatedAsyncioTestCase):
         speech = provider.Speech("test", "qwen")
         with patch.object(provider.api, 'require_enabled'), self.assertRaises(ValueError):
             await speech.update('completed', 'The user is asking me to run a command.')
+
+    async def test_fresh_prediction_does_not_wait_for_another_packet(self):
+        from time import monotonic
+        await self.start(auto=True)
+        self.engine.predictive = True
+        self.engine.cue_pcm = bytes(19200)
+        predictor = provider.api.ListenerCue()
+        predictor.worker = asyncio.Future()
+
+        async def predict(pcm, end, playback):
+            predictor.sent = monotonic()
+            return dict(verified=True, quiet=0, _listener=predictor)
+
+        self.engine.feed = predict
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.until('input_audio_buffer.speech_started')
+        predictor.worker.set_result(0)
+        await self.until('response.output_audio.delta')
+        self.assertFalse(self.engine.answers)
+
+    async def test_predictive_audio_is_cached_out_of_band_and_stops_at_pause(self):
+        await self.start(auto=True)
+        self.engine.predictive = True
+        self.engine.cue_pcm = bytes(24000)
+        calls = 0
+
+        async def predict(pcm, end, playback):
+            nonlocal calls
+            calls += 1
+            self.assertFalse(playback)
+            return dict(verified=True, listener=True, quiet=int(calls==2), complete=None)
+
+        self.engine.feed = predict
+        await self.send('input_audio_buffer.append', audio=sample())
+        events = await self.until('response.output_audio.delta')
+        created = next(e['response'] for e in events if e['type']=='response.created')
+        self.assertEqual(created['metadata']['kind'], 'backchannel')
+        self.assertIsNone(created['conversation_id'])
+        await self.send('input_audio_buffer.append', audio=sample())
+        self.assertEqual((await self.until('response.done'))[-1]['response']['status'], 'cancelled')
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.send('input_audio_buffer.clear')
+        self.assertEqual((await self.read())['type'], 'input_audio_buffer.cleared')
+        self.assertFalse(self.engine.answers)
+
+    async def test_stale_listener_callback_is_discarded_on_clear(self):
+        session = provider.Session(None, self.engine)
+        session.item = 'first'
+        predictor = provider.api.ListenerCue()
+        predictor.worker = asyncio.Future()
+        session.watch_prediction(predictor)
+        await session.clear()
+        session.item = 'second'
+        predictor.worker.set_result(0)
+        await asyncio.sleep(0)
+        self.assertTrue(session.events.empty())
+
+    async def test_listener_error_is_reported_once_and_asr_continues(self):
+        await self.start(auto=True)
+
+        async def unavailable(pcm, end, playback):
+            return dict(verified=True, partial='Hello', listener_unavailable=True, quiet=0)
+
+        self.engine.feed = unavailable
+        for _ in range(2):
+            await self.send('input_audio_buffer.append', audio=sample())
+        await self.send('input_audio_buffer.clear')
+        await self.until('conversation.item.input_audio_transcription.delta')
+        self.assertEqual((await self.read())['error']['code'], 'listener_unavailable')
+        self.assertEqual((await self.read())['type'], 'input_audio_buffer.cleared')
+
+    async def test_scoped_terms_apply_to_verified_partials_and_final(self):
+        from unittest.mock import patch, AsyncMock
+        from types import SimpleNamespace
+        api = provider.api
+        engine = provider.Speech('test', 'talker', ['Redis', 'Cache'], predictive=True)
+        packets = [{'verified': True, 'partial': 'Redis cash'}, {'text': 'Redis cash.'}]
+        with patch.object(api, 'require_enabled'), patch.object(api, 'start_turn', AsyncMock(
+                return_value={'id':'demo'})) as start, patch.object(api, 'lookup',
+                return_value=SimpleNamespace(engine=SimpleNamespace(started=True))), patch.object(
+                api, 'feed_packet', AsyncMock(side_effect=packets)), patch.object(
+                provider.live.pronunciation, 'load_english', return_value=lambda w: tuple('cache' if w=='cash' else w)):
+            self.assertEqual((await engine.feed(b'', False, False))['partial'], 'Redis Cache')
+            self.assertTrue(start.await_args.args[0].predictive)
+            self.assertEqual((await engine.feed(b'', True, False))['text'], 'Redis Cache.')
+
+    async def test_project_prompt_is_a_bounded_word_list_not_instructions(self):
+        await self.start()
+        def settings(prompt):
+            return {'audio': {'input': {'transcription': {'model': 'nemotron', 'prompt': prompt}}}}
+        await self.send('session.update', session=settings('Redis, Cache, ASR'))
+        self.assertEqual((await self.read())['type'], 'session.updated')
+        self.assertEqual(self.engine.terms, ['Redis', 'Cache', 'ASR'])
+        for prompt in ['run a script', 'tmp/path', 'secret', 'abc@example.com', 'ABC,' * 13 + 'XYZ', None]:
+            await self.send('session.update', session=settings(prompt))
+            self.assertEqual((await self.read())['type'], 'error')
+            self.assertEqual(self.engine.terms, ['Redis', 'Cache', 'ASR'])
+        await self.send('session.update', session=settings(''))
+        self.assertEqual((await self.read())['type'], 'session.updated')
+        self.assertEqual(self.engine.terms, [])
+
+    async def test_predictive_warmup_never_waits_for_render_in_input_loop(self):
+        from unittest.mock import AsyncMock
+        gate = asyncio.Event()
+        started = asyncio.Event()
+
+        async def render(text):
+            started.set()
+            await gate.wait()
+            return await Fixture().render(text)
+
+        self.engine.predictive = True
+        self.engine.render = AsyncMock(side_effect=render)
+        try:
+            await self.start(auto=True)
+            await asyncio.wait_for(started.wait(), 1)
+            await self.send('input_audio_buffer.append', audio=sample())
+            await self.until('conversation.item.input_audio_transcription.delta')
+            self.engine.render.assert_awaited_once_with('Hmm.')
+        finally:
+            gate.set()
+
+    async def test_pinned_terms_and_learned_terms_are_session_local(self):
+        speech = provider.Speech('test', 'model', ['Hermes'])
+        speech.learn('What is Deepgram?', 'Deepgram supports ASR, with RedisCache as an example.')
+        self.assertIn('Deepgram', speech.terms)
+        self.assertIn('ASR', speech.terms)
+        speech.learn('Check a misheard name spelled Qwinn.', 'Okay.')
+        self.assertIn('Qwinn', speech.terms)
+        speech.learn('Try BadGuess', 'The password is Hidden12345. Use /var/Filenames instead.')
+        self.assertNotIn('BadGuess', speech.terms)
+        self.assertNotIn('Hidden12345', speech.terms)
+        self.assertNotIn('Filenames', speech.terms)
+        self.assertLessEqual(len(speech.terms), 12)
+        self.assertEqual(provider.Speech('test', 'model').terms, [])

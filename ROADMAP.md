@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | P5.2b | Matched Mac runs and a separate repeated interruption probe | Measure acoustic stop, echo, false cutoffs and dropped turns. Collect at least 100 warm trials per condition before reporting full turn p95. |
 | P5.2c | Bound call ID, one spoken result, stale and duplicate rejection, host-owned steering | Qualify a live host with a changing project and an active approval prompt. Keep device execution gated through P6. |
-| P5.2d | Share only proven policies | Compare project spelling and listener behavior. Move logic into a common implementation only when parity tests justify it. Guard against simultaneous calls from different hosts. |
+| P5.2d | [Synthetic checks passed](docs/DUPLEX_BENCH.md#p52d-context-and-listener-replay) for shared spelling, optional predictive listening and single-call ownership. | Check live English and Taglish, echo, missed and unwanted cues on independent speech, and turn latency under load. Keep the listener opt-in. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

@@ -34,22 +34,57 @@ def uid(prefix):
     return prefix + "_" + secrets.token_hex(10)
 
 
+def project_terms(prompt):
+    """Only a small comma-separated vocabulary is accepted as an ASR prompt."""
+    if not isinstance(prompt, str) or len(prompt) > 312:
+        raise ValueError
+    terms = [word.strip() for word in prompt.split(",")] if prompt else []
+    if len(terms) > 12 or any(
+        not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{2,23}|[A-Z]{2}", word)
+        or re.search(r"token|secret|password|apikey|\d{5}", word, re.I) for word in terms
+    ):
+        raise ValueError
+    return list(dict.fromkeys(terms))
+
+
 class Speech:
     """Shared implementations, fresh recognition state and provider cache per caller."""
 
-    def __init__(self, provider, model, terms=()):
+    def __init__(self, provider, model, terms=(), *, predictive=False):
         from agent.auxiliary_client import resolve_provider_client
         self.resolve = lru_cache(maxsize=1)(resolve_provider_client)
         self.provider, self.model = provider, model
-        self.terms = list(terms)
+        self.terms = project_terms(",".join(terms))
+        self.pinned = self.terms
+        self.predictive = predictive
+        self.spelling = self.cue_pcm = None
         self.voice = live.HeartVoice()
         self.turn = None
+
+    def learn(self, text, answer):
+        # Only a completed exchange may contribute to the next turn. Never
+        # promote an isolated ASR hypothesis or a private worker report.
+        spelled = re.search(r"\b(?:spelled|spell it|spelling is) ([a-z][a-z0-9]{2,23})[.!?]*$", text, re.I)
+        candidates = [spelled[1]] if spelled else []
+        if not re.search(r"token|secret|password|apikey|[@/\\`=]", answer, re.I):
+            for word in re.findall(r"\b[A-Za-z][A-Za-z0-9]{1,23}\b", answer):
+                if (word.isupper() or re.search("[a-z][A-Z]", word)
+                        or (word.istitle() and len(word) >= 5 and
+                            re.search(r"\b" + word + r"\b", text, re.I))):
+                    candidates.append(word)
+        terms = {}
+        for word in [*self.pinned, *candidates, *self.terms]:
+            if not re.search(r"token|secret|password|apikey|\d{5}", word, re.I):
+                terms.setdefault(word.lower(), word)
+        self.terms = list(terms.values())[:12]
 
     async def feed(self, pcm, end, playback):
         if not self.turn:
             await asyncio.to_thread(api.require_enabled)
             request = api.Start(asr="nemotron", require_voice=True, playback=playback,
-                                semantic=True, terms=self.terms)
+                                semantic=True, terms=self.terms, predictive=self.predictive)
+            phones = live.pronunciation.load_english() if self.terms else None
+            self.spelling = live.pronunciation.Spellings(self.terms, phones) if phones else None
             self.turn = (await api.start_turn(request))["id"]
             self.seq = 0
         # A new turn may have begun with quiet audio before the reply started.
@@ -58,7 +93,17 @@ class Speech:
             turn.engine.playback = playback
         packet = api.Packet(id=self.turn, sequence=self.seq, audio="", end=end)
         self.seq += 1
-        return await api.feed_packet(packet, pcm)
+        result = await api.feed_packet(packet, pcm)
+        predictor = getattr(turn.engine, "predictor", None)
+        if (not end and predictor and predictor.worker and result.get("verified")
+                and result.get("quiet") == 0 and result.get("complete") is None
+                and not result.get("listener")):
+            result["_listener"] = predictor
+        field = "text" if end else "partial"
+        if (self.spelling and result.get(field) and not result.get("rejected")
+                and (end or result.get("verified"))):
+            result[field] = self.spelling.correct(result[field], canonical=True)
+        return result
 
     async def reset(self):
         turn = api.turns.get(self.turn)
@@ -104,6 +149,8 @@ class Session:
         self.ws, self.engine = ws, engine
         self.id = uid("sess")
         self.auto = True
+        self.cue = False
+        self.next_cue = 0
         self.history = []
         self.interrupted = None
         self.pending = self.task = self.response = self.audio_ids = None
@@ -112,6 +159,7 @@ class Session:
         self.update_requested = False
         self.playable = asyncio.Event()
         self.playable.set()
+        self.events = asyncio.Queue(maxsize=32)
         self.clock = 0
         self.fresh()
 
@@ -121,6 +169,8 @@ class Session:
         self.start = self.clock
         self.resampler = None
         self.preview = ""
+        self.cued = False
+        self.listener_error = False
 
     def convert(self, data):
         # One continuous rate converter. Flushing each append loses filter history.
@@ -159,9 +209,11 @@ class Session:
             raise ValueError
         audio = s.get("audio", {})
         inp, out = audio.get("input", {}), audio.get("output", {})
+        transcription = inp.get("transcription", {"model": "nemotron"})
+        terms = project_terms(transcription["prompt"]) if "prompt" in transcription else None
         if (audio.keys() - {"input", "output"} or inp.keys() - {"format", "turn_detection", "transcription"}
                 or out.keys() - {"format", "voice"} or out.get("voice", "heart") != "heart"
-                or inp.get("transcription", {"model": "nemotron"}) != {"model": "nemotron"}
+                or transcription.keys() - {"model", "prompt"} or transcription.get("model") != "nemotron"
                 or any(x.get("format", FORMAT) != FORMAT for x in (inp, out))):
             raise ValueError
         if "turn_detection" in inp:
@@ -171,6 +223,8 @@ class Session:
                     any(vad.get(k, True) is not True for k in ("create_response", "interrupt_response"))):
                 raise ValueError
             self.auto = vad is not None
+        if terms is not None:
+            self.engine.terms = self.engine.pinned = terms
         self.tools = [] if s.get("tool_choice") == "none" else s.get("tools", self.tools)
         await self.describe("session.updated")
 
@@ -190,17 +244,22 @@ class Session:
             data = bytes(self.buffer[:7680])
             del self.buffer[:7680]
             self.clock += 3840
-            result = await self.engine.feed(self.convert(data), False, bool(self.response))
+            if self.response and not self.cue:
+                self.cued = True  # Never backchannel over a barge-in.
+            result = await self.engine.feed(self.convert(data), False, bool(self.response and not self.cue))
+            if self.cue and (result.get("quiet") or not result.get("verified")):
+                await self.cancel()
             words = result.get("partial", "").strip()
             if result.get("verified"):
                 await self.started()
-                if self.auto and words and not CUE.fullmatch(words):
+                if self.auto and not self.cue and words and not CUE.fullmatch(words):
                     await self.cancel()
                 # Emit only extensions. The final transcript replaces the hypothesis.
                 if words.startswith(self.preview) and words != self.preview:
                     await self.emit("conversation.item.input_audio_transcription.delta",
                                     item_id=self.item, content_index=0, delta=words[len(self.preview):])
                     self.preview = words
+                await self.handle_listener(result)
             limit = self.clock - self.start >= 31 * 24000
             if limit and not self.auto:
                 await self.clear()
@@ -219,11 +278,50 @@ class Session:
                     self.playable.set()
                 self.buffer = tail
 
+    async def handle_listener(self, result):
+        if result.get("listener_unavailable"):
+            if not self.listener_error:
+                self.listener_error = True
+                await self.error("listener_unavailable")
+        elif result.get("listener"):
+            await self.backchannel(result)
+        elif predictor := result.get("_listener"):
+            self.watch_prediction(predictor)
+
+    def watch_prediction(self, predictor):
+        # A fast decoder can return before the listener. Wake the serialized
+        # consumer immediately, only if the same audio window is still current.
+        item, clock = self.item, self.clock
+
+        def ready(future):
+            if (not future.cancelled() and predictor.worker is future and
+                    self.events.empty() and self.item == item and self.clock == clock):
+                self.events.put_nowait((item, clock, predictor))
+
+        predictor.worker.add_done_callback(ready)
+
+    async def backchannel(self, result):
+        # Out-of-band, cached audio only. Never invoke the talker or queue TTS.
+        now = asyncio.get_running_loop().time()
+        pcm = getattr(self.engine, "cue_pcm", None)
+        if (not pcm or not getattr(self.engine, "predictive", False) or not self.auto
+                or self.response or self.cued or self.report or self.call or self.pending
+                or result.get("quiet") != 0 or result.get("complete") is not None
+                or now < self.next_cue or len(self.buffer) >= 7680):
+            return
+        self.cued = True
+        self.next_cue = now + 15
+        await self.begin(None, None, pcm)
+
     async def clear(self):
+        if self.cue:
+            await self.cancel()
         await self.engine.reset()
         self.fresh()
 
     async def commit(self):
+        if self.cue:
+            await self.cancel()
         if self.clock - self.start + len(self.buffer)//2 < 2400:
             raise ValueError
         self.clock += len(self.buffer)//2
@@ -307,20 +405,30 @@ class Session:
         if not text:
             report, self.report, self.call = self.report, None, None
             self.update_requested = False
+        await self.begin(text, report)
+
+    def response_data(self, rid, status, output):
+        data = dict(id=rid, object="realtime.response", status=status, output=output)
+        if self.cue:
+            data.update(conversation_id=None, metadata={"kind": "backchannel"})
+        return data
+
+    async def begin(self, text, report, cue_pcm=None):
         rid = uid("resp")
-        await self.emit("response.created", response=dict(id=rid, object="realtime.response",
-                                                         status="in_progress", output=[]))
+        self.cue = bool(cue_pcm)
+        await self.emit("response.created", response=self.response_data(rid, "in_progress", []))
         self.response = rid
-        self.task = asyncio.create_task(self.reply(rid, text, report))
+        self.task = asyncio.create_task(self.reply(rid, text, report, cue_pcm))
 
     async def finish(self, status, output, code=None):
-        response = dict(id=self.response, object="realtime.response", status=status, output=output)
+        response = self.response_data(self.response, status, output)
         if code:
             # Freefall surfaces error events, but ignores failed captions.
             error = dict(type="server_error", code=code, message=code.replace("_", " "))
             response["status_details"] = {"type": "failed", "error": error}
             await self.emit("error", error=error)
         self.response = self.audio_ids = None
+        self.cue = False
         await self.emit("response.done", response=response)
         if status != "cancelled":
             await self.deliver()
@@ -335,14 +443,16 @@ class Session:
                     await self.emit("response.output_audio.done", **self.audio_ids)
                 await self.finish("cancelled", [])
 
-    async def reply(self, rid, text, report):
+    async def reply(self, rid, text, report, cue_pcm):
         item = dict(id=uid("item"), type="message", role="assistant", content=[], status="in_progress")
         ids = dict(response_id=rid, item_id=item["id"], output_index=0, content_index=0)
         user = dict(role="user", content=text)
         ahead = answer = None
         failure = "spoken_update_failed" if report else "talker_failed"
         try:
-            if report:
+            if cue_pcm:
+                reply = {"text": "Hmm."}
+            elif report:
                 reply = await self.engine.update(*report)
             elif self.tools and (TASK_CHANGE.match(text) or SCROLL.fullmatch(text)):
                 return await self.delegate(rid, text)
@@ -359,13 +469,16 @@ class Session:
             await self.emit("response.content_part.added", **ids, part=dict(type="output_audio", transcript=""))
             self.audio_ids = ids
             for i, part in enumerate(parts):
-                if not i:
+                if cue_pcm:
+                    pcm = cue_pcm
+                elif not i:
                     wav = lead["audio"] if lead else await self.engine.render(part)
                 else:
                     wav = await ahead
                 if i+1 < len(parts):
                     ahead = asyncio.create_task(self.engine.render(parts[i+1].strip()))
-                pcm = pcm24(wav)
+                if not cue_pcm:
+                    pcm = pcm24(wav)
                 await self.emit("response.output_audio_transcript.delta", **ids, delta=part)
                 for offset in range(0, len(pcm), 1920):
                     await self.playable.wait()
@@ -379,12 +492,15 @@ class Session:
             await self.emit("response.output_audio_transcript.done", **ids, transcript=answer)
             await self.emit("response.content_part.done", **ids, part=content)
             await self.emit("response.output_item.done", response_id=rid, output_index=0, item=item)
-            if not report:
+            if not report and not cue_pcm:
                 self.history = [*self.history, user, dict(role="assistant", content=answer)][-6:]
-            self.interrupted = None
+                if hasattr(self.engine, "learn"):
+                    self.engine.learn(text, answer)
+            if not cue_pcm:
+                self.interrupted = None
             await self.finish("completed", [item])
         except asyncio.CancelledError:
-            if not report:
+            if not report and not cue_pcm:
                 self.history = [*self.history, user][-6:]
                 self.interrupted = answer
             raise
@@ -437,11 +553,19 @@ class Session:
     async def run(self):
         # Keep PCM ordered but let an explicit cancel reach the active player
         # even during a slow recognition packet. Never replay queued audio.
-        queue = asyncio.Queue(maxsize=32)
+        queue = self.events
 
         async def consume():
             while True:
-                await self.dispatch(await queue.get())
+                event = await queue.get()
+                if isinstance(event, dict):
+                    await self.dispatch(event)
+                    continue
+                item, clock, predictor = event
+                if self.item == item and self.clock == clock:
+                    pause = {"quiet": 0}
+                    predictor.read(pause)
+                    await self.handle_listener(pause)
 
         async def receive():
             async for raw in self.ws:
@@ -460,14 +584,26 @@ class Session:
                 else:
                     queue.put_nowait(event)
 
+        async def cache_cue():
+            try:
+                self.engine.cue_pcm = pcm24(await self.engine.render("Hmm."))
+            except Exception:
+                await self.error("backchannel_audio_unavailable")
+
         workers = []
+        warm = None
         try:
             await self.describe("session.created")
+            if getattr(self.engine, "predictive", False):
+                warm = asyncio.create_task(cache_cue())
             workers = [asyncio.create_task(receive()), asyncio.create_task(consume())]
             done, _ = await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 task.result()
         finally:
+            self.item = None
+            if warm:
+                workers.append(warm)
             for task in workers:
                 task.cancel()
             await asyncio.gather(*workers, return_exceptions=True)
@@ -496,7 +632,10 @@ async def listen(key, factory, port=8765):
 
     async def run(ws):
         try:
-            await Session(ws, factory()).run()
+            with live.speaker_slot() as acquired:
+                if not acquired:
+                    return await ws.close(1008, "Another voice session is active")
+                await Session(ws, factory()).run()
         except ConnectionClosed:
             pass
 
@@ -512,7 +651,11 @@ async def main():
     if not all(status[k] for k in ("speaker", "enrolled", "semantic", "nemotron", "heart")):
         raise RuntimeError("Set up Nemotron, Smart Turn, Heart and Voice ID in Hermes first")
     provider, model = os.environ["DUPLEX_PROVIDER"], os.environ["DUPLEX_TALKER"]
-    server = await listen(os.environ["DUPLEX_TOKEN"], lambda: Speech(provider, model))
+    predictive = os.environ.get("DUPLEX_PREDICTIVE") == "1"
+    if predictive and not status["predictive"]:
+        raise RuntimeError("Install Streaming Turn before enabling predictive listening")
+    server = await listen(os.environ["DUPLEX_TOKEN"],
+                          lambda: Speech(provider, model, predictive=predictive))
     done = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):

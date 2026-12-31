@@ -13,7 +13,7 @@ const host={state:Object.fromEntries(Object.keys(state).map(k=>[k,{get:()=>state
 const {Voice,snapshot,startVoice,prepare,session}=Function('host',source+'\nreturn {Voice,snapshot,startVoice,prepare,session}')(host)
 const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]()
 const next=async()=>JSON.parse((await lines.next()).value)
-const {key,port,model,provider,stops}=await next()
+const {key,port,model,provider,stops,probe}=await next()
 const ctx={files:{readText:async()=>({ok:true,text:JSON.stringify({key,port})})},rest:async()=>{throw Error('REST disabled')}}
 const prefs={asr:'nemotron',voice:'heart',talker:JSON.stringify([provider,model]),native:true,hints:true,predictive:true}
 const app=session(ctx),owner=app.owner=snapshot()
@@ -28,18 +28,20 @@ voice.stream={getTracks:()=>[]}
 voice.desk=app.desk
 voice.desk.watch(owner)
 const event=(type,payload)=>voice.desk.event({type,session_id:owner.chat,payload})
-voice.localTerms=['Kokoro','Nemotron','Hermes']
+voice.localTerms=probe?.terms || ['Kokoro','Nemotron','Hermes']
+if(probe)voice.answer=async text=>{log('committed',text);voice.show({state:'Listening'})}
 voice.desk.save=()=>{}
 voice.desk.submit=(_,text)=>{submitted=true;log('submit',text);return true}
 voice.desk.interrupt=()=>{throw Error('Unexpected task stop')}
 voice.show({state:'Listening'})
 const original=live.request.bind(live)
 live.request=async(path,body,...args)=>{
-  if(stops && path==='/reply')throw Error('No inference during stop replay')
+  if((stops || probe) && path==='/reply')throw Error('No inference during stop replay')
   if(path==='/exchange')throw Error('No writes')
   const result=await original(path,body,...args)
   if(path==='/chunk'){
     if(result.verified && !verified){verified=true;log('verified')}
+    if(result.listener)log('proposal')
     if(result.partial && !first){first=true;log('partial')}
     if(body.end){final=true;log('final',result.rejected?'rejected':result.text)}
   }
@@ -76,15 +78,19 @@ async function say(name){
   }
   if(name==='other'){await delay(300);return}
   await until(()=>final,3500)
-  if(name==='moon')await until(()=>playing && voice.receipt?.words)
+  if(probe)await until(()=>!voice.queued && !voice.player)
+  else if(name==='moon')await until(()=>playing && voice.receipt?.words)
   else if(name==='steer')await until(()=>submitted)
   else await until(()=>!voice.player && voice.phase==='Listening' && !voice.queued)
 }
 try {
   await live.request('/warm',{predictive:true})
-  await live.request('/speak',{voice:'heart',role:'assistant',content:'Hmm.'})
+  await voice.warmCues()
   log('ready')
-  if(stops){
+  if(probe){
+    for(const name of probe.names)await say(name)
+    log('done')
+  } else if(stops){
     const line='The Moon orbits Earth, and its shape changes throughout the month.'
     voice.cueAudio=new Map([[line,await live.request('/speak',{voice:'heart',role:'assistant',content:line})]])
     for(let i=0;i<=stops;i++){

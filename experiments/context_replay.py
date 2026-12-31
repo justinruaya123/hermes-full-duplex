@@ -1,0 +1,145 @@
+"""Silent, paced spoken-context probe ending at the committed transcript, without a talker."""
+import argparse
+import asyncio
+import base64
+import json
+import secrets
+from pathlib import Path
+from time import monotonic
+from unittest.mock import patch
+
+from experiments.realtime_bench import native, to_wire
+
+TERMS = ['Hermes', 'Freefall', 'Kokoro', 'Nemotron', 'Redis', 'Cache', 'Bok', 'Choy',
+         'Deepgram', 'MLX', 'ASR', 'Beets']
+LINES = {
+    'banana': 'What color is a ripe banana? Just the color.',
+    'context': 'Compare Redis Cache and Bok Choy.',
+    'letters': 'What does M L X stand for?',
+    'topic': 'How do you use Redis cash?',
+    'split': 'Compare Deep Gram with Free Fall.',
+    'negative': 'Count the beats and check the cash price.',
+    'pair': 'Compare Bok Choi with Redis cash.',
+    'spoken': 'Compare M L X with A S R.',
+    'longer': 'I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.',
+    'terms': 'Compare Kokoro with Nemotron and Hermes.',
+    'name': 'Use Freefall with Hermes and Parakeet.',
+    'code': 'Please check A S R and M L X.',
+    'define': 'What does A S R stand for?',
+    'othercase': 'The cash register is next to the book shelf.',
+    'mixed': 'Use Free Fall with HERMES.',
+    'edit': 'Change that to a vegetable.',
+    'riddles': 'In the background, write three short riddles about fruit. Use no tools.',
+    'weather': 'I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.',
+    'tech': 'I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.',
+    'walk': 'When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.',
+    'other': 'What is the capital of France?',
+}
+
+
+async def external(path, names):
+    from dashboard import realtime_provider as rt
+    from websockets.asyncio.client import connect
+
+    key = secrets.token_hex(32)
+    voice = rt.Speech('test', 'unused', TERMS)
+    voice.predictive = True
+
+    async def no_reply(*args):
+        await asyncio.Event().wait()
+
+    voice.answer = no_reply
+    await rt.api.warm()
+    async with await rt.listen(key, lambda: voice, port=0) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with connect(f'ws://127.0.0.1:{port}/v1/realtime?model={rt.MODEL}',
+                           additional_headers={'Authorization': 'Bearer '+key}, proxy=None) as ws:
+            await ws.recv()
+            if hasattr(voice, 'cue_pcm'):
+                async with asyncio.timeout(30):
+                    while not voice.cue_pcm:
+                        await asyncio.sleep(.01)
+            else:  # Pre-P5.2d provider, same warm render.
+                await voice.render('Hmm.')
+            for name in names:
+                def log(event, value=None):
+                    print(json.dumps(dict(label=name, event=event, ms=round((monotonic()-start)*1000),
+                                          value=value)), flush=True)
+
+                b = to_wire((path / (name+'.pcm')).read_bytes()) + bytes(96000)
+                start = monotonic()
+
+                async def play():
+                    for i in range(0, len(b), 1920):
+                        await ws.send(json.dumps(dict(type='input_audio_buffer.append',
+                                                      audio=base64.b64encode(b[i:i+1920]).decode())))
+                        await asyncio.sleep(max(0, start+(i+1920)/48000-monotonic()))
+                    await ws.send('{"type":"input_audio_buffer.clear"}')
+
+                feeder = asyncio.create_task(play())
+                first = cued = final = False
+                try:
+                    async with asyncio.timeout(25):
+                        while True:
+                            event = json.loads(await ws.recv())
+                            kind = event['type']
+                            if kind == 'error':
+                                raise RuntimeError(event['error']['code'])
+                            if kind.endswith('transcription.delta') and not first:
+                                log('partial')
+                                first = True
+                            if kind == 'response.output_audio.delta' and not cued:
+                                log('notice')
+                                cued = True
+                            if kind.endswith('transcription.completed'):
+                                log('committed', event['transcript'])
+                                final = True
+                            if kind == 'response.created' and final:
+                                await ws.send(json.dumps(dict(type='response.cancel',
+                                                              response_id=event['response']['id'])))
+                            if kind == 'response.done' and final:
+                                break
+                            if kind == 'input_audio_buffer.cleared':
+                                log('rejected')
+                                break
+                finally:
+                    feeder.cancel()
+                    await asyncio.gather(feeder, return_exceptions=True)
+
+
+async def main():
+    from dashboard import plugin_api as api
+    parser = argparse.ArgumentParser()
+    parser.add_argument('mode', choices=['generate', 'native', 'realtime'])
+    parser.add_argument('folder', type=Path)
+    parser.add_argument('--ws', type=Path)
+    parser.add_argument('--cases', choices=LINES, nargs='+', default=list(LINES))
+    args = parser.parse_args()
+    path = args.folder
+    if args.mode == 'generate':
+        from experiments.acoustic_bias import synth
+        from experiments.realtime_bench import generate
+        path.mkdir(parents=True, exist_ok=False)
+        generate(path)
+        for label, words in LINES.items():
+            if not (path / (label+'.pcm')).exists():
+                (path / (label+'.pcm')).write_bytes(synth('Samantha', words))
+        return
+    ref = api.voice_reference([api.voice_vector(api.voiced_segment((path/(n+'.pcm')).read_bytes(), 12))
+                               for n in ('enroll1', 'enroll2', 'enroll3', 'check')])
+    try:
+        with patch.object(api, 'load_voice', return_value=ref):
+            if args.mode == 'native':
+                await native(path, args.ws.resolve().as_uri(), 'eeei', 'Qwen/Qwen4-35B-A3B', 0,
+                             dict(terms=TERMS, names=args.cases))
+            else:
+                await external(path, args.cases)
+    finally:
+        proc = api.Nemotron.idle
+        if proc and proc.returncode is None:
+            proc.terminate()
+            await proc.wait()
+
+
+if __name__ == '__main__':
+    asyncio.run(main())

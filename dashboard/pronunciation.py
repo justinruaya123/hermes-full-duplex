@@ -41,6 +41,7 @@ VOICING = {"d": "t", "z": "s", "g": "k", "b": "p", "v": "f", "t2": "t"}
 PROTECTED = set("""
 a an the is are i for or on of to too and if it do my as by from you we be me us in at
 not no never yes can cannot stop start pause end cancel run send change delete remove
+scroll up down update task turn interrupt please talking speaking okay got see hmm
 open save write right left add use one two three four five six seven eight nine ten zero
 """.split())
 TOKEN = re.compile(r"([a-zA-Z]{2,24})([.,!?;:]?)")
@@ -63,9 +64,39 @@ class Spellings:
             if len(key) >= 2:
                 self.index[key] = None if key in self.index else spelling
 
-    def correct(self, text):
-        if not self.index or len(text) > 600 or re.search(r"[@/\\`=]|https?:|--|\b(?:token|secret|password)\b", text, re.I):
+    def pair(self, left, right):
+        """Resolve a boundary only if both neighbors support a unique reading."""
+        second = self.index.get(signature(self.phones(right)))
+        if not second or second.lower() == left:
+            return
+        # A repeated consonant can migrate across the word boundary.
+        if (len(left) >= 5 and left[-1] == right[0] and left[:-1] in self.terms
+                and left[-1] not in "aeiou"):
+            return self.terms[left[:-1]], second
+        # Two unfamiliar halves: require an exact homophone on the right,
+        # plus a single vowel confusion on the left. A plain word on its
+        # own, or two competing candidates, is never enough.
+        if (len(left) < 3 or right in self.terms or self.phones(right) != self.phones(second.lower())
+                or not second[0].isupper()):
+            return
+        candidates = [spelling for word, spelling in self.terms.items()
+                      if spelling[0].isupper() and len(word) == len(left)
+                      and sum(a != b for a, b in zip(word, left)) == 1
+                      and all(a == b or (a in 'aeiou' and b in 'aeiou') for a, b in zip(word, left))]
+        if len(candidates) == 1:
+            return candidates[0], second
+
+    def correct(self, text, *, canonical=False):
+        if not self.terms or len(text) > 600 or re.search(r"[@/\\`=]|https?:|--|\b(?:token|secret|password|spelled|spell it|spelling is)\b", text, re.I):
             return text
+        # Only combine individual letters for a known project acronym.
+        def initials(match):
+            raw = match[0]
+            key = "".join(raw.split()).lower()
+            term = self.terms.get(key)
+            return term if term and term.isupper() else raw
+
+        text = re.sub(r"(?<![\w.-])(?:[a-zA-Z] ){2,4}[a-zA-Z]\b", initials, text)
         parts = text.split(" ")
         tokens = [TOKEN.fullmatch(part) for part in parts]
         words = [m[1].lower() if m else "" for m in tokens]
@@ -85,8 +116,24 @@ class Spellings:
             return False
 
         for i, word in enumerate(words):
+            if canonical and word in self.terms and parts[i] is not None:
+                parts[i] = self.terms[word] + tokens[i][2]
             if parts[i] is None or not word or word in PROTECTED or word in self.terms:
                 continue
+            if i+1 < len(words) and not tokens[i][2] and words[i+1] and words[i+1] not in PROTECTED:
+                pair = self.pair(word, words[i+1])
+                if pair:
+                    parts[i] = " ".join(pair) + tokens[i+1][2]
+                    parts[i+1] = None
+                    continue
+            # An exact split into two distinctive project names is sufficient.
+            if len(word) >= 8:
+                exact = [(self.terms[word[:k]], self.terms[word[k:]])
+                         for k in range(4, len(word)-3)
+                         if word[:k] in self.terms and word[k:] in self.terms]
+                if len(exact) == 1 and all(t[0].isupper() for t in exact[0]):
+                    parts[i] = " ".join(exact[0]) + tokens[i][2]
+                    continue
             # An ASR token can span two known names. Require both the
             # spelled prefix and a neighboring topic before splitting it.
             if len(word) >= 6 and anchored(i, i):
