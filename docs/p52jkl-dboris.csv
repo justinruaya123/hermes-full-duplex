@@ -1,0 +1,86 @@
+clip,warmup,packet_ms,reference,errors,words,first_input_ms,flush_ms,rtf,audio_ms,initial_ms,last_ms,transcript
+banana,1,batch,What color is a ripe banana? Just the color.,0,9,,,0.2961,3405.875,1008.42,,"What color is a ripe banana, just the color"
+banana,1,160,What color is a ripe banana? Just the color.,3,9,1120.0,0.01,0.77,3405.875,2622.34,2622.34,"One corner is a right banana, just the color."
+banana,1,560,What color is a ripe banana? Just the color.,0,9,1120.0,0.0,0.1338,3405.875,455.56,455.56,"What color is a ripe banana, just the color"
+banana,1,1120,What color is a ripe banana? Just the color.,0,9,1120.0,0.0,0.0773,3405.875,263.13,263.13,"What color is a ripe banana, just the color"
+context,0,160,Compare Redis Cache and Bok Choy.,5,6,1120.0,0.0,0.3115,2706.625,843.03,843.03,Compare reduced cash cash and block joy
+context,0,560,Compare Redis Cache and Bok Choy.,2,6,1120.0,0.0,0.1043,2706.625,282.27,282.27,Compare Rediskash and Bok Choy
+context,0,1120,Compare Redis Cache and Bok Choy.,2,6,1120.0,0.0,0.0709,2706.625,191.99,191.99,Compare Ridisk Hash and Bok Choy.
+context,0,batch,Compare Redis Cache and Bok Choy.,2,6,,,0.0328,2706.625,88.88,,Compare redische and bok choy
+pair,0,560,Compare Bok Choi with Redis cash.,2,6,1120.0,0.0,0.1029,2729.8125,280.86,280.86,Compare Bok Choy with ridiculous cash
+pair,0,1120,Compare Bok Choi with Redis cash.,1,6,1120.0,0.0,0.0622,2729.8125,169.84,169.84,Compare Bok Choy with Redis cash
+pair,0,batch,Compare Bok Choi with Redis cash.,1,6,,,0.0312,2729.8125,85.11,,Compare Bok Choy with Redis cash
+pair,0,160,Compare Bok Choi with Redis cash.,3,6,960.0,0.0,0.2839,2729.8125,775.04,775.04,Compare God joy with religious cash
+negative,0,1120,Count the beats and check the cash price.,1,8,1120.0,0.0,0.0703,2834.3125,199.39,199.39,Count the beads and check the cash price.
+negative,0,batch,Count the beats and check the cash price.,2,8,,,0.0342,2834.3125,96.8,,Count the beads and check the cash prize
+negative,0,160,Count the beats and check the cash price.,6,8,960.0,0.0,0.3417,2834.3125,968.38,968.38,Count on a beach and checked a cash prize.
+negative,0,560,Count the beats and check the cash price.,1,8,1120.0,0.0,0.1274,2834.3125,361.19,361.19,Count the beads and check the cash price
+spoken,0,batch,Compare M L X with A S R.,6,8,,,0.0301,2590.5,78.06,,Compare MLX with ASR
+spoken,0,160,Compare M L X with A S R.,6,8,960.0,0.0,0.3191,2590.5,826.55,826.55,Compare MLX with ASR
+spoken,0,560,Compare M L X with A S R.,6,8,1120.0,0.0,0.1197,2590.5,310.07,310.07,Compare MLX with ASR.
+spoken,0,1120,Compare M L X with A S R.,6,8,1120.0,0.0,0.0759,2590.5,196.67,196.67,Compare MLX with ASR.
+topic,0,160,How do you use Redis cash?,2,6,960.0,0.0,0.3285,2471.4375,811.98,811.98,How do you use rediskach
+topic,0,560,How do you use Redis cash?,2,6,1120.0,0.0,0.1195,2471.4375,295.26,295.26,How do you use three discash
+topic,0,1120,How do you use Redis cash?,3,6,1120.0,0.0,0.0719,2471.4375,177.72,177.72,How do you use three disk cache?
+topic,0,batch,How do you use Redis cash?,0,6,,,0.0608,2471.4375,150.15,,How do you use Redis cash
+edit,0,560,Change that to a vegetable.,0,5,1120.0,0.0,0.0948,2159.25,204.77,204.77,Change that to a vegetable.
+edit,0,1120,Change that to a vegetable.,0,5,1120.0,0.0,0.0559,2159.25,120.78,120.78,Change that to a vegetable
+edit,0,batch,Change that to a vegetable.,0,5,,,0.0309,2159.25,66.7,,Change that to a vegetable
+edit,0,160,Change that to a vegetable.,2,5,1120.0,0.0,0.3068,2159.25,662.51,662.51,Change that to a match table
+letters,0,1120,What does M L X stand for?,7,7,,0.0,0.0581,2419.0625,140.6,140.6,
+letters,0,batch,What does M L X stand for?,3,7,,,0.03,2419.0625,72.63,,What does Amlex stand for
+letters,0,160,What does M L X stand for?,3,7,960.0,0.0,0.3292,2419.0625,796.43,796.43,What does MLX stand for
+letters,0,560,What does M L X stand for?,7,7,,0.0,0.1105,2419.0625,267.42,267.42,
+split,0,batch,Compare Deep Gram with Free Fall.,2,6,,,0.0315,2602.125,81.91,,Compare Dgram with free fall
+split,0,160,Compare Deep Gram with Free Fall.,2,6,960.0,0.0,0.3237,2602.125,842.21,842.21,Compare the grammar with free fall
+split,0,560,Compare Deep Gram with Free Fall.,2,6,1120.0,0.0,0.0987,2602.125,256.86,256.86,Compare Dig Graham with Free Fall.
+split,0,1120,Compare Deep Gram with Free Fall.,2,6,1120.0,0.0,0.0618,2602.125,160.75,160.75,Compare dig with free fall.
+banana,0,160,What color is a ripe banana? Just the color.,3,9,1120.0,0.0,0.3033,3405.875,1032.94,1032.94,"One corner is a right banana, just the color."
+banana,0,560,What color is a ripe banana? Just the color.,0,9,1120.0,0.0,0.1155,3405.875,393.4,393.4,"What color is a ripe banana, just the color"
+banana,0,1120,What color is a ripe banana? Just the color.,0,9,1120.0,0.0,0.0743,3405.875,253.21,253.21,"What color is a ripe banana, just the color"
+banana,0,batch,What color is a ripe banana? Just the color.,0,9,,,0.0319,3405.875,108.5,,"What color is a ripe banana, just the color"
+terms,0,560,Compare Kokoro with Nemotron and Hermes.,2,6,1120.0,0.0,0.1123,3078.125,345.57,345.57,Compare Kakoro with Nemodron and Hermes.
+terms,0,1120,Compare Kokoro with Nemotron and Hermes.,2,6,1120.0,0.0,0.0614,3078.125,188.93,188.93,Compare Kakora with Namadron and Hermes
+terms,0,batch,Compare Kokoro with Nemotron and Hermes.,1,6,,,0.0301,3078.125,92.78,,Compare Kakora with Nemotron and Hermes
+terms,0,160,Compare Kokoro with Nemotron and Hermes.,6,6,960.0,0.0,0.3092,3078.125,951.62,951.62,Compare to the quarrel with an animal and hermit.
+stop,0,1120,Stop!,0,1,1120.0,0.0,0.0756,1293.3125,97.76,97.76,Stop
+stop,0,batch,Stop!,0,1,,,0.0448,1293.3125,57.92,,Stop
+stop,0,160,Stop!,0,1,960.0,0.0,0.322,1293.3125,416.39,416.39,Stop
+stop,0,560,Stop!,0,1,1120.0,0.0,0.1147,1293.3125,148.29,148.29,Stop
+weather,0,batch,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,29,,,0.0279,8461.5625,235.8,,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home."
+weather,0,160,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,2,29,640.0,0.0,0.323,8461.5625,2733.0,2733.0,"I was going to walk to the rosary store after lunch, but then I realized. It was raining outside, and I had forgotten my item, so I stayed home"
+weather,0,560,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,1,29,560.0,0.0,0.1208,8461.5625,1021.87,1021.87,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside. And I hadn't forgotten my umbrella, so I stayed home."
+weather,0,1120,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,1,29,1120.0,0.0,0.0653,8461.5625,552.52,552.52,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I hadn't forgotten my umbrella. So I stayed home."
+code,0,160,Please check A S R and M L X.,6,9,960.0,0.0,0.3056,2821.0,862.16,862.16,Please check AAS Navarra and Malax.
+code,0,560,Please check A S R and M L X.,6,9,1120.0,0.0,0.105,2821.0,296.19,296.19,Please check ASR and MLX.
+code,0,1120,Please check A S R and M L X.,6,9,1120.0,0.0,0.0597,2821.0,168.44,168.44,Please check ASR and MLX.
+code,0,batch,Please check A S R and M L X.,6,9,,,0.0304,2821.0,85.66,,Please check ASR and MLX
+othercase,0,560,The cash register is next to the book shelf.,2,9,1120.0,0.0,0.1157,3171.75,367.11,367.11,The cash register is next to the bookshelf.
+othercase,0,1120,The cash register is next to the book shelf.,2,9,1120.0,0.0,0.064,3171.75,202.99,202.99,The cash register is next to the bookshelf
+othercase,0,batch,The cash register is next to the book shelf.,2,9,,,0.0311,3171.75,98.62,,The cash register is next to the bookshelf
+othercase,0,160,The cash register is next to the book shelf.,2,9,800.0,0.0,0.3016,3171.75,956.67,956.67,The cash register is next to the book shut out
+name,0,1120,Use Freefall with Hermes and Parakeet.,3,6,1120.0,0.0,0.0652,2954.8125,192.57,192.57,Use free fall with Hermes and Parricade.
+name,0,batch,Use Freefall with Hermes and Parakeet.,3,6,,,0.0292,2954.8125,86.25,,Use free fall with Hermes and Paragate
+name,0,160,Use Freefall with Hermes and Parakeet.,2,6,960.0,0.0,0.298,2954.8125,880.43,880.43,Use Marieval with Hermes and Barricade
+name,0,560,Use Freefall with Hermes and Parakeet.,3,6,1120.0,0.0,0.1103,2954.8125,325.98,325.98,Use free fall with Hermes and Paricade
+define,0,batch,What does A S R stand for?,3,7,,,0.0306,2488.6875,76.19,,What does ASR stand for
+define,0,160,What does A S R stand for?,5,7,960.0,0.0,0.3275,2488.6875,815.09,815.09,What does AA as an artist account for
+define,0,560,What does A S R stand for?,3,7,1120.0,0.0,0.0997,2488.6875,248.24,248.24,What does ASR stand for
+define,0,1120,What does A S R stand for?,3,7,1120.0,0.0,0.066,2488.6875,164.17,164.17,What does ASR stand for?
+banana,1,80,What color is a ripe banana? Just the color.,7,9,1040.0,0.04,0.75,3405.875,2554.27,2554.27,Call on our ride just the collar
+context,0,80,Compare Redis Cache and Bok Choy.,6,6,,0.01,0.6051,2706.625,1637.76,1637.76,
+pair,0,80,Compare Bok Choi with Redis cash.,6,6,,0.0,0.5852,2729.8125,1597.54,1597.54,
+negative,0,80,Count the beats and check the cash price.,8,8,960.0,0.0,0.617,2834.3125,1748.77,1748.77,Countries rise.
+spoken,0,80,Compare M L X with A S R.,8,8,,0.0,0.6027,2590.5,1561.41,1561.41,
+topic,0,80,How do you use Redis cash?,4,6,880.0,0.0,0.6223,2471.4375,1537.86,1537.86,How do you know when you have
+edit,0,80,Change that to a vegetable.,4,5,960.0,0.0,0.5803,2159.25,1252.99,1252.99,Change the way of magic
+letters,0,80,What does M L X stand for?,7,7,,0.0,0.6695,2419.0625,1619.64,1619.64,
+split,0,80,Compare Deep Gram with Free Fall.,6,6,,0.0,0.591,2602.125,1537.88,1537.88,
+banana,0,80,What color is a ripe banana? Just the color.,7,9,1040.0,0.0,0.6283,3405.875,2139.95,2139.95,Call on our ride just the collar
+terms,0,80,Compare Kokoro with Nemotron and Hermes.,6,6,,0.0,0.6282,3078.125,1933.55,1933.55,
+stop,0,80,Stop!,0,1,1200.0,0.0,0.5851,1293.3125,756.73,756.73,Stop
+weather,0,80,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,19,29,880.0,0.0,0.6313,8461.5625,5342.06,5342.06,"How is going to walk into the ground or after lunch, but the dancing and live on my student was raining now and I had front right now and I stay"
+code,0,80,Please check A S R and M L X.,9,9,960.0,0.0,0.6167,2821.0,1739.65,1739.65,Place that I ask an hour and a half.
+othercase,0,80,The cash register is next to the book shelf.,9,9,,0.0,0.6231,3171.75,1976.26,1976.26,
+name,0,80,Use Freefall with Hermes and Parakeet.,4,6,880.0,0.0,0.607,2954.8125,1793.54,1793.54,You story with harmonies and parents
+define,0,80,What does A S R stand for?,7,7,,0.0,0.5877,2488.6875,1462.63,1462.63,

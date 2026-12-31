@@ -154,3 +154,22 @@ test('remote hints need separate explicit consent and a supported recognizer',()
     assert.equal(shareTitan({...prefs,titanHints:true,asr}),false)
   }
 })
+
+test('checking recognition never changes settings or starts voice',async()=>{
+  const {RecognitionCheck,LiveStream}=Function('host','h','useState',source+
+    '\nreturn {RecognitionCheck,LiveStream}')({...host,profileRoutes:async()=>[{profile:'default',connectionId:'local',mode:'local'}]},(tag,props,...children)=>({tag,props,children}),v=>[v,()=>{}])
+  const writes=[],requests=[]
+  let closed=false
+  LiveStream.connect=async()=>({request:async(...args)=>{
+    requests.push(args)
+    return {gpu:91,memory:false,suggested:'titan-eou',remote:'titan-eou'}
+  },close:()=>{closed=true}})
+  const ctx={storage:{set:(...args)=>writes.push(args)}}
+  const app={}
+  const button=RecognitionCheck({ctx,app}).children[0]
+  await button.props.onClick()
+  assert.deepEqual(requests,[['/recognition',{profile:'default'}]])
+  assert.deepEqual(writes,[])
+  assert.equal(closed,true)
+  assert.equal(app.voice,undefined)
+})

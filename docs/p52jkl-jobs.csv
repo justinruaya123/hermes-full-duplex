@@ -1,0 +1,13 @@
+run,job,model,calls,chars,seconds,started_trials
+turns,1,gpt-6.2-sol,1,20104,86.41,30
+turns,2,gpt-6.2-sol,1,20032,87.63,32
+turns,3,gpt-6.2-sol,1,19635,89.98,30
+turns,4,gpt-6.2-sol,1,20265,85.16,27
+turns,5,gpt-6.2-sol,1,21042,92.49,30
+turns,6,gpt-6.2-sol,1,19825,83.96,30
+turns,7,gpt-6.2-sol,1,21941,93.25,30
+turns,8,gpt-6.2-sol,1,19200,84.77,25
+stops,1,gpt-6.2-sol,1,19754,89.15,54
+stops,2,gpt-6.2-sol,1,18373,84.4,51
+stops,3,gpt-6.2-sol,1,19487,83.49,62
+stops,4,gpt-6.2-sol,1,17872,83.66,47

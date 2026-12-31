@@ -38,7 +38,7 @@ LINES = {
 }
 
 
-async def external(path, names, asr, hints, wait):
+async def external(path, names, asr, hints, wait, series):
     from dashboard import realtime_provider as rt
     from websockets.asyncio.client import connect
 
@@ -72,6 +72,10 @@ async def external(path, names, asr, hints, wait):
                 if await asyncio.to_thread(input) != "go":
                     raise RuntimeError("Load not ready")
             for name in names:
+                if series:
+                    print(json.dumps(dict(event="trial", label=name)), flush=True)
+                    if await asyncio.to_thread(input) != "go":
+                        raise RuntimeError("Load not ready")
                 def log(event, value=None):
                     print(json.dumps(dict(label=name, event=event, ms=round((monotonic()-start)*1000),
                                           value=value)), flush=True)
@@ -128,6 +132,7 @@ async def main():
     parser.add_argument('--cases', choices=LINES, nargs='+', default=list(LINES))
     parser.add_argument('--hints', action='store_true')
     parser.add_argument('--wait-for-load', action='store_true')
+    parser.add_argument('--series', action='store_true')
     args = parser.parse_args()
     path = args.folder
     if args.mode == 'generate':
@@ -146,9 +151,9 @@ async def main():
             if args.mode == 'native':
                 await native(path, args.ws.resolve().as_uri(), 'eeei', 'Qwen/Qwen4-35B-A3B', 0,
                              dict(terms=TERMS, phrases=PHRASES, names=args.cases, asr=args.asr,
-                                  hints=args.hints, load=args.wait_for_load))
+                                  hints=args.hints, load=args.wait_for_load, series=args.series))
             else:
-                await external(path, args.cases, args.asr, args.hints, args.wait_for_load)
+                await external(path, args.cases, args.asr, args.hints, args.wait_for_load, args.series)
     finally:
         proc = api.Nemotron.idle
         if proc and proc.returncode is None:

@@ -5,7 +5,7 @@ from dashboard import pronunciation as sound
 
 class PronunciationTests(unittest.TestCase):
     def setUp(self):
-        pairs = {'choi': 'choy', 'beats': 'beets', 'cash': 'cache',
+        pairs = {'choi': 'choy', 'kash': 'cache', 'beats': 'beets', 'cash': 'cache',
                  'her': 'her', 'meze': 'mes', 'wun': 'one', 'rite': 'right',
                  'write': 'right', 're': 'ree', 'stop': 'stahp'}
         self.phones = lambda word: tuple(pairs.get(word, word).replace('choi', 'choy'))
@@ -66,3 +66,22 @@ class PronunciationTests(unittest.TestCase):
         fix = sound.Spellings(['Scroll', 'Down', 'Task', 'Talking', 'Tusk'], phones)
         for raw in ['scroll down', 'scrawl down', 'stop talking', 'update task, test']:
             self.assertEqual(fix.correct(raw, canonical=True), raw)
+
+    def test_confirmed_pairs_can_repair_a_fused_name_without_other_topic(self):
+        terms = ['Redis', 'Cache', 'Bok', 'Choy']
+        fix = sound.Spellings(terms, self.phones, ['Redis Cache', 'Bok Choy']).correct
+        self.assertEqual(fix('Try rediscash.'), 'Try Redis Cache.')
+        self.assertEqual(fix('Use bokchoi!'), 'Use Bok Choy!')
+        for raw in ('Cash price.', 'Bok cash.', 'Bok. Cash.', 'rediscash.io',
+                    'Stop.', 'Spelling is rediscash.', 'A /rediscash file.'):
+            self.assertEqual(fix(raw), raw)
+        self.assertEqual(self.fix('Try rediscash.', *terms), 'Try rediscash.')
+        self.assertEqual(sound.Spellings(terms + ['Kash'], self.phones,
+                         ['Redis Cache']).correct('rediscash'), 'rediscash')
+
+    def test_confirmed_pair_accepts_voicing_error_only_with_its_other_word(self):
+        terms = ['Bok', 'Choy', 'Cache']
+        fix = sound.Spellings(terms, self.phones, ['Bok Choy']).correct
+        self.assertEqual(fix('Add bog choi.'), 'Add Bok Choy.')
+        for raw in ['The bog.', 'Bog. Choi.', 'Bog house.', 'Bogs choi.', 'Stop task.']:
+            self.assertEqual(fix(raw), raw)

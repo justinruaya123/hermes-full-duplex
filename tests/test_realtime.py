@@ -62,6 +62,21 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
                     await other.recv()
                 self.assertEqual(closed.exception.rcvd.code, 1008)
 
+    async def test_advice_is_explicit_and_cannot_change_open_session(self):
+        ws = await self.dial()
+        self.addAsyncCleanup(ws.close)
+        with patch.object(realtime, 'ready', return_value={'nemotron': True}), patch.object(
+                realtime.titan, 'check', return_value={'suggested': 'nemotron'}) as check:
+            for body in ({'profile': 'another'}, {'profile': 'default', 'url': 'https://example.org'}):
+                self.assertIn('error', await self.call(ws, 'recognition.check', body))
+            check.assert_not_awaited()
+            data = {'profile': 'default'}
+            before = await self.call(ws, 'recognition.check', data)
+            self.assertEqual(before['data']['suggested'], 'nemotron')
+            await self.call(ws, 'session.open', data)
+            self.assertIn('error', await self.call(ws, 'recognition.check', data))
+            check.assert_awaited_once_with({'nemotron': True})
+
     async def test_only_local_voice_and_no_chat_execution(self):
         ws = await self.dial()
         for action, body in [('work', {}), ('turn.start', {'asr':'deepgram'}),

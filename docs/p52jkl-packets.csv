@@ -1,0 +1,27 @@
+packet_ms,trial,clip,first_ms,commit_ms,notice_ms,transcript,exact
+160,1,banana,1370,3576,,What color is a ripe banana?  Just the color.,1
+160,2,context,1041,2862,,Compare Redis Cache and Bok Choy.,1
+160,3,pair,1040,2854,,Compare Bok Choy with Redis Cache.,1
+160,4,negative,1045,3039,,Count the beads and check the cash price.,0
+160,5,spoken,1042,2708,,Compare MLX with ASR.,1
+160,6,topic,1037,2534,,How do you use Redis Cache?,1
+160,7,edit,1042,2389,,Change that to a vegetable.,1
+160,8,letters,1063,2538,,What does MLX stand for?,1
+160,9,split,1041,2709,,Compare Deepgram with Freefall.,1
+160,10,banana,1395,3487,,What color is a ripe banana?  Just the color.,1
+160,11,terms,1042,3166,,Compare Kokoro with Nemotron and Hermes.,1
+160,12,weather,1040,8613,6938,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1
+160,13,other,,,,,
+80,1,banana,1232,3451,,What color is a ripe banana?  Just the color,1
+80,2,context,996,2775,,Compare Redis Cache and Bok Choy,1
+80,3,pair,999,2773,,Compare Bok Choy with Redis Cache,1
+80,4,negative,1001,2993,,Count the beads and check the cash price.,0
+80,5,spoken,959,2654,,Compare MLX with ASR.,1
+80,6,topic,1002,2580,,How do you use redisk Cache?,0
+80,7,edit,960,2313,,Change that to a vegetable.,1
+80,8,letters,965,2556,,What does MLX stand for?,1
+80,9,split,958,2655,,Compare Deepgram with Freefall.,1
+80,10,banana,1000,3420,,What color is a right banana?  Just the color,0
+80,11,terms,1000,3230,,Compare Kokoro with Nemotron and Hermes.,1
+80,12,weather,958,8491,,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home",1
+80,13,other,,,,,

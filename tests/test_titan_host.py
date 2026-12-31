@@ -103,3 +103,20 @@ class HintTests(unittest.TestCase):
                     titan, "configured", return_value=SimpleNamespace()):
                 self.assertEqual(Speech("test", "model", asr="titan-eou").remote.share_hints, enabled)
                 self.assertFalse(Speech("test", "model", asr="titan-whisper").remote.share_hints)
+
+
+class RecoveryTest(unittest.IsolatedAsyncioTestCase):
+    async def test_abort_and_reconnect_does_not_send_old_samples(self):
+        from experiments.titan_replay import recovery
+        decoder = Decoder()
+        token = 'test-only' * 5
+        async with await host.listen(decoder, 'eou', token, 0) as server:
+            url = f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}/v1/asr/stream'
+            client = titan.Client('titan-eou', url, token)
+            try:
+                async with asyncio.timeout(3):
+                    record = await recovery(client, bytes(400), bytes(640))
+                self.assertEqual(record['transcript'], 'done640')
+                self.assertEqual(len(decoder.received), 2)
+            finally:
+                await client.close()

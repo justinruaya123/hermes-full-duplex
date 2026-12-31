@@ -1,0 +1,67 @@
+clip,silence_removed_ms,hints,transcript
+negative,0,False,Count the beats and check the cash price.
+negative,0,True,Count the beats and check the cash price.
+negative,32,False,Count the beads and check the cash prize
+negative,32,True,Count the beads and check the cash prize
+negative,64,False,Count the beats and check the cash price.
+negative,64,True,Count the beats and check the cash price.
+negative,96,False,Count the beads and check the cash price.
+negative,96,True,Count the beads and check the cash price.
+negative,128,False,Count the beads and check the cash price.
+negative,128,True,Count the beads and check the cash price.
+negative,160,False,Count the beats and check the cash price.
+negative,160,True,Count the beats and check the cash price.
+negative,192,False,Count the beads and check the cash price.
+negative,192,True,Count the beads and check the cash price.
+negative,224,False,Count the beads and check the cash price.
+negative,224,True,Count the beads and check the cash price.
+negative,256,False,Count the beads and check the cash price.
+negative,256,True,Count the beads and check the cash price.
+negative,288,False,Count the beats and check the cash price.
+negative,288,True,Count the beats and check the cash price.
+negative,320,False,Count the beats and check the cash price.
+negative,320,True,Count the beats and check the cash price.
+context,0,False,Compare rediscash and back choice.
+context,0,True,Compare rediscash and back choice.
+context,32,False,Compare rediscache and Bak Choi.
+context,32,True,Compare rediscache and Bok Choy.
+context,64,False,Compare rediscash and bak choi.
+context,64,True,Compare rediscash and Bok Choy.
+context,96,False,Compare redis cash and bak choi.
+context,96,True,Compare redis cash and bak choi.
+context,128,False,Compare redisc hash and bak choi.
+context,128,True,Compare redisc hash and bak choi.
+context,160,False,Compare rediscash and bak choi.
+context,160,True,Compare rediscash and bak choi.
+context,192,False,Compare rediscache and bak choi.
+context,192,True,Compare rediscache and Bok Choy.
+context,224,False,Compare rediscash and bak choi
+context,224,True,Compare rediscash and bak choi
+context,256,False,Compare rediscache and bak choi.
+context,256,True,Compare rediscache and Bok Choy.
+context,288,False,Compare rediscash and bak choi.
+context,288,True,Compare rediscash and Bok Choy.
+context,320,False,Compare rediscash and back choice.
+context,320,True,Compare rediscash and back choice.
+edit,0,False,Change that to a vegetable.
+edit,0,True,Change that to a vegetable.
+edit,32,False,Change that to a vegetable.
+edit,32,True,Change that to a vegetable.
+edit,64,False,Change that to a vegetable.
+edit,64,True,Change that to a vegetable.
+edit,96,False,Change that to a vegetable.
+edit,96,True,Change that to a vegetable.
+edit,128,False,Change that to a vegetable.
+edit,128,True,Change that to a vegetable.
+edit,160,False,Change that to a vegetable.
+edit,160,True,Change that to a vegetable.
+edit,192,False,Change that to a vegetable.
+edit,192,True,Change that to a vegetable.
+edit,224,False,Change that to a vegetable.
+edit,224,True,Change that to a vegetable.
+edit,256,False,Change that to a vegetable.
+edit,256,True,Change that to a vegetable.
+edit,288,False,Change that to a vegetable.
+edit,288,True,Change that to a vegetable.
+edit,320,False,Change that to a vegetable.
+edit,320,True,Change that to a vegetable.

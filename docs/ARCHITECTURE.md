@@ -67,6 +67,8 @@ The integrated Desktop build offers Full Duplex in Voice → Call Type. Talk to 
 
 ```mermaid
 flowchart TD
+    Settings["Check Mac and Titan"] --> Advice["Pressure snapshot and private endpoint probe"]
+    Advice -.->|User chooses| Config
     Toggle["Talk to Hermes"] --> Profile{"Local profile and speech ready?"}
     Profile -->|Saved talker| Config["Read provider and model from settings"]
     Profile -->|Inherit| Catalog["Resolve chat model through Hermes"]
@@ -90,14 +92,15 @@ flowchart TD
     Clear -->|Reset acknowledged| Ready["Reuse only the loaded weights"]
     Clear -->|Uncertain state or timeout| Drop["Retire the worker"]
     ASR --> Partial["Show first words on verified audio"]
-    Select["At most six selected names"] -.-> Joint["Nemotron joint scores before token choice"]
+    Select["Up to six names and two confirmed pairs"] -.-> Joint["Nemotron joint scores before token choice"]
     Joint -.-> Partial
+    Select -.->|Turn-local spelling| Preview
     ASR -->|Deepgram| Cloud["Session socket with revisable interim words"]
     Cloud --> Partial
     Cloud -->|Confirmed final boundary| Park["Reuse only for the same chat and hints"]
     Cloud -->|No marker or cancelled| Retire["Retire socket and discard provisional text"]
     Partial -.-> Preview["Replace provisional text in the selected thread"]
-    Monitor -.->|Eligible verified speech| Predict["Local predictive listener"]
+    Monitor -.->|Eligible verified speech| Predict["Local predictive listener with continuous speech gate"]
     Predict -.->|Fresh opportunity| Speech
     Verify -->|Verified streaming speech| Monitor["Listening meter and continuing Silero VAD"]
     Monitor -->|Quiet for 160 ms| Pause["Local Smart Turn scores one pause"]
@@ -414,6 +417,7 @@ flowchart LR
     V --> L
     L --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
     S --> G["Local Voice ID and endpoint detection"]
+    Settings["Optional pre-call check"] -.->|Availability only| T
     G --> N["Default local Nemotron · names and phrases"]
     G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
     N --> P["Local project spelling"]
@@ -438,6 +442,10 @@ flowchart LR
 **R50 · Optional Titan inference.** The operator chooses a worker before a call. Voice ID gates the buffered onset locally. All following PCM in that turn may include ambient sound. Project terms require separate consent. Jobs, agent credentials and speaker embeddings stay local. Inference returns text over a private socket. A disconnect invalidates that utterance. Only a verified final can reach the existing routing logic. [Endpoint setup](TITAN_ASR.md).
 
 **R51 · P5.2g–i, D11.** Predictive cues remain optional and outside the ASR critical path. Only a current user-led turn can receive a fresh cue. Titan can accept up to eight scoped hints per verified utterance. One inference worker owns the GPU slot, and an operator switches checkpoints between calls. Local Nemotron remains the default.
+
+**R52 · P5.2j–l, D9 and D11.** A settings check takes a short snapshot of Mac pressure and checks configured private ASR workers before a call. It never saves a selection. Neither a model catalog query nor a resource probe runs in the ordinary start path. Only the user can switch recognition providers. A dropped turn loses its pending words. A later attempt starts with a new ID.
+
+Confirmed word pairs can support local spelling repair of joined names and voicing errors. Compare the original words against this turn’s vocabulary and require unambiguous support for the replacement. The same rules apply to verified drafts and final transcripts. No corrected word becomes evidence for another change in the same pass. The long-turn listener smooths five consecutive predictions with a floor on every score. See [measurements and exclusions](DUPLEX_BENCH.md#p52j-through-p52l).
 
 ## Freefall
 

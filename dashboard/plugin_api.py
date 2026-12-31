@@ -598,7 +598,8 @@ class ListenerCue:
         self.tail = b""
         self.state = {}
         self.high = False
-        self.steps = self.sustained = self.soft = 0
+        self.steps = self.sustained = 0
+        self.soft = ()
         self.worker = None
         self.last = 0
         self.failed = False
@@ -635,9 +636,10 @@ class ListenerCue:
             # of continuous model context. Keep the same future-speech gate.
             self.steps += 1
             self.sustained = self.sustained + 1 if cue >= .35 and future >= .92 else 0
-            self.soft = self.soft + 1 if cue >= .28 and future >= .92 else 0
+            # Smooth brief score fluctuations without bridging a pause.
+            self.soft = (*self.soft[-4:], cue) if cue >= .20 and future >= .92 else ()
             if ((high and self.high) or (self.steps >= 75 and self.sustained >= 3)
-                    or (self.steps >= 125 and self.soft >= 5)):
+                    or (self.steps >= 125 and len(self.soft) == 5 and sum(self.soft) >= 1.4)):
                 age = (len(audio) - i - 1280) / 32000
             self.high = high
         return age
@@ -669,7 +671,8 @@ class ListenerCue:
                     self.state = {}
                     self.tail = b""
                     self.gap = self.high = False
-                    self.steps = self.sustained = self.soft = 0
+                    self.steps = self.sustained = 0
+                    self.soft = ()
                 elif age is not None:
                     self.last = self.sent - age
             except Exception:

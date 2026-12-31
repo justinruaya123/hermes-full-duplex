@@ -377,7 +377,7 @@ function speechChoice(info, prefs) {
 
 // One private connection per Live session. Only the adapter handles framing.
 const liveEvents={
-  '/status':'session.open', '/warm':'session.warm', '/start':'turn.start',
+  '/recognition':'recognition.check', '/status':'session.open', '/warm':'session.warm', '/start':'turn.start',
   '/cancel':'turn.cancel', '/reply':'response.create', '/speak':'speech.create',
   '/terms':'context.terms', '/exchange':'exchange.save'
 }
@@ -909,7 +909,7 @@ class Voice {
             !this.player && Date.now() >= (this.echoUntil || 0)
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
             ...(this.prefs.asr==='deepgram' ? {scope:this.owner.key} : {}),
-            ...((this.prefs.asr==='nemotron' || shareTitan(this.prefs)) && terms.length && this.phrases ? {phrases:this.phrases} : {}),
+            ...((this.prefs.asr==='nemotron' || titanModels.has(this.prefs.asr)) && terms.length && this.phrases ? {phrases:this.phrases} : {}),
             ...((this.prefs.asr==='nemotron' || shareTitan(this.prefs)) && this.spelled && terms.length ? {spelled:this.spelled} : {}),
             ...(predict ? {predictive:true} : {}),
             ...(this.gated && this.player && turn.echo ? {playback:true} : {}),
@@ -1671,6 +1671,42 @@ function DeviceSettings({ctx,profile,Field,app}) {
     failed && h('span',{key:'error',role:'alert'},'Couldn’t list audio devices. Check microphone access.')]
 }
 
+function recognitionAdvice(result) {
+  const {memory,gpu,remote,suggested}=result
+  const readings=[memory==null ? null : memory ? 'High memory pressure' : 'Normal memory pressure',
+    gpu==null ? null : 'GPU '+gpu+'%',remote ? titanModels.get(remote)+' available on Titan' : 'Titan unavailable']
+  const label=suggested==='nemotron' ? 'local Nemotron' : titanModels.get(suggested)
+  return readings.filter(Boolean).join(' · ')+'. '+(label ? 'Suggested for your next call — '+label+'.' :
+    'Check your local model and Voice ID.')
+}
+
+function RecognitionCheck({ctx,app}) {
+  const [advice,setAdvice]=useState('')
+  const [busy,setBusy]=useState(false)
+  async function check() {
+    if (app.voice || busy) return
+    setBusy(true)
+    setAdvice('')
+    let live
+    try {
+      const owner=snapshot()
+      const route=await localRoute(owner)
+      if (owner.name!=='default' || (route.targetProfile || owner.name)!=='default') return
+      live=await LiveStream.connect(ctx)
+      if (!live) throw Error()
+      const result=await live.request('/recognition',{profile:'default'})
+      if (snapshot().key===owner.key) setAdvice(recognitionAdvice(result))
+    } catch {
+      setAdvice('Couldn’t check recognition. Make sure Live is idle and the local helper is running.')
+    } finally {
+      live?.close()
+      setBusy(false)
+    }
+  }
+  return h('div',null,h('button',{type:'button',disabled:busy || !!app.voice,onClick:check},
+    busy ? 'Checking…' : 'Check Mac and Titan'),advice && h('p',{role:'status'},advice))
+}
+
 function Settings({ctx, app}) {
   const profile = useValue(host.state.profile)
   const chat = useValue(host.state.focusedSessionId)
@@ -1717,6 +1753,8 @@ function Settings({ctx, app}) {
       ['nemotron','Nemotron streaming · English only'],
       ['parakeet','Local Parakeet · English only'],
       ...Array.from(titanModels,([key,label])=>[key,'SCL-Titan · '+label])]),
+    profile==='default' && (prefs.asr==='nemotron' || titanModels.has(prefs.asr)) &&
+      h(RecognitionCheck,{ctx,app,key:JSON.stringify([profile,connection,chat,prefs.asr])}),
     titanModels.has(prefs.asr) && h('p',null,'Voice ID checks speech on this Mac before audio goes to SCL-Titan.'),
     titanModels.has(prefs.asr) && prefs.asr!=='titan-whisper' && prefs.hints &&
       h('label',null,h('input',{type:'checkbox',checked:prefs.titanHints===true,

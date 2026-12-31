@@ -134,3 +134,10 @@ class PredictiveTests(unittest.IsolatedAsyncioTestCase):
         await session.backchannel(result)
         session.begin.assert_awaited_with("Mm-hmm.", None, b"second")
         self.assertEqual(session.history, [])
+
+    def test_long_sustained_score_tolerates_a_dip_but_never_a_future_speech_gap(self):
+        for dip, expected in [((.24, .96), 0), ((.24, .86), None), ((.05, .99), None)]:
+            cue = api.ListenerCue()
+            scores = [(.1, .96)]*120 + [(.30, .95)]*2 + [dip] + [(.31, .95)]*2
+            with patch.object(cue, "step", side_effect=scores):
+                self.assertEqual(cue.feed(bytes(1280 * 125)), expected)

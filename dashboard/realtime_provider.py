@@ -92,7 +92,7 @@ class Speech:
             request = api.Start(asr=self.asr, require_voice=True, playback=playback,
                                 semantic=True, terms=self.terms, phrases=self.phrases, predictive=self.predictive)
             phones = live.pronunciation.load_english() if self.terms else None
-            self.spelling = live.pronunciation.Spellings(self.terms, phones) if phones else None
+            self.spelling = live.pronunciation.Spellings(self.terms, phones, self.phrases) if phones else None
             self.turn = (await api.start_turn(request, remote=self.remote))["id"]
             self.seq = 0
         # A new turn may have begun with quiet audio before the reply started.

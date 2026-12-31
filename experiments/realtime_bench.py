@@ -86,7 +86,7 @@ def worker():
         parent.close()
 
 
-def stop_rows(events):
+def stop_rows(events, *, skip_warmup=True):
     """One initial playback is discarded. Never drop a failed interruption."""
     rows, current = [], {}
     for event in events:
@@ -98,9 +98,9 @@ def stop_rows(events):
         if kind == 'cut':
             rows.append((current['duck'], current['final'], current['cut']))
             current = {}
-    if current or len(rows) < 2:
+    if current or len(rows) <= int(skip_warmup):
         raise ValueError("Incomplete stop replay")
-    return rows[1:]
+    return rows[1:] if skip_warmup else rows
 
 
 def generate(path):
@@ -121,7 +121,7 @@ def generate(path):
         (path / (name + '.pcm')).write_bytes(synth('Daniel' if name == 'other' else 'Samantha', phrase))
 
 
-async def native(path, ws, provider, model, stops, probe=None):
+async def native(path, ws, provider, model, stops, probe=None, wait=False):
     from dashboard import realtime as live
     live.english_phones = live.pronunciation.load_english()
     key = secrets.token_hex(32)
@@ -143,7 +143,7 @@ async def native(path, ws, provider, model, stops, probe=None):
             return row
 
         try:
-            await send(key=key, port=server.sockets[0].getsockname()[1], model=model, provider=provider, stops=stops, probe=probe)
+            await send(key=key, port=server.sockets[0].getsockname()[1], model=model, provider=provider, stops=stops, probe=probe, wait=wait)
             if (await read())['event'] != 'ready':
                 raise RuntimeError('Native warmup failed')
             if probe and probe.get("load"):
@@ -151,8 +151,14 @@ async def native(path, ws, provider, model, stops, probe=None):
                     raise RuntimeError("Load not ready")
                 await send(go=True)
             if stops or probe:
-                while (await read())['event'] != 'done':
-                    pass
+                while True:
+                    row = await read()
+                    if row['event'] == 'done':
+                        break
+                    if row['event'] == 'trial' and (probe or wait):
+                        if await asyncio.to_thread(input) != "go":
+                            raise RuntimeError("Load not ready")
+                        await send(go=True)
                 return
             with worker() as (child, steer):
                 await send(child=child)
@@ -186,7 +192,7 @@ def to_wire(raw):
                     for f in converter.resample(frame))
 
 
-async def realtime(path, provider, model, stops):
+async def realtime(path, provider, model, stops, wait=False):
     from dashboard import realtime_provider as rt
     from openai import AsyncOpenAI
     from time import monotonic
@@ -224,6 +230,10 @@ async def realtime(path, provider, model, stops):
         sequence = ('banana', 'moon', 'stop', 'next', 'other', 'steer', 'result')
         for i, name in enumerate(['stop'] * (stops+1) if stops else sequence):
             if stops:
+                if wait:
+                    print(json.dumps(dict(event='trial', label='stop')), flush=True)
+                    if await asyncio.to_thread(input) != "go":
+                        raise RuntimeError("Load not ready")
                 # Inject only the fixed reply. The actual recognizer must stop it.
                 await ws.response.create()
                 while (event := await asyncio.wait_for(ws.recv(), 5)).type != 'response.output_audio.delta':
@@ -406,6 +416,7 @@ async def main():
     parser.add_argument('--stops', type=int, default=0)
     parser.add_argument('--provider', default='eeei')
     parser.add_argument('--model', default='Qwen/Qwen4-35B-A3B')
+    parser.add_argument('--wait-for-load', action='store_true')
     args = parser.parse_args()
     if args.stops < 0 or (args.stops and args.mode not in ('native', 'realtime')):
         parser.error('Use --stops with native or realtime and a positive count.')
@@ -423,9 +434,9 @@ async def main():
             if args.mode == 'companion':
                 await companion(path, args.provider, args.model)
             elif args.mode == 'native':
-                await native(path, args.ws.resolve().as_uri(), args.provider, args.model, args.stops)
+                await native(path, args.ws.resolve().as_uri(), args.provider, args.model, args.stops, wait=args.wait_for_load)
             else:
-                await realtime(path, args.provider, args.model, args.stops)
+                await realtime(path, args.provider, args.model, args.stops, wait=args.wait_for_load)
     finally:
         process = api.Nemotron.idle
         if process and process.returncode is None:

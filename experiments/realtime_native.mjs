@@ -13,7 +13,7 @@ const host={state:Object.fromEntries(Object.keys(state).map(k=>[k,{get:()=>state
 const {Voice,snapshot,startVoice,prepare,session}=Function('host',source+'\nreturn {Voice,snapshot,startVoice,prepare,session}')(host)
 const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]()
 const next=async()=>JSON.parse((await lines.next()).value)
-const {key,port,model,provider,stops,probe}=await next()
+const {key,port,model,provider,stops,probe,wait}=await next()
 const ctx={files:{readText:async()=>({ok:true,text:JSON.stringify({key,port})})},rest:async()=>{throw Error('REST disabled')}}
 const prefs={titanHints:probe?.hints,asr:probe?.asr || 'nemotron',voice:'heart',talker:JSON.stringify([provider,model]),native:true,hints:true,predictive:true}
 const app=session(ctx),owner=app.owner=snapshot()
@@ -90,17 +90,21 @@ try {
   log('ready')
   if(probe){
     if(probe.load)await next()
-    for(const name of probe.names)await say(name)
+    for(const name of probe.names){
+      if(probe.series){console.log(JSON.stringify({event:'trial',label:name}));await next()}
+      await say(name)
+    }
     log('done')
   } else if(stops){
     const line='The Moon orbits Earth, and its shape changes throughout the month.'
     voice.cueAudio=new Map([[line,await live.request('/speak',{voice:'heart',role:'assistant',content:line})]])
     for(let i=0;i<=stops;i++){
+      if(wait){console.log(JSON.stringify({event:'trial',label:'stop'}));await next()}
       begin('play')
       await voice.speak(line,voice.revision)
       await until(()=>playing)
       await say('stop')
-      log('trial',i)
+      if(!wait)log('trial',i)
     }
     log('done')
   } else {

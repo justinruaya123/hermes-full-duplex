@@ -20,6 +20,9 @@
 | P5.2g | [Long-turn prediction](docs/PREDICTIVE_BACKCHANNELS.md) and two neutral listener sounds. | Measure false cues and perceived timing on spontaneous speech. |
 | P5.2h | [Optional Titan contextual decoding](docs/TITAN_ASR.md) on three NeMo checkpoints. | Test unseen names and negative controls with the enrolled speaker. |
 | P5.2i | [One managed worker and synthetic load replay](docs/DUPLEX_BENCH.md#p52g-through-p52i). | Exercise host reboot, tunnel loss and a live call. Keep local Nemotron as default. |
+| P5.2j | [Check Mac and Titan](docs/TITAN_ASR.md#check-mac-and-titan) gives a recommendation on demand. Local Nemotron remains the default. | Validate on additional Macs under sustained memory pressure. |
+| P5.2k | Explicit phrase boundaries in both clients and [smoothed listener scores](docs/PREDICTIVE_BACKCHANNELS.md). | Qualify spontaneous speech, accent variation and Taglish with an enrolled speaker. |
+| P5.2l | [Extended synthetic replay](docs/DUPLEX_BENCH.md#p52j-through-p52l) measures matched utterances, subagent overlap, speech interruption and transport recovery. | Repeat with the built-in mic and speakers, room echo, taps and competing voices in P3.1. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

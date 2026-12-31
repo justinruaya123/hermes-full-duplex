@@ -6,6 +6,14 @@ Voice ID gates the start of each turn locally. Once matched, the worker receives
 
 **Opt-in project hints.** Enable local correction and the separate sharing checkbox for a Titan transducer. Realtime operators can set `DUPLEX_TITAN_HINTS=1` before launch. A client prompt alone cannot enable sharing. Once Voice ID passes, the start message can include two selected name pairs and six individual names. These are plain words visible to the chosen server. Secret-like terms and common command words are filtered, but this cannot identify all sensitive names. Leave it off for private projects. A fresh NeMo boosting graph biases decoding for that utterance. Whisper is excluded. The Mac still reconciles spelling. There is no additional language model request.
 
+## Check Mac and Titan
+
+From the default local profile, open Full Duplex settings and choose **Check Mac and Titan** under Recognition with Live idle. This optional check uses the authenticated helper. It does not start a call, capture sound, send project terms, switch the GPU worker or save any setting. Start your next call as usual. Change Recognition yourself if you want to use the suggested model.
+
+On this Mac, the check reads memory pressure and the median of three system-wide GPU utilization samples 150 ms apart. A warning or critical memory level, a GPU median of at least 85%, or an unavailable local Nemotron can prompt a suggestion for a reachable worker. These are trial thresholds. A missing measurement stays unknown. A brief system-wide reading cannot establish which application is responsible.
+
+Titan checks require an enrolled voice and local speaker verification support. They use the same operator endpoints and authentication as the recognizer. Each probe has a 1.5 s handshake budget. A busy or slow server can appear unavailable. The check uses the helper’s exclusive voice slot briefly. It skips remote inference and never falls back to a vendor.
+
 ## Select a worker
 
 | Desktop choice | Realtime server setting | Local port | Implementation |

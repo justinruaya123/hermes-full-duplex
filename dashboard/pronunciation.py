@@ -55,9 +55,14 @@ def signature(phones):
 class Spellings:
     """Only use evidence in this utterance. Never feed a correction back as evidence."""
 
-    def __init__(self, terms, phones):
+    def __init__(self, terms, phones, phrases=()):
         self.phones = lru_cache(maxsize=96)(phones)
         self.terms = {w.lower(): w for w in terms if w.lower() not in PROTECTED}
+        self.pairs = set()
+        for phrase in phrases:
+            pair = tuple(phrase.lower().split())
+            if len(pair) == 2 and all(word in self.terms for word in pair):
+                self.pairs.add(pair)
         self.index = {}
         for word, spelling in self.terms.items():
             key = signature(self.phones(word))
@@ -69,6 +74,10 @@ class Spellings:
         second = self.index.get(signature(self.phones(right)))
         if not second or second.lower() == left:
             return
+        if self.pairs and left not in self.terms:
+            first = self.index.get(signature(self.phones(left)))
+            if first and (first.lower(), second.lower()) in self.pairs:
+                return first, second
         # A repeated consonant can migrate across the word boundary.
         if (len(left) >= 5 and left[-1] == right[0] and left[:-1] in self.terms
                 and left[-1] not in "aeiou"):
@@ -126,6 +135,16 @@ class Spellings:
                     parts[i] = " ".join(pair) + tokens[i+1][2]
                     parts[i+1] = None
                     continue
+            # An explicit pair can support its own boundary. Require the exact
+            # first word and a unique sound for the entire remaining suffix.
+            if self.pairs:
+                matches = [(a, b) for a, b in self.pairs if word.startswith(a)
+                           and len(word) >= len(a) + 3 and word[len(a):] not in PROTECTED
+                           and self.index.get(signature(self.phones(word[len(a):]))) == self.terms[b]]
+                if len(matches) == 1:
+                    a, b = matches[0]
+                    parts[i] = self.terms[a] + " " + self.terms[b] + tokens[i][2]
+                    continue
             # An exact split into two distinctive project names is sufficient.
             if len(word) >= 8:
                 exact = [(self.terms[word[:k]], self.terms[word[k:]])
@@ -154,6 +173,9 @@ class Spellings:
                     # An exact multiword sound can resolve a split name on its
                     # own. Single-word homophones always need an adjacent topic.
                     distinct = j > i and len(sequence) >= 5 and sequence == self.phones(target.lower())
+                    if j == i and any(b == target.lower() for _, b in self.pairs):
+                        if i == 0 or (words[i-1], target.lower()) not in self.pairs or tokens[i-1][2]:
+                            break
                     if distinct or anchored(i, j):
                         parts[i] = target + tokens[j][2]
                         for k in range(i + 1, j + 1):

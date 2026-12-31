@@ -1,0 +1,86 @@
+clip,window_ms,packet_ms,reference,errors,words,first_input_ms,flush_ms,rtf,audio_ms,initial_ms,last_ms,transcript,cache_start,cache_end,layers,emitted,block_frames
+context,80,160,Compare Redis Cache and Bok Choy.,4,6,960.0,65.89,0.3718,2706.625,940.48,940.48,Compare rediscache and back choi.,12599296,12599296,24,35,840
+context,320,160,Compare Redis Cache and Bok Choy.,4,6,1120.0,44.29,0.125,2706.625,294.08,294.08,Compare rediscash and back choice.,12599296,12599296,24,35,840
+context,560,160,Compare Redis Cache and Bok Choy.,4,6,1280.0,52.26,0.0875,2706.625,184.62,184.62,Compare rediscash and back choice.,12599296,12599296,24,35,840
+context,1120,160,Compare Redis Cache and Bok Choy.,4,6,1280.0,56.95,0.0659,2706.625,121.36,121.36,Compare rediscash and back choi.,12599296,12599296,24,35,840
+context,320,80,Compare Redis Cache and Bok Choy.,4,6,1040.0,42.56,0.1239,2706.625,292.67,292.67,Compare rediscash and back choice.,12599296,12599296,24,35,840
+pair,320,160,Compare Bok Choi with Redis cash.,2,6,1120.0,45.88,0.1253,2729.8125,296.21,296.21,Compare Bakhoi with Redis Cash.,12599296,12599296,24,35,840
+pair,560,160,Compare Bok Choi with Redis cash.,1,6,1280.0,49.21,0.0891,2729.8125,193.96,193.96,Compare Bak Choi with Redis Cash,12599296,12599296,24,35,840
+pair,1120,160,Compare Bok Choi with Redis cash.,1,6,1280.0,59.03,0.0688,2729.8125,128.66,128.66,Compare Bak Choi with Redis Cash.,12599296,12599296,24,35,840
+pair,320,80,Compare Bok Choi with Redis cash.,2,6,1040.0,43.99,0.1286,2729.8125,307.03,307.03,Compare Bakhoi with Redis Cash.,12599296,12599296,24,35,840
+pair,80,160,Compare Bok Choi with Redis cash.,2,6,960.0,31.22,0.3626,2729.8125,958.74,958.74,Compare Bagchoi with redis cash,12599296,12599296,24,35,840
+negative,560,160,Count the beats and check the cash price.,1,8,1280.0,46.67,0.1009,2834.3125,239.25,239.25,Count the beads and check the cash price.,12599296,12599296,24,37,888
+negative,1120,160,Count the beats and check the cash price.,1,8,1280.0,62.73,0.0672,2834.3125,127.69,127.69,Count the beads and check the cash price.,12599296,12599296,24,37,888
+negative,320,80,Count the beats and check the cash price.,0,8,1040.0,78.03,0.1358,2834.3125,306.95,306.95,Count the beats and check the cash price.,12599296,12599296,24,37,888
+negative,80,160,Count the beats and check the cash price.,1,8,960.0,68.55,0.392,2834.3125,1042.4,1042.4,Count the beads and check the cash price.,12599296,12599296,24,37,888
+negative,320,160,Count the beats and check the cash price.,0,8,1120.0,76.66,0.1387,2834.3125,316.55,316.55,Count the beats and check the cash price.,12599296,12599296,24,37,888
+spoken,1120,160,Compare M L X with A S R.,6,8,1280.0,56.62,0.0693,2590.5,122.98,122.98,Compare MLX with ASR.,12599296,12599296,24,34,816
+spoken,320,80,Compare M L X with A S R.,6,8,1040.0,42.94,0.1419,2590.5,324.59,324.59,Compare MLX with ASR.,12599296,12599296,24,34,816
+spoken,80,160,Compare M L X with A S R.,6,8,960.0,64.78,0.3938,2590.5,955.49,955.49,Compare MLX with ASR.,12599296,12599296,24,34,816
+spoken,320,160,Compare M L X with A S R.,6,8,1120.0,39.78,0.1349,2590.5,309.58,309.58,Compare MLX with ASR.,12599296,12599296,24,34,816
+spoken,560,160,Compare M L X with A S R.,6,8,1280.0,50.0,0.0914,2590.5,186.66,186.66,Compare MLX with ASR.,12599296,12599296,24,34,816
+topic,320,80,How do you use Redis cash?,2,6,1040.0,39.49,0.1193,2471.4375,255.29,255.29,How do you use rediscach?,12599296,12599296,24,32,768
+topic,80,160,How do you use Redis cash?,2,6,960.0,62.49,0.3688,2471.4375,848.96,848.96,How do you use redisk cache?,12599296,12599296,24,32,768
+topic,320,160,How do you use Redis cash?,2,6,1120.0,39.76,0.1189,2471.4375,254.21,254.21,How do you use rediscach?,12599296,12599296,24,32,768
+topic,560,160,How do you use Redis cash?,2,6,1280.0,50.35,0.0984,2471.4375,192.87,192.87,How do you use redisk cache?,12599296,12599296,24,32,768
+topic,1120,160,How do you use Redis cash?,2,6,1280.0,54.02,0.0727,2471.4375,125.53,125.53,How do you use redisc cache?,12599296,12599296,24,32,768
+edit,80,160,Change that to a vegetable.,0,5,1120.0,63.86,0.3848,2159.25,766.99,766.99,Change that to a vegetable.,12599296,12599296,24,28,672
+edit,320,160,Change that to a vegetable.,0,5,1120.0,39.3,0.1216,2159.25,223.23,223.23,Change that to a vegetable.,12599296,12599296,24,28,672
+edit,560,160,Change that to a vegetable.,0,5,1280.0,49.07,0.0917,2159.25,149.03,149.03,Change that to a vegetable.,12599296,12599296,24,28,672
+edit,1120,160,Change that to a vegetable.,1,5,1280.0,64.57,0.0595,2159.25,63.88,63.88,Changed that to a vegetable.,12599296,12599296,24,28,672
+edit,320,80,Change that to a vegetable.,0,5,1040.0,40.17,0.1255,2159.25,230.73,230.73,Change that to a vegetable.,12599296,12599296,24,28,672
+letters,320,160,What does M L X stand for?,3,7,1120.0,40.02,0.122,2419.0625,255.15,255.15,What does MLX stand for?,12599296,12599296,24,31,744
+letters,560,160,What does M L X stand for?,3,7,1280.0,46.05,0.0963,2419.0625,186.8,186.8,What does MLX stand for?,12599296,12599296,24,31,744
+letters,1120,160,What does M L X stand for?,3,7,1280.0,48.62,0.0691,2419.0625,118.51,118.51,What does MLX stand for?,12599296,12599296,24,31,744
+letters,320,80,What does M L X stand for?,3,7,1040.0,39.39,0.1215,2419.0625,254.48,254.48,What does MLX stand for?,12599296,12599296,24,31,744
+letters,80,160,What does M L X stand for?,3,7,960.0,31.1,0.3661,2419.0625,854.63,854.63,What does MLX stand for,12599296,12599296,24,31,744
+split,560,160,Compare Deep Gram with Free Fall.,0,6,1280.0,53.11,0.0946,2602.125,192.96,192.96,Compare deep gram with free fall.,12599296,12599296,24,34,816
+split,1120,160,Compare Deep Gram with Free Fall.,0,6,1280.0,56.11,0.0711,2602.125,129.0,129.0,Compare deep gram with free fall.,12599296,12599296,24,34,816
+split,320,80,Compare Deep Gram with Free Fall.,0,6,1040.0,40.8,0.1332,2602.125,305.75,305.75,Compare deep gram with free fall.,12599296,12599296,24,34,816
+split,80,160,Compare Deep Gram with Free Fall.,0,6,960.0,63.96,0.3821,2602.125,930.39,930.39,Compare Deep Gram with free fall.,12599296,12599296,24,34,816
+split,320,160,Compare Deep Gram with Free Fall.,0,6,1120.0,40.52,0.1291,2602.125,295.35,295.35,Compare deep gram with free fall.,12599296,12599296,24,34,816
+banana,1120,160,What color is a ripe banana? Just the color.,0,9,1280.0,51.91,0.0717,3405.875,192.46,192.46,What color is a ripe banana just the color.,12599296,12599296,24,44,1056
+banana,320,80,What color is a ripe banana? Just the color.,0,9,1040.0,39.78,0.13,3405.875,402.85,402.85,What color is a ripe banana?  Just the color.,12599296,12599296,24,44,1056
+banana,80,160,What color is a ripe banana? Just the color.,0,9,1120.0,65.1,0.3921,3405.875,1270.44,1270.44,What color is a ripe banana?  Just the color.,12599296,12599296,24,44,1056
+banana,320,160,What color is a ripe banana? Just the color.,0,9,1120.0,40.29,0.1265,3405.875,390.63,390.63,What color is a ripe banana?  Just the color.,12599296,12599296,24,44,1056
+banana,560,160,What color is a ripe banana? Just the color.,0,9,1280.0,47.38,0.102,3405.875,299.89,299.89,What color is a ripe banana just the color.,12599296,12599296,24,44,1056
+terms,320,80,Compare Kokoro with Nemotron and Hermes.,1,6,1040.0,42.58,0.1271,3078.125,348.66,348.66,Compare Kakora with Nemotron and Hermes.,12599296,12599296,24,40,960
+terms,80,160,Compare Kokoro with Nemotron and Hermes.,1,6,960.0,65.06,0.4204,3078.125,1229.06,1229.06,Compare Kakura with Nemotron and Hermes.,12599296,12599296,24,40,960
+terms,320,160,Compare Kokoro with Nemotron and Hermes.,1,6,1120.0,41.48,0.1219,3078.125,333.74,333.74,Compare Kakora with Nemotron and Hermes.,12599296,12599296,24,40,960
+terms,560,160,Compare Kokoro with Nemotron and Hermes.,1,6,1280.0,51.78,0.096,3078.125,243.69,243.69,Compare Kakura with Nemotron and Hermes.,12599296,12599296,24,40,960
+terms,1120,160,Compare Kokoro with Nemotron and Hermes.,1,6,1280.0,67.3,0.0637,3078.125,128.68,128.68,Compare Kakura with Nemotron and Hermes.,12599296,12599296,24,40,960
+stop,80,160,Stop!,0,1,1120.0,30.51,0.3733,1293.3125,452.24,452.24,Stop,12599296,12599296,24,17,408
+stop,320,160,Stop!,0,1,1120.0,39.11,0.1363,1293.3125,137.13,137.13,Stop.,12599296,12599296,24,17,408
+stop,560,160,Stop!,0,1,1280.0,44.12,0.103,1293.3125,89.06,89.06,Stop.,12599296,12599296,24,17,408
+stop,1120,160,Stop!,0,1,1280.0,46.86,0.08,1293.3125,56.54,56.54,Stop.,12599296,12599296,24,17,408
+stop,320,80,Stop!,0,1,1040.0,36.85,0.1367,1293.3125,139.93,139.93,Stop.,12599296,12599296,24,17,408
+weather,320,160,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,29,800.0,45.71,0.1427,8461.5625,1161.79,1161.79,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",12599296,12599296,24,107,2568
+weather,560,160,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,29,640.0,53.61,0.105,8461.5625,834.55,834.55,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",12599296,12599296,24,107,2568
+weather,1120,160,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,29,1280.0,64.24,0.0699,8461.5625,526.86,526.86,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",12599296,12599296,24,107,2568
+weather,320,80,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,29,720.0,48.12,0.1486,8461.5625,1209.33,1209.33,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",12599296,12599296,24,107,2568
+weather,80,160,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,29,800.0,80.1,0.4626,8461.5625,3834.59,3834.59,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",12599296,12599296,24,107,2568
+code,560,160,Please check A S R and M L X.,6,9,1280.0,54.91,0.117,2821.0,275.04,275.04,Please check ASR and MLX.,12599296,12599296,24,37,888
+code,1120,160,Please check A S R and M L X.,6,9,1280.0,67.22,0.0738,2821.0,140.94,140.94,Please check ASR and MLX.,12599296,12599296,24,37,888
+code,320,80,Please check A S R and M L X.,6,9,1040.0,90.67,0.1557,2821.0,348.47,348.47,Please check ASR and MLX.,12599296,12599296,24,37,888
+code,80,160,Please check A S R and M L X.,6,9,960.0,66.31,0.42,2821.0,1118.42,1118.42,Please check ASR and MLX.,12599296,12599296,24,37,888
+code,320,160,Please check A S R and M L X.,6,9,1120.0,93.8,0.153,2821.0,337.72,337.72,Please check ASR and MLX.,12599296,12599296,24,37,888
+othercase,1120,160,The cash register is next to the book shelf.,2,9,1280.0,80.99,0.075,3171.75,156.89,156.89,The cash register is next to the bookshelf.,12599296,12599296,24,41,984
+othercase,320,80,The cash register is next to the book shelf.,2,9,720.0,93.42,0.1605,3171.75,415.49,415.49,The cash register is next to the bookshelf.,12599296,12599296,24,41,984
+othercase,80,160,The cash register is next to the book shelf.,2,9,800.0,80.54,0.4585,3171.75,1373.8,1373.8,The cash register is next to the bookshelf.,12599296,12599296,24,41,984
+othercase,320,160,The cash register is next to the book shelf.,2,9,800.0,94.67,0.1592,3171.75,410.27,410.27,The cash register is next to the bookshelf.,12599296,12599296,24,41,984
+othercase,560,160,The cash register is next to the book shelf.,2,9,640.0,63.63,0.1207,3171.75,319.36,319.36,The cash register is next to the bookshelf.,12599296,12599296,24,41,984
+name,320,80,Use Freefall with Hermes and Parakeet.,3,6,1040.0,52.04,0.1619,2954.8125,426.46,426.46,Use free fall with Hermes and Paragate.,12599296,12599296,24,38,912
+name,80,160,Use Freefall with Hermes and Parakeet.,1,6,960.0,86.14,0.4563,2954.8125,1262.04,1262.04,Use freefall with Hermes and paragate.,12599296,12599296,24,38,912
+name,320,160,Use Freefall with Hermes and Parakeet.,3,6,1120.0,51.88,0.1874,2954.8125,501.99,501.99,Use free fall with Hermes and Paragate.,12599296,12599296,24,38,912
+name,560,160,Use Freefall with Hermes and Parakeet.,1,6,1280.0,63.82,0.1272,2954.8125,311.99,311.99,Use freefall with Hermes and Paragate.,12599296,12599296,24,38,912
+name,1120,160,Use Freefall with Hermes and Parakeet.,1,6,1280.0,82.49,0.0817,2954.8125,158.94,158.94,Use freefall with Hermes and Paragate.,12599296,12599296,24,38,912
+define,80,160,What does A S R stand for?,3,7,1120.0,37.5,0.4439,2488.6875,1067.21,1067.21,What does ASR stand for,12599296,12599296,24,32,768
+define,320,160,What does A S R stand for?,3,7,1120.0,46.97,0.1415,2488.6875,305.24,305.24,What does ASR stand for,12599296,12599296,24,32,768
+define,560,160,What does A S R stand for?,3,7,1280.0,58.56,0.1264,2488.6875,256.08,256.08,What does ASR stand for?,12599296,12599296,24,32,768
+define,1120,160,What does A S R stand for?,3,7,1280.0,60.8,0.0785,2488.6875,134.5,134.5,What does ASR stand for?,12599296,12599296,24,32,768
+define,320,80,What does A S R stand for?,3,7,1040.0,41.14,0.1332,2488.6875,290.39,290.39,What does ASR stand for,12599296,12599296,24,32,768
+continuous,320,160,What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color.,0,54,1120.0,95.15,0.1765,26880.0,649.12,751.02,What color is a ripe banana?  Just the color what color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color.,12599296,12599296,24,337,8088
+continuous,560,160,What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color.,0,54,1280.0,116.03,0.1203,26880.0,419.32,498.18,What color is a ripe banana just the color what color is a ripe banana?  Just the color what color is a ripe banana just the color What color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color.,12599296,12599296,24,337,8088
+continuous,1120,160,What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color.,0,54,1280.0,151.7,0.0741,26880.0,212.95,340.12,What color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color.,12599296,12599296,24,337,8088
+continuous,320,80,What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color.,0,54,1040.0,95.19,0.1736,26880.0,642.21,812.13,What color is a ripe banana?  Just the color what color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color what color is a ripe banana just the color.,12599296,12599296,24,337,8088
+continuous,80,160,What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color. What color is a ripe banana? Just the color.,9,54,1120.0,100.52,0.5428,26880.0,2088.4,2564.3,"What color is a ripe banana?  Just the color what color is a ripe banana, just the color what color is a ripe banana, just the color what color is a ripe banana just the color what color is a ripe banana.  Just the color.",12599296,12599296,24,337,8088

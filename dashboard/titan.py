@@ -122,3 +122,62 @@ class Client:
         if self.ws:
             await self.ws.close()
             self.ws = None
+
+
+def pressure():
+    """Mac snapshot on explicit request only. Unknown metrics stay unknown."""
+    import plistlib
+    import subprocess
+    import time
+
+    def read(*args):
+        return subprocess.check_output(args, timeout=.4, stderr=subprocess.DEVNULL)
+
+    try:
+        level = int(read('/usr/sbin/sysctl', '-n', 'kern.memorystatus_vm_pressure_level'))
+        memory = {1: False, 2: True, 4: True}.get(level)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        memory = None
+    samples = []
+    for i in range(3):
+        try:
+            if i:
+                time.sleep(.15)
+            raw = read('/usr/sbin/ioreg', '-a', '-r', '-c', 'AGXAccelerator', '-d', '1')
+            gpu = plistlib.loads(raw)[0]['PerformanceStatistics']['Device Utilization %']
+            if type(gpu) is not int or not 0 <= gpu <= 100:
+                return memory, None
+            samples.append(gpu)
+        except (OSError, KeyError, IndexError, TypeError, ValueError, plistlib.InvalidFileException,
+                subprocess.SubprocessError):
+            return memory, None
+    return memory, sorted(samples)[1]
+
+
+async def available(timeout=1.5):
+    """One authenticated ready event per configured model. No speech session."""
+    async def probe(name):
+        try:
+            client = configured(name)
+            try:
+                async with asyncio.timeout(timeout):
+                    await client.connect()
+                return name
+            finally:
+                await client.close()
+        except Exception:
+            return None
+
+    names = ('titan-eou', 'titan-nemotron', 'titan-unified', 'titan-whisper')
+    results = await asyncio.gather(*(probe(name) for name in names))
+    return next((name for name in results if name), None)
+
+
+async def check(status):
+    eligible = status.get('speaker') and status.get('enrolled') and not status.get('reenroll')
+    memory, gpu = await asyncio.to_thread(pressure)
+    remote = await available() if eligible else None
+    local = 'nemotron' if status.get('nemotron') else None
+    busy = bool(memory or (gpu is not None and gpu >= 85))
+    return dict(memory=memory, gpu=gpu, remote=remote,
+                suggested=remote if remote and (busy or not local) else local)

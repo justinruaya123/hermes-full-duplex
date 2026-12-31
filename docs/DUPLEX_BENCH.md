@@ -407,6 +407,114 @@ Reproduce with the same [generated probes](#p52d-context-and-listener-replay). L
 "$HERMES_PYTHON" -m experiments.load_replay both .review/probe --ws "$WS_WRAPPER" --asr titan-nemotron --hints --cases banana context pair negative edit spoken other
 ```
 
+### P5.2j through P5.2l
+
+**Decision.** Keep local Nemotron MLX as the default. [Check Mac and Titan](TITAN_ASR.md#check-mac-and-titan) is an explicit settings action outside the streaming path. During a live resource check, the Mac reported elevated memory pressure and a GPU median of 72%. The helper verified Titan EOU and suggested it. Recognition stayed local. This snapshot does not attribute contention to a specific process.
+
+**Loaded replay.** The native controller ran with simulated Desktop UI and media time. Realtime used its actual loopback WebSocket. Both ran at speech rate with temporary synthetic enrollment, the same Nemotron weights, Smart Turn, the optional listener and a silent Heart sink. There was no microphone, speaker output, screen access or chat persistence. The harness waited for an active tool-free GPT-6.2 Sol child before each trial. Each child received the same request for a 100-case test plan through Hermes. A successor began at the next trial after completion. The workload exercises real provider calls and Hermes orchestration. It does not stress a locally hosted worker LLM.
+
+The [worker record](p52jkl-jobs.csv) shows eight successful children during recognition and four during interruption. They completed in 83.49–93.25 seconds with one provider call apiece. The harness checked the running state at each recorded event, including trial start and the outcome. Only fully covered trials count toward loaded timings. The benchmark checks terminal success and nonempty output. It does not grade the test plans.
+
+**Recognition.** Each path received a warm-up, eleven rotations of ten short English clips, three longer passages and three other-speaker clips. The harness measures from the start of the clip, including 320 ms of leading silence. Commit includes the utterance itself and the endpoint wait. It measures neither end-of-speech latency nor time to a spoken answer. Score complete sentences after case and punctuation normalization, using the intended acronym and project spellings. Latency percentiles use nearest rank. The [full trial table](p52jkl-turns.csv) includes warm-up, controls and trials that crossed a worker completion. The table below uses only short turns with a running child at every observation.
+
+| Client | Exact | First text p50 / p95 | Commit p50 / p95 |
+| --- | ---: | ---: | ---: |
+| Native | 96/107 | 916 / 1,273 ms | 2,746 / 3,464 ms |
+| Realtime | 95/106 | 1,041 / 1,385 ms | 2,759 / 3,490 ms |
+
+All 220 scheduled short inputs committed. Three native and four Realtime turns crossed a worker completion. For the 105 short trials with full coverage on both paths, the median paired Realtime difference was +128 ms to first text and +88 ms to commit. This includes different framing, resampling and scheduling. It does not isolate the cost of WebSockets.
+
+One file accounts for 21 of the 22 misses. Nemotron heard “beads” for “beats” on all 11 loaded native repeats and 10 loaded Realtime repeats. Neither path inserted the hinted vegetable “Beets” in this sentence about beats and cash. Realtime heard “back choice” once for “Bok Choy”. Both clients rejected all three other-speaker controls, produced one cue per long passage and none on short inputs. There are ten distinct short recordings and one repeated long recording. Repetitions measure consistency and timing, not speaker diversity.
+
+**Interruptions.** The [stop trials](p52jkl-stops.csv) used a cached Heart answer. The recognizer and interruption logic were live. The first duck marks the native volume reduction or the Realtime server’s provisional quieting signal. Cut is the controller’s stop callback on native and a cancelled response event on Realtime. Timings start at the beginning of the synthetic “Stop” clip. These endpoints differ and neither measures audible silence at a speaker. A completed cut must have a recognized stop, a duck and a cancellation. Speech interruption leaves the running job alone.
+
+| Client | Loaded cuts | First quieting p50 / p95 | Final transcript p50 / p95 | Cut p50 / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 104/104 | 920 / 928 ms | 1,645 / 1,668 ms | 1,645 / 1,668 ms |
+| Realtime | 105/105 | 953 / 1,074 ms | 1,114 / 1,263 ms | 1,114 / 1,265 ms |
+
+Both clients also cut on their warm-up and all three trials that crossed a job boundary. Across 103 matched loaded trials the median Realtime quieting signal was 40 ms later and cancellation came 526 ms earlier. Native turns playback down to 6% while awaiting words or a normal endpoint. Realtime holds pending audio and asks for a final immediately on a short speaker match. Compare these paths on real speech before changing native timing. In particular, test “stop”, “stop the task” and “mm-hmm” over speaker echo so that truncating the second command or losing the response fails the trial.
+
+**Listener.** The five-frame rule on the existing model produced proposals in 8/24 development clips and 3/12 previously held-out clips, up from 4 and 1 respectively. None on the 24 short controls. See [the listener protocol](PREDICTIVE_BACKCHANNELS.md). This establishes opportunities to play a cue. It does not measure conversational fit.
+
+**Recovery.** The [Titan EOU client](p52jkl-recovery.csv) deliberately aborted its own socket after receiving a partial for one clip. A new connection used a new utterance ID and a different clip. All 100 attempts discarded the first turn and returned “change that to a vegetable” on the next. Median reconnect to authenticated readiness was 169 ms, p95 177 ms. The existing SSH tunnel stayed up. This is an unpaced worker test without the voice gate. Separately, 100 native disconnects during unfinished input and 100 Realtime disconnects during pending inference passed the loopback lifecycle tests with fixture engines. Repeated tests are reported separately from the suite count.
+
+**Context challenge.** Three English system voices read twelve additional prompts apiece. Each prompt was decoded twice, alternating the order of acoustic boosting on and off. Both passes used the same two scoped phrases for spelling. The [per-clip comparison](p52jkl-phrases.csv) also records how the previous spelling pass would render each decoder output. These accelerated decoder checks bypassed microphone capture, the speaker gate and the turn detector. The mixed phrases used English synthesis. They cannot qualify Taglish, a human accent or a different speaker.
+
+| Decoder | Acoustic phrases | Project sentences, raw → prior → current | Places, current | Mixed, current | Controls, current |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Local Nemotron MLX | Off | 0 → 4 → 5 of 12 | 5/6 | 0/6 | 10/12 |
+| Local Nemotron MLX | On | 2 → 5 → 6 of 12 | 5/6 | 0/6 | 10/12 |
+| Titan Parakeet EOU | Off | 2 → 4 → 5 of 12 | 3/6 | 0/6 | 6/12 |
+| Titan Parakeet EOU | On | 6 → 7 → 7 of 12 | 3/6 | 0/6 | 6/12 |
+
+Here “prior” means the same pronunciation pass without explicit pair information. Compare prior and current on each identical hypothesis to isolate the change. The local gain came from “pok choi” in Karen’s audio with and without decoder hints. The Titan gain came from Samantha’s fused “rediscash” without decoder hints. No exact match was lost to the new spelling pass. An extra acoustic phrase is not sufficient to resolve major substitutions. With hints, local Nemotron still produced “bak choice” and both recognizers missed all six mixed sentences.
+
+#### Nemotron streaming windows on this Mac
+
+[NVIDIA’s streaming article](https://huggingface.co/blog/nvidia/nemotron-speech-asr-scaling-voice-agents) and the [cache-aware Conformer paper](https://arxiv.org/abs/2312.17279) motivate checking both work per frame and sensitivity to future context. The [3.5 model card](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) lists five right contexts. The installed MLX conversion lists four with 56 frames of history. It omits the 160 ms encoder mode. Packet duration is a separate setting.
+
+This [isolated decoder replay](p52jkl-modes.csv) used a fresh stream per clip, one warm-up per setting and rotated setting order. The 16 synthetic clips include spoken letters, rare names, ordinary speech, a stop and a long sentence. Raw word errors use the synthesis script, including “cash” as spoken and letters as individual words. Conventional formatting of acronyms can count as an error. No hints, project corrections, endpointing, subagent load requirement or artificial pacing. First input measures how much audio the decoder had consumed at its first nonempty partial. Flush measures only the final empty call and reading its result. Real-time factor is decoder wall time divided by supplied audio duration. Lower is faster.
+
+| Encoder window | Feed packet | Median input to first text | Median flush | Median real-time factor | Word edits / 128 | First → last block compute |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 80 ms | 160 ms | 960 ms | 64.9 ms | 0.392 | 31 | 2,088 → 2,564 ms |
+| 320 ms | 160 ms | 1,120 ms | 42.9 ms | 0.132 | 32 | 649 → 751 ms |
+| 320 ms | 80 ms | 1,040 ms | 42.6 ms | 0.133 | 32 | 642 → 812 ms |
+| 560 ms | 160 ms | 1,280 ms | 51.1 ms | 0.100 | 30 | 419 → 498 ms |
+| 1,120 ms | 160 ms | 1,280 ms | 59.9 ms | 0.071 | 31 | 213 → 340 ms |
+
+The final column uses a separate 26.88 s stream of six identical 4.48 s blocks without resetting the session. The MLX encoder reported 337 frames × 24 layers = 8,088 block-frame evaluations for each stream. Its attention, convolution and mel history buffers totaled 12,599,296 bytes at both endpoints across all 85 decodes. This measures the encoder’s own counters and buffer capacity, excluding other model state, temporary allocations and total process memory. The final block took longer in all five runs. Fixed cache size does not guarantee stable wall time. One run per setting cannot separate thermal effects from scheduling or the growing cost of rendering the whole transcript.
+
+**Decision.** Retain the existing 320 ms normal window and 1,120 ms overload fallback. The 80 ms encoder window consumed nearly three times the compute per audio second with little difference in word errors. At 320 ms, halving the packet size advanced the first partial by 80 ms of input on all 16 clips. Every final transcript stayed identical between packet sizes. These results apply to this Mac and workload. NVIDIA’s data-center concurrency results do not predict local end-to-end latency.
+
+**Alignment sensitivity.** In the direct 320 ms run, “beats” was correct while the loaded clients heard “beads”. I [varied the amount of leading silence](p52jkl-alignment.csv) on three original clips, removing 0 through 320 ms in 32 ms steps without touching voiced samples. Each used a fresh local Nemotron turn with 160 ms feeds, an empty final and no spelling repair. I compared no hints against the normal acoustic names from the context replay plus its two pairs. Across 11 offsets the same clip yielded “beats” five times and “beads” six times, identical with hints on and off. Hints recovered “Bok Choy” at five offsets versus zero. “Change that to a vegetable” survived all 22 decodes. Stream alignment alone can change a word. This does not isolate the cause of every loaded error. Future accuracy comparisons should vary onset alignment as well as speaker.
+
+**Realtime check.** In a [separate paced replay](p52jkl-packets.csv), I ran the Realtime loopback with normal 160 ms feeds, then in an isolated copy with 80 ms feeds. The copy halved the 24 kHz input buffer threshold and slice, audio clock increment and pending-audio cue threshold. Both used a warm-up followed by the same ten short clips, weather and a different speaker. Voice ID, project hints and Smart Turn were active. No worker load. The smaller packet brought first text forward by a median paired 63.5 ms and commit by 54 ms. Exact sentences fell from 9/10 to 7/10 (“redisk Cache” and “right banana”). The long-turn cue fired only with the normal packet. Both rejected the other speaker. These single passes cannot establish a regression rate. Keep 160 ms feeds. A better next test is a smaller first feed only, retaining the verified prefix and steady feed cadence.
+
+#### dboris Nemotron on Apple M2
+
+The [dboris model card](https://huggingface.co/dboris/nemotron-asr-mlx) reports batch performance on an M4 Max. This trial used an M2 with 16 GB unified memory. The English checkpoint differs from the installed Nemotron 3.5 conversion. I verified revision `021db87ec360e6809ec81b7358ba42e969a09342` against the published 2,472,391,276-byte safetensors file and its SHA-256 digest. I used a temporary environment with `nemotron-asr-mlx==0.2.0` and the same MLX 0.32.4 as the installed worker. The operator’s installation stayed unchanged.
+
+The [per-clip results](p52jkl-dboris.csv) include warm-ups marked separately. The comparison below excludes one warm-up per mode and uses the same 16 clips as the [window sweep](p52jkl-modes.csv). Batch used greedy transcription of complete arrays. Streaming used the package’s push and flush methods on successive PCM slices, followed by a fresh session per clip. The 80 ms run was separate. A packet here is the amount of new PCM passed to the vendor API. It does not imply a matching encoder right context. The installed package’s stream recomputes log-mel features over accumulated PCM, passes new features to the encoder and returns accumulated text on flush. A near-zero flush time does not measure when the final words became available.
+
+For this comparison, collapse “M L X” to “MLX” and “A S R” to “ASR” in both the prompt and transcript before scoring. Count punctuation-insensitive, case-insensitive word edits over 116 words. The raw table retains the unadjusted scores over 128 words. First input excludes empty transcripts, which count as full deletions in accuracy. Processing time is the median unpaced compute time per clip, excluding model and session construction. Batch requires the entire utterance before starting.
+
+| Mode | Median input to first text | Median processing | Real-time factor | Word edits / 116 | Exact / 16 | Empty |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Installed 3.5, 320 ms window and 160 ms packets | 1,120 ms | 307 ms | 0.132 | 14 | 10 | 0 |
+| dboris 80 ms packets | 960 ms | 1,629 ms | 0.612 | 101 | 1 | 8 |
+| dboris 160 ms packets | 960 ms | 843 ms | 0.315 | 43 | 3 | 0 |
+| dboris 560 ms packets | 1,120 ms | 296 ms | 0.111 | 22 | 6 | 1 |
+| dboris 1,120 ms packets | 1,120 ms | 183 ms | 0.065 | 22 | 6 | 1 |
+| dboris batch | — | 86 ms | 0.031 | 14 | 8 | 0 |
+
+Keep Nemotron 3.5 for Live. The fastest dboris streaming modes missed the whole MLX question. Batch matched the installed model’s total word edits but had fewer exact sentences and no partials. Adding a batch pass on the critical path would cost another decode without a demonstrated accuracy gain. Every mode recognized the standalone stop clip. That result alone does not establish reliable interruption handling.
+
+**Verification.** 216 Python tests and 203 Node tests passed with no skips. The additional 200 disconnect replays are separate. All new audio results are synthetic.
+
+#### Reproducing P5.2j through P5.2l
+
+Generate the clips once as described [above](#p52d-context-and-listener-replay). Run the following from the checkout root in the voice helper environment. The load commands use a configured model account and can incur charges. The two Titan commands use the private endpoint and synthetic inputs only.
+
+```sh
+"$HERMES_PYTHON" -m experiments.load_replay both .review/probe --ws "$WS_WRAPPER" --asr nemotron --extended > .review/turns.jsonl
+"$HERMES_PYTHON" -m experiments.score_extended .review/turns.jsonl .review/turns.csv
+"$HERMES_PYTHON" -m experiments.load_replay both .review/probe --ws "$WS_WRAPPER" --stops 106 > .review/stops.jsonl
+"$HERMES_PYTHON" -m experiments.score_extended .review/stops.jsonl .review/stops.csv --stops
+"$HERMES_PYTHON" -m experiments.titan_replay .review/probe --models titan-eou --drops 100
+"$HERMES_PYTHON" -m experiments.phrase_replay --asr nemotron
+"$HERMES_PYTHON" -m experiments.phrase_replay --asr titan-eou
+HF_HUB_OFFLINE=1 "$HOME/.hermes/voice/nemotron/env/bin/python" -m experiments.nemotron_modes .review/probe > .review/modes.csv
+```
+
+For the dboris comparison use the pinned snapshot above as a local directory and a separate interpreter with the specified package versions. These commands only read local audio and model files.
+
+```sh
+HF_HUB_OFFLINE=1 "$DBORIS_PYTHON" -m experiments.dboris_replay .review/probe "$DBORIS_SNAPSHOT" > .review/dboris.csv
+HF_HUB_OFFLINE=1 "$DBORIS_PYTHON" -m experiments.dboris_replay .review/probe "$DBORIS_SNAPSHOT" --packets 80 > .review/dboris80.csv
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

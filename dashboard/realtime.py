@@ -246,6 +246,8 @@ async def active_session(ws):
 
     async def dispatch(action, data, index):
         nonlocal turn_id, warming, voice, playback, spelling, cloud, remote
+        if action == "recognition.check" and data == {"profile": "default"} and playback is None:
+            return await titan.check(await asyncio.to_thread(ready))
         if action == "session.open" and data.get("profile") == "default":
             status = await asyncio.to_thread(ready)
             if playback is not None:
@@ -294,7 +296,7 @@ async def active_session(ws):
                 cloud.scope = data.get("scope")
             result = await api.start_turn(request, cloud, remote)
             turn_id = result["id"]
-            spelling = (pronunciation.Spellings(request.terms, english_phones)
+            spelling = (pronunciation.Spellings(request.terms, english_phones, request.phrases)
                         if not cloud and request.terms and english_phones else None)
             return result
         if action == "response.create":
