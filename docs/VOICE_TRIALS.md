@@ -44,3 +44,37 @@ The automated suite also exercises two temporary Hermes profile homes, a mismatc
 Desktop returned a missing-session error for a restored tab after a gateway change. The plugin now asks for the catalog through the focused chat’s exact local connection. Only a missing session permits a second catalog request to the same profile. A profile mismatch, invalid parameters and a permission refusal each stop the check. The alternative model is identified before Start.
 
 On the Mac, the installed composer reached **Use once**, then displayed the profile model, text destination, local English recognition and macOS synthesis choices. Cancel returned Live voice to off. This check ended before capture. The digital voice and child measurements above used a different model and do not qualify the profile model or live audio.
+
+## Local trial after 0.2.3 · MLX Whisper Large v3 Turbo
+
+The default Hermes profile used its local `mlx_stt` command provider with one cached Turbo checkpoint. Full Duplex used the macOS system voice. A generated English WAV passed through the plugin’s Hermes transcription route with an exact text match. The standalone worker reused one process for two turns and exited on release. These measurements used an M2 Mac under substantial memory and disk pressure.
+
+With the MacBook Air microphone and speakers selected, a five-second speaker-to-mic calibration yielded no matching words. During the user’s Desktop trial the recognizer returned two transcripts after 13.9 and 16.6 seconds. A new start received HTTP 409 while the second transcription was still running. The renderer now sends up to 40 frames per packet for the turn-based Hermes provider and retries only the specific busy-turn refusal. Stop and revision changes invalidate pending retries. Other recognition paths keep their previous packet sizes.
+
+In a separate backend check, a tool-free Hermes child was running at 102.5 seconds. The foreground model answered at 103.8 seconds. macOS synthesis timed out before the correction could be tested. The same child produced a finding and completed with 8,338 characters at 164.1 seconds. Times start at diagnostic launch. Audible interruption with a concurrent worker remains an open acceptance check.
+
+### Independent background agent
+
+A separate backend run selected Qwen for conversation and GPT-6.2 Sol via the Codex subscription for the tool-free child. The child was running at 6.3 seconds. Qwen returned a two-sentence answer at 7.5 seconds and a shorter correction at 11.1 seconds. The test synthesized the first 120 characters of each response into WAV without playback. The same child was still running at 13.3 seconds and returned 3,026 characters at 28.3 seconds. This isolates the model routing and preserves the acoustic interruption check for Desktop.
+
+### One-click and preview checks
+
+Desktop subsequently logged a macOS speech timeout, a 40-second recognition timeout and another busy-turn refusal. The local update removes the routine Start step and uses a live microphone meter, provisional MLX captions and the recognized question while waiting for the reply. Shortening the MLX window to eight seconds produced a repeated phrase on a generated sample. With a ten-second window, the worker transcribed the same test WAV correctly in 3.41 and 2.98 seconds after loading. These are worker measurements. Partial vegetable-guide samples changed the requested quantity, which is why only final recognition can propose a task and Run remains explicit.
+
+### Speech gating on the test Mac
+
+The local MLX command worker now verifies speech using the existing Hermes Silero v6 ONNX asset on CPU. This is local worker configuration, outside the public plugin. A fresh installation needs its own speech-aware provider. The renderer qualifies a potential local interruption across three 32 ms frames. The audio-level check can quiet playback before speech is confirmed. Speaker identity, nearby speech and acoustic echo remain open.
+
+Using the plugin’s Hermes recognizer on generated test audio, silence, broadband noise, a steady hum, repeated clicks and fan-like noise all returned empty text. The correction and task request returned usable transcripts in 2.67 and 3.00 seconds. These are file-based tests. Only an acoustic test can establish behavior under live speaker playback.
+
+### Nemotron streaming on Apple Silicon
+
+The test Mac used a dedicated Python 3.14 environment at `~/.hermes/voice/nemotron/env` with `mlx-speech==0.6.0`, `mlx==0.32.4` and `mlx-metal==0.32.4`. To replicate, create that environment, install the three packages with dependencies, and place the complete [community int8 conversion](https://huggingface.co/appautomaton/nemotron-3.5-asr-streaming-0.6b-int8-mlx/tree/de9c8563472a2459054fb931b9d9e73affb601a9) directly in `~/.hermes/voice/nemotron/model/`. Verify the model.safetensors SHA-256 against the published file. The gateway needs NumPy, faster-whisper with its Silero ONNX asset, and ONNX Runtime. Restart the gateway after installing the plugin backend, reload the Desktop plugin, then select **Nemotron streaming · English only** in Full Duplex settings. This choice leaves the global Hermes speech provider alone.
+
+Desktop sends 320 ms packets of 16 kHz mono PCM. A rolling second of audio is checked locally for four of five 32 ms frames scoring at least 0.7 for speech. After detection, buffered audio and new packets enter one streaming session. The worker discards the session after finalization and can reuse the loaded model for 120 seconds. Cancellation discards the worker. A sound can still quiet playback before the speech check. This gate cannot identify the speaker.
+
+On a generated 3.76 s background request, unpaced decoder compute took 12.04, 5.23, 4.20 and 2.88 s at 160, 320, 560 and 1,120 ms respectively in an initial sweep. All four got the final sentence right. The prototype uses 1,120 ms for throughput. In the paced 560 ms trial, first words appeared at 1.39–1.45 s, with final text 2.61–2.71 s after the input ended.
+
+In a separate paced run using the pinned runtime and plugin handlers, the first 1,120 ms request produced a caption 4.16 s from onset and final text 2.72 s after the last sample. Repeating it warm gave 1.68 s and 0.63 s respectively. Both produced three provisional captions. The 1.24 s correction “Wait, make it shorter” returned correct final text without a preview. Silence, broadband noise, clicks, hum and fan-like audio produced neither captions nor final words. These are individual file replays, excluding microphone endpointing, conversation and playback. They establish neither live acoustic performance nor a ranking against Kyutai or Parakeet.
+
+The same replay against the installed plugin files after moving the worker to its final location emitted first words at 1.54 and 1.51 s, with final text 0.41 and 0.35 s after input. The banana question and correction ended with 0.36 and 0.70 s of recognition lag. All five non-speech inputs stayed empty. The spread across runs makes a single latency guarantee premature.

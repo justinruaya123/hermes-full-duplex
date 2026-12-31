@@ -81,6 +81,7 @@ def status():
         "mac": Path("/usr/bin/say").is_file(),
         "deepgram": bool(deepgram_key()),
         "parakeet": local_ready(),
+        "nemotron": nemotron_ready(),
         "profile": owner().name if owner().parent.name == "profiles" else "default",
     }
 
@@ -300,8 +301,94 @@ class Parakeet:
             await asyncio.to_thread(self.stream.__exit__, None, None, None)
 
 
+NEMOTRON = Path.home() / ".hermes" / "voice" / "nemotron"
+
+
+def nemotron_ready():
+    return (
+        (NEMOTRON / "env/bin/python").is_file()
+        and (NEMOTRON / "model/config.json").is_file()
+        and (NEMOTRON / "model/model.safetensors").is_file()
+        and Path(__file__).with_name("nemotron_worker.py").is_file()
+        and find_spec("faster_whisper") is not None
+        and find_spec("onnxruntime") is not None
+    )
+
+
+def speech_present(data):
+    import numpy as np
+    from faster_whisper.vad import get_vad_model
+
+    samples = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768
+    if len(samples) < 2048:
+        return False
+    frames = np.pad(samples, (0, (-len(samples)) % 512))
+    scores = get_vad_model()(frames).ravel()
+    return bool(np.max(np.convolve(scores >= 0.7, np.ones(5))) >= 4)
+
+
+class Nemotron:
+    """Reuse a clean decoder between completed turns. Discard unfinished sessions."""
+
+    idle = None
+
+    def __init__(self):
+        self.pending = bytearray()
+        self.started = False
+        self.process = None
+
+    async def open(self):
+        if not nemotron_ready():
+            raise HTTPException(409, "Nemotron streaming is unavailable on this Mac.")
+
+    async def decode(self, data, end):
+        if self.process is None:
+            proc, Nemotron.idle = Nemotron.idle, None
+            if proc is None or proc.returncode is not None:
+                proc = await asyncio.create_subprocess_exec(
+                    str(NEMOTRON / "env/bin/python"), "-I", "-B", "-u",
+                    str(Path(__file__).with_name("nemotron_worker.py")),
+                    str(NEMOTRON / "model"),
+                    env={"HOME": str(Path.home()), "HF_HUB_OFFLINE": "1",
+                         "PATH": "/usr/bin:/bin:/opt/homebrew/bin"},
+                    stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+            self.process = proc
+        proc = self.process
+        request = {"audio": base64.b64encode(data).decode(), "end": end}
+        proc.stdin.write(json.dumps(request).encode() + b"\n")
+        await proc.stdin.drain()
+        reply = json.loads(await asyncio.wait_for(proc.stdout.readline(), 20))
+        if not isinstance(reply, str) or len(reply) > 4000:
+            raise ValueError("Invalid transcription")
+        if end and Nemotron.idle is None:
+            Nemotron.idle, self.process = proc, None
+        return reply
+
+    async def feed(self, data, end):
+        if not self.started:
+            self.pending.extend(data)
+            # Retain at most one second of lead-in. Do not decode non-speech.
+            del self.pending[:-32000]
+            if not await asyncio.to_thread(speech_present, bytes(self.pending)):
+                return "" if end else None
+            self.started = True
+            data = bytes(self.pending)
+            self.pending.clear()
+        return await self.decode(data, end)
+
+    async def close(self):
+        self.pending.clear()
+        if self.process and self.process.returncode is None:
+            with suppress(ProcessLookupError):
+                self.process.kill()
+            await self.process.wait()
+        self.process = None
+
+
 class Start(BaseModel):
-    asr: Literal["hermes", "deepgram", "parakeet", "whisper"]
+    asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron"]
     terms: list[str] = Field(default_factory=list, max_length=12)
 
 
@@ -349,6 +436,7 @@ async def start(request: Start):
     engines = {
         "hermes": Hermes,
         "parakeet": Parakeet,
+        "nemotron": Nemotron,
         "whisper": Whisper,
         "deepgram": lambda: Deepgram(request.terms),
     }
@@ -400,7 +488,7 @@ async def chunk(packet: Packet):
             if packet.end:
                 await turn.close()
                 return {"text": text}
-            return {}
+            return {"partial": text} if text else {}
         except (Exception, asyncio.CancelledError) as exc:
             await turn.close()
             if isinstance(exc, (HTTPException, asyncio.CancelledError)):

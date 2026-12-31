@@ -156,17 +156,17 @@ function localSession(status = {}, prefs = {}) {
   return {app:session(ctx), requests, switchChat:()=>{chat='B'}}
 }
 
-test('missing workers offer a session-only choice before microphone consent',async()=>{
+test('missing workers require the explicit session-only action before capture',async()=>{
   const {app,requests}=localSession()
   await app.check()
   assert.match(app.state.error,/unavailable/)
   assert.equal(app.state.offer,undefined)
   assert.equal(app.state.local.asr,'whisper')
   assert.equal(app.state.local.voice,'mac')
-  app.useLocal()
-  assert.equal(app.state.offer.recognition,'Local Whisper · English')
-  assert.equal(app.state.offer.model,'chat-model')
   assert.equal(app.voice,null)
+  app.useLocal()
+  assert.equal(app.voice.prefs.recognition,'Local Whisper · English')
+  assert.equal(app.voice.prefs.model,'chat-model')
   assert.deepEqual(requests,['/status'])
   app.stop()
   await app.check()
@@ -390,9 +390,9 @@ test('only a missing live chat can offer the same profile’s model for review',
       rest:async()=>({profile:'one',missing:[],stt:'configured',tts:'configured'})})
     await app.check()
     if (reason==='not_found') {
-      assert.equal(app.state.offer.profileModel,true)
-      assert.equal(app.state.offer.workerModel,'from-profile')
-      assert.equal(app.voice,null)
+      assert.equal(app.voice.prefs.profileModel,true)
+      assert.equal(app.voice.prefs.workerModel,'from-profile')
+      app.stop()
       assert.equal(calls.length,2)
     } else {
       assert.ok(app.state.error)
@@ -400,4 +400,199 @@ test('only a missing live chat can offer the same profile’s model for review',
       assert.equal(calls.length,1)
     }
   }
+})
+
+test('busy ASR retries only admission and sends the final audio once',async()=>{
+  const calls=[]
+  const ctx={rest:async path=>{
+    calls.push(path)
+    if(calls.length===1) throw Error('409: {"detail":"Finish the active voice turn first."}')
+    return path==='/start' ? {id:'new'} : {text:''}
+  }}
+  const voice=new Voice(ctx,snapshot(),{asr:'hermes'},new Vocabulary(),()=>{})
+  const old=Uint8Array.prototype.toBase64
+  if(!old) Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
+  try {
+    await voice.send({sequence:0,rev:0},[new Int16Array(512)],true)
+    assert.deepEqual(calls,['/start','/start','/chunk'])
+    assert.equal(voice.id,null)
+  } finally {if(!old) delete Uint8Array.prototype.toBase64}
+})
+
+test('ending voice or superseding a waiting turn drops its pending retry',async()=>{
+  for (const change of [v=>v.stop(),v=>v.revision++]) {
+    const calls=[]
+    const voice=new Voice({rest:async path=>{
+      calls.push(path)
+      setImmediate(()=>change(voice))
+      throw Error('Finish the active voice turn first.')
+    }},snapshot(),{asr:'hermes'},new Vocabulary(),()=>{})
+    await voice.send({sequence:0,rev:0},[],true)
+    assert.deepEqual(calls,['/start'])
+  }
+})
+
+test('other errors never retry admission',async()=>{
+  const calls=[]
+  const voice=new Voice({rest:async path=>{
+    calls.push(path)
+    throw Error('409: invalid provider')
+  }},snapshot(),{asr:'hermes'},new Vocabulary(),()=>{})
+  await assert.rejects(voice.send({sequence:0,rev:0},[],true),/invalid provider/)
+  assert.deepEqual(calls,['/start'])
+})
+
+test('Hermes batches fit the packet limit and preserve the end of speech',async()=>{
+  const voice=new Voice({},snapshot(),{asr:'hermes'},new Vocabulary(),()=>{})
+  const sent=[]
+  voice.send=async(_turn,frames,end)=>sent.push([frames.length,end])
+  for(let i=0;i<80;i++) voice.frame(new Int16Array(512).fill(1800))
+  for(let i=0;i<22;i++) voice.frame(new Int16Array(512))
+  await voice.chain
+  assert.deepEqual(sent,[[40,false],[40,false],[22,true]])
+  assert.ok(sent.every(([n])=>Math.ceil(n*1024/3)*4<=65536))
+})
+
+test('the conversation and confirmed task use separate catalog entries',async()=>{
+  const talker=JSON.stringify(['chat','quick'])
+  const worker=JSON.stringify(['agent','deep'])
+  const info={status:{stt:'mlx',tts:'speech'},profileModel:true,provider:'fallback',model:'fallback',
+    options:new Map([[talker,'Quick'],[worker,'Deep']])}
+  const prefs=prepare(info,{talker,worker,asr:'hermes'})
+  assert.deepEqual([prefs.provider,prefs.model],['chat','quick'])
+  assert.deepEqual([prefs.workerProvider,prefs.workerModel],['agent','deep'])
+  const requests=[]
+  const {background}=Function('host',source.replace('export default','const plugin =')+
+    '\nreturn {background}')(host)
+  const work=background({rest:async (path,{body})=>{
+    requests.push({path,body})
+    return {state:'completed',id:'child'}
+  }},{show(){}})
+  try {
+    work.propose(snapshot(),'Summarize.',prefs)
+    assert.equal(requests.length,0)
+    await work.update(work.active(),'/work')
+    const [{path,body}]=requests
+    assert.deepEqual([path,body.provider,body.model,body.confirmed],['/work','agent','deep',true])
+  } finally {work.dispose()}
+})
+
+test('a removed background model cannot silently fall back to the profile',()=>{
+  const info={provider:'chat',model:'quick',options:new Map(),status:{stt:'mlx',tts:'speech'}}
+  assert.throws(()=>prepare(info,{worker:'["old","gone"]'}),/background/i)
+  assert.equal(prepare(info,{worker:''}).workerModel,'quick')
+})
+
+test('one explicit waveform click starts the configured mic without a Start prompt',async()=>{
+  const {app}=localSession({missing:[],stt:'mlx_stt',tts:'configured'})
+  let requests=0
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{mediaDevices:{
+    getUserMedia:()=>{requests++;return new Promise(()=>{})}
+  }}})
+  await app.check()
+  assert.equal(requests,1)
+  assert.ok(app.voice)
+  assert.equal(app.state.offer,undefined)
+  app.stop()
+})
+
+test('a preview can show words but only the final can propose work',async()=>{
+  let shown,proposed
+  const v=new Voice({rest:async path=>path==='/start'?{id:'preview'}:
+    {text:'In the background, write a draft.'}},snapshot(),
+    {asr:'hermes',recognition:'mlx_stt'},new Vocabulary(),s=>shown=s)
+  v.work={propose:(_owner,goal)=>{proposed=goal;return true}}
+  const old=Uint8Array.prototype.toBase64
+  if(!old) Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
+  try {
+    for(let i=0;i<50;i++) v.frame(new Int16Array(512).fill(1900))
+    await v.chain
+    assert.match(shown.caption,/write a draft/)
+    assert.equal(proposed,undefined)
+    assert.equal(v.history.length,0)
+    for(let i=0;i<26;i++) v.frame(new Int16Array(512))
+    await v.chain
+    assert.equal(proposed,'write a draft.')
+  } finally {if(!old)delete Uint8Array.prototype.toBase64}
+})
+
+test('shows final words while waiting for a reply and never speaks an expired answer',async()=>{
+  let shown,finish
+  const v=new Voice({rest:()=>new Promise(resolve=>finish=resolve)},snapshot(),{},new Vocabulary(),s=>shown=s)
+  const pending=v.answer('What color is a banana?',0)
+  assert.equal(shown?.caption,'What color is a banana?')
+  v.stop()
+  finish({text:'Yellow.'})
+  await pending
+  assert.equal(v.player,undefined)
+})
+
+test('local macOS voice can be interrupted without cancelling the job',async()=>{
+  let stopped=0,played
+  globalThis.speechSynthesis={getVoices:()=>[{localService:true,lang:'en-US',default:true}],
+    speak:u=>{played=u},cancel:()=>stopped++}
+  globalThis.SpeechSynthesisUtterance=class{constructor(text){this.text=text}}
+  try {
+    const v=new Voice({rest:async()=>assert.fail('unexpected network')},snapshot(),{voice:'mac'},new Vocabulary(),()=>{})
+    await v.speak('The Moon goes around the Earth.',0)
+    assert.match(played.text,/Moon/)
+    for(let i=0;i<2;i++) v.frame(new Int16Array(512).fill(2000))
+    assert.equal(stopped,1)
+    assert.match(v.interrupted,/Moon/)
+  } finally {delete globalThis.speechSynthesis;delete globalThis.SpeechSynthesisUtterance}
+})
+
+test('brief mechanical sounds cannot cancel a reply on the local MLX route',()=>{
+  const v=new Voice({},snapshot(),{asr:'hermes',recognition:'mlx_stt'},new Vocabulary(),()=>{})
+  let stops=0
+  v.player={pause(){stops++},removeAttribute(){},volume:1}
+  for(let i=0;i<2;i++) v.frame(new Int16Array(512).fill(2000))
+  v.frame(new Int16Array(512))
+  assert.equal(stops,0)
+  assert.equal(v.player.volume,1)
+  assert.equal(v.revision,0)
+  assert.equal(v.turn,undefined)
+  for(let i=0;i<3;i++) v.frame(new Int16Array(512).fill(1800))
+  assert.equal(stops,1)
+  assert.equal(v.revision,1)
+})
+
+test('a silent final clears a tentative caption without chat, speech or work',async()=>{
+  let shown
+  const v=new Voice({rest:async path=>{
+    assert.equal(path,'/chunk')
+    return {text:''}
+  }},snapshot(),{asr:'hermes',recognition:'mlx_stt'},new Vocabulary(),s=>shown=s)
+  v.id='silent'
+  v.work={propose:()=>assert.fail('no task from noise'),active:()=>null}
+  const orig=Uint8Array.prototype.toBase64
+  if(!orig) Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
+  try {
+    await v.send({id:'silent',rev:0,sequence:1},[new Int16Array(512)],true)
+    assert.deepEqual(shown,{state:'Listening'})
+    assert.equal(v.history.length,0)
+    assert.equal(v.id,null)
+  } finally {if(!orig) delete Uint8Array.prototype.toBase64}
+})
+
+test('Nemotron displays incremental text and dispatches only the final transcript',async()=>{
+  let shown,goal
+  const ctx={rest:async(path,{body})=>path==='/start'?{id:'n'}:
+    body.end?{text:'In the background, compare two plans.'}:{partial:'In the background, compare'}}
+  const info={status:{nemotron:true,mac:true},provider:'local',model:'test'}
+  const prefs=prepare(info,{asr:'nemotron',voice:'mac'})
+  assert.match(prefs.recognition,/Nemotron.*English/)
+  const v=new Voice(ctx,snapshot(),prefs,new Vocabulary(),s=>shown=s)
+  v.work={propose:(_owner,text)=>{goal=text;return true}}
+  const old=Uint8Array.prototype.toBase64
+  if(!old)Uint8Array.prototype.toBase64=function(){return Buffer.from(this).toString('base64')}
+  try {
+    const turn={rev:0,sequence:0}
+    await v.send(turn,[new Int16Array(512)],false)
+    assert.equal(shown.caption,'In the background, compare')
+    assert.equal(goal,undefined)
+    await v.send(turn,[new Int16Array(512)],true)
+    assert.equal(goal,'compare two plans.')
+  } finally {if(!old)delete Uint8Array.prototype.toBase64}
+  assert.throws(()=>prepare({...info,status:{mac:true}},{asr:'nemotron',voice:'mac'}),/Nemotron/)
 })
