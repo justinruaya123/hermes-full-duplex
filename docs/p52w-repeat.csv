@@ -1,0 +1,11 @@
+mode,trial,clip,job,bucket,caption_ms,commit_ms,token_ms,answer_ms,finished_ms,notice,transcript,answer,validated_ms,synthesis_ms,rendered_ms,matched
+native,1,banana,1,warmup,749,483,792,1018,1682,0,What color is a ripe banana just the color.,Yellow.,845,847,1018,0
+native,2,ice,1,loaded,760,517,727,1209,8844,0,Why does ice float?  Give two short sentences.,"Ice floats because water expands when it freezes, making ice less dense than liquid water. That's why it sits on top instead of sinking.",963,820,1188,1
+native,3,shorten,1,loaded,756,529,760,1435,5788,0,Make that shorter.,"Water expands when it freezes, so ice is less dense than liquid water.",910,913,1433,1
+native,4,sky,1,loaded,770,576,881,2018,6678,0,Why is the sky blue?  Answer in one short sentence.,Air molecules scatter short blue wavelengths of sunlight more than other colors.,1023,1026,2011,1
+native,5,week,1,loaded,988,555,854,1523,2531,0,How many days are in a week?  Answer in two words.,Seven days.,917,918,1523,0
+realtime,1,banana,1,warmup,730,524,1437,1665,2361,0,What color is a ripe banana just the color.,Yellow.,1489,1490,1664,0
+realtime,2,ice,1,loaded,866,611,853,1457,8703,0,Why does ice float give two short sentences?,"Water expands when it freezes, making ice less dense than liquid water. That lower density is why it floats on top.",1067,986,1456,1
+realtime,3,shorten,1,loaded,897,563,807,1458,5818,0,Make that shorter.,Ice is less dense than water because water expands when it freezes.,936,937,1458,1
+realtime,4,sky,1,loaded,906,574,882,1908,7888,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than other colors, so we see blue.",1044,1000,1906,1
+realtime,5,week,1,transition,840,551,865,1471,2515,0,How many days are in a week?  Answer in two words.,Seven days.,920,921,1470,0

@@ -157,3 +157,23 @@ class ExtendedTests(unittest.TestCase):
         time_from_speech(row, (320, 1100))
         self.assertIsNone(row['endpoint_ms'])
         self.assertEqual(tails(range(1, 41)), (20.5, 38, 40))
+
+    def test_realtime_soak_requires_full_schedule_and_rejected_controls(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from experiments.score_extended import report
+
+        rows = [dict(mode='realtime', clip=name, exact=1, first_ms=980,
+                     commit_ms=None if name == 'other' else 2500,
+                     caption_ms=660, endpoint_ms=535,
+                     bucket='short' if name not in ('other', 'weather') else 'control')
+                for name in load.series()]
+        output = StringIO()
+        with redirect_stdout(output):
+            report(rows, modes=('realtime',))
+            self.assertIn('caption_ms', output.getvalue())
+            with self.assertRaises(ValueError):
+                report(rows[:-1], modes=('realtime',))
+            rows[load.series().index('other')]['commit_ms'] = 999
+            with self.assertRaises(ValueError):
+                report(rows, modes=('realtime',))

@@ -14,7 +14,8 @@
 
 ```mermaid
 flowchart LR
-    Gate[Silero and enrolled speaker] --> ASR[Nemotron]
+    Gate[Silero and enrolled speaker] --> Lead[Align decoder prefix]
+    Lead --> ASR[Nemotron]
     Gate --> ST[Smart Turn]
     Gate --> Prefix[Align first verified listener packet]
     Prefix --> BC[Streaming Turn worker]
@@ -22,7 +23,8 @@ flowchart LR
     ASR --> Text[Final transcript]
     End --> Talker[Existing talker]
     Text --> Talker
-    BC -. fresh opportunity .-> Voice[Single speaker]
+    BC -. fresh opportunity .-> Cache[Ready listening clip]
+    Cache --> Voice[Single speaker]
     Talker --> Voice
     End -. cancel ongoing cue .-> Voice
 ```
@@ -33,7 +35,9 @@ P5.2d keeps the two consecutive 40 ms frames at cue probability ≥0.45. After t
 
 In the P5.2k synthetic comparison, development clips with a proposal rose from 4/24 to 8/24. The separate voices and passages from the earlier holdout rose from 1/12 to 3/12. All 24 short controls stayed quiet in both runs. This repeated holdout provides a regression check. Perceived timing requires a new listening test.
 
-During user speech only the predictor can trigger a listening sound. Separately, a question or follow-up still waiting for the talker after 1.1 seconds can receive one quiet “Hmm.” A quick answer, new speech or pending update suppresses it. The unfinished-clause cue remains off. Existing listener-response handling, confirmed task acknowledgments, turn completion, and Qwen's responsibility for interpreting words remain separate. No model output can authorize a job. No extra MLX weights, service or remote inference are required.
+Only a fresh predictor decision can trigger a listening sound during speech. Both paths prepare “Hmm” and “Mm-hmm” locally. These clips convey attention without claiming that Hermes understood, agreed or took action.
+
+After a turn, the native client can fill a wait longer than 1.1 seconds with a cached “Hmm” for a question, follow-up or direct request. Skip a repeat, an empty cache, new speech or a pending update. A ready reply cancels an unplayed cue. A playing cue keeps the single speaker until it ends. The talker uses the same request to answer, clarify, shorten or acknowledge a preference. Accepted task handoffs keep their existing short receipts. This adds no sentiment classifier or second model call. A listening test is still needed to judge naturalness.
 
 ## P5.2t
 

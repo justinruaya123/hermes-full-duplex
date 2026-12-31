@@ -1520,8 +1520,9 @@ def talk(question, prepare=None, resolve=None):
                 ' Speak directly to the person. For a microphone check like "You hear me.", '
                 'say "Yes, I can hear you." Never describe what the person said or how to respond. '
                 'Default to one sentence under 25 words. For "make it shorter", use fewer words '
-                'than before, usually under six. For a preference like metric units, '
-                'say "I’ll use metric." Avoid starting with "Sure" or "Got it".'
+                'than before, usually under six. Match their tone. Answer questions directly. '
+                'For a clarification, explain the unclear part. Apply corrections directly. '
+                'Acknowledge preferences in your own words, naming what changed. Skip filler.'
             )
         if structured:
             system["content"] += (

@@ -33,6 +33,9 @@
 | P5.2t | [Predictive listener calibration](docs/PREDICTIVE_BACKCHANNELS.md#p52t) for sustained speech. Revoke the cue when the forecast drops within the packet. | Evaluate cue timing with a human speaker, echo, natural pauses and Taglish. |
 | P5.2u | [Align the predictive listener after verification](docs/PREDICTIVE_BACKCHANNELS.md#p52u). Keep speaker, silence and continuation checks active. | Listen for late cues in noisy rooms and Taglish. Check packet-dependent withdrawals. |
 | P5.2v | [Realtime timing under load](docs/DUPLEX_BENCH.md#p52u-and-p52v). Check scored pauses on 40 ms boundaries and handle surplus digital silence. | Validate longer calls on physical devices and measure time to the first spoken answer. |
+| P5.2v.1 | [Recover typical Realtime captions](docs/DUPLEX_BENCH.md#p52v1-through-p52w) by keeping 160 ms of surplus digital silence at verified decoder startup. | Reduce the slower p95 for phrases needing another decoder chunk. Preserve word accuracy. |
+| P5.2v.2 | [Continuous Realtime replay](docs/DUPLEX_BENCH.md#p52v1-through-p52w) across worker changes, with speech-relative p95, p99 and maximum delays. | Compare natural room noise, echo and pauses on real devices. |
+| P5.2w | [First answer audio on both clients](docs/DUPLEX_BENCH.md#p52v1-through-p52w) with real Qwen and Kokoro Heart. Exclude listening sounds. | Measure physical speaker onset and listen for repetitive cues in English and Taglish. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

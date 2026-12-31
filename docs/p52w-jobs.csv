@@ -1,0 +1,15 @@
+run,event,job,model,calls,chars,seconds
+paired-before,result,1,gpt-6.2-sol,1,19521,88.32
+paired-before,result,2,gpt-6.2-sol,1,20947,88.33
+paired-before,result,3,gpt-6.2-sol,1,20405,89.31
+paired-after,result,1,gpt-6.2-sol,1,19116,82.35
+paired-after,result,2,gpt-6.2-sol,1,19308,81.5
+paired-after,result,3,gpt-6.2-sol,1,19507,82.06
+continuous,result,1,gpt-6.2-sol,1,19529,83.93
+continuous,result,2,gpt-6.2-sol,1,19307,83.38
+continuous,result,3,gpt-6.2-sol,1,19542,84.97
+continuous,result,4,gpt-6.2-sol,1,19725,85.95
+continuous,result,5,gpt-6.2-sol,1,20131,93.74
+answers,result,1,gpt-6.2-sol,1,19142,84.17
+answers,result,2,gpt-6.2-sol,1,20746,91.63
+repeat,result,1,gpt-6.2-sol,1,19495,87.09

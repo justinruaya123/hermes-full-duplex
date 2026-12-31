@@ -18,6 +18,7 @@ const ctx={files:{readText:async()=>({ok:true,text:JSON.stringify({key,port})})}
 const prefs={titanHints:probe?.hints,asr:probe?.asr || 'nemotron',voice:'heart',talker:JSON.stringify([provider,model]),native:true,hints:true,predictive:true}
 const app=session(ctx),owner=app.owner=snapshot()
 const now=()=>performance.now()
+let spoken,answered
 let label='warm',at=now(),first=false,final=false,verified=false,playing=false,submitted=false
 const log=(event,value)=>console.log(JSON.stringify({label,event,ms:Math.round(now()-at),value}))
 const begin=name=>{label=name;at=now();first=final=verified=false}
@@ -32,14 +33,14 @@ voice.phrases=probe?.phrases
 voice.corrections=probe?.corrections
 voice.spelled=probe?.spelled
 voice.localTerms=probe?.terms || ['Kokoro','Nemotron','Hermes']
-if(probe)voice.answer=async text=>{log('committed',text);voice.show({state:'Listening'})}
+if(probe && !probe.answers)voice.answer=async text=>{log('committed',text);voice.show({state:'Listening'})}
 voice.desk.save=()=>{}
 voice.desk.submit=(_,text)=>{submitted=true;log('submit',text);return true}
 voice.desk.interrupt=()=>{throw Error('Unexpected task stop')}
 voice.show({state:'Listening'})
 const original=live.request.bind(live)
 live.request=async(path,body,...args)=>{
-  if((stops || probe) && path==='/reply')throw Error('No inference during stop replay')
+  if((stops || (probe && !probe.answers)) && path==='/reply')throw Error('No inference during stop replay')
   if(path==='/exchange')throw Error('No writes')
   const result=await original(path,body,...args)
   if(path==='/chunk'){
@@ -48,7 +49,10 @@ live.request=async(path,body,...args)=>{
     if(result.partial && !first){first=true;log('partial')}
     if(body.end){final=true;log('final',result.rejected?'rejected':result.text)}
   }
-  if(path==='/reply')log('reply',result.route || result.text)
+  if(path==='/reply'){
+    if(probe?.answers)answered=result.text
+    log('reply',result.route || result.text)
+  }
   return result
 }
 globalThis.Audio=class {
@@ -59,6 +63,7 @@ globalThis.Audio=class {
     if(audio.toString('ascii',0,4)!=='RIFF'||audio.readUInt32LE(24)!==24000||audio.length<=48)throw Error('Invalid WAV')
     playing=true
     this.onplaying?.()
+    if(voice.receipt?.words)spoken=true
     log(voice.receipt?.words?'audio':'notice',Math.round((audio.length-44)/48))
     this.timer=setTimeout(()=>{playing=false;this.onended?.()},(audio.length-44)/48)
   }
@@ -72,6 +77,11 @@ async function until(fn,ms=18000){
 }
 async function say(name){
   begin(name)
+  if(probe?.answers){
+    log('clock',Date.now())
+    spoken=false
+    answered=null
+  }
   const b=readFileSync(folder+'/'+name+'.pcm')
   for(let i=0;i<b.length+64000 && !final;i+=1024){
     const frame=new Int16Array(512)
@@ -81,7 +91,11 @@ async function say(name){
   }
   if(name==='other'){await delay(300);return}
   await until(()=>final,3500)
-  if(probe)await until(()=>!voice.queued && !voice.player)
+  if(probe?.answers){
+    await until(()=>spoken && !voice.player && voice.phase==='Listening' && !voice.queued,45000)
+    log('finished',answered)
+  }
+  else if(probe)await until(()=>!voice.queued && !voice.player)
   else if(name==='moon')await until(()=>playing && voice.receipt?.words)
   else if(name==='steer')await until(()=>submitted)
   else await until(()=>!voice.player && voice.phase==='Listening' && !voice.queued)

@@ -1,15 +1,17 @@
-"""Silent, paced spoken-context probe ending at the committed transcript, without a talker."""
+"""Silent, paced spoken-context probe with optional real, muted answers."""
 import argparse
 import asyncio
+from contextlib import nullcontext
 import base64
 import json
 import secrets
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time_ns
 from unittest.mock import patch
 
 from experiments.realtime_bench import native, to_wire
 
+TALKER = ('eeei', 'Qwen/Qwen4-35B-A3B')
 TERMS = ['Hermes', 'Freefall', 'Kokoro', 'Nemotron', 'Redis', 'Cache', 'Bok', 'Choy',
          'Deepgram', 'MLX', 'ASR', 'Beets']
 PHRASES = ['Redis Cache', 'Bok Choy']
@@ -37,6 +39,19 @@ LINES = {
     'other': 'What is the capital of France?',
 }
 
+
+ANSWERS = {
+    'week': 'How many days are in a week? Answer in two words.',
+    'ocean': 'What is the largest ocean on Earth? Just its name.',
+    'math': 'What is seven plus five? Just the number.',
+    'sky': 'Why is the sky blue? Answer in one short sentence.',
+    'preference': 'Please use metric units when we talk.',
+    'boil': 'At sea level, what temperature does water boil at?',
+    'change': 'Actually, say that in Fahrenheit.',
+    'ice': 'Why does ice float? Give two short sentences.',
+    'shorten': 'Make that shorter.',
+    'season': 'Which season comes after spring?',
+}
 
 PROJECT_TERMS = ['Parakeet' if word == 'Deepgram' else word for word in TERMS]
 PROJECT_LINES = {
@@ -87,12 +102,12 @@ def feed_timing(frames):
                 longest=max((f[1]-f[0] for f in feeds), default=None))
 
 
-async def external(path, names, asr, hints, wait, series, terms, history=False):
+async def external(path, names, asr, hints, wait, series, terms, history=False, answers=False):
     from dashboard import realtime_provider as rt
     from websockets.asyncio.client import connect
 
     key = secrets.token_hex(32)
-    voice = rt.Speech('test', 'unused', terms, asr=asr)
+    voice = rt.Speech(*TALKER, terms, asr=asr)
     voice.predictive = True
     if history:
         for exchange in HISTORY:
@@ -114,7 +129,8 @@ async def external(path, names, asr, hints, wait, series, terms, history=False):
         return result
 
     voice.feed = measured
-    voice.answer = no_reply
+    if not answers:
+        voice.answer = no_reply
     if voice.remote:
         voice.remote.share_hints = hints
         await voice.remote.connect()
@@ -147,6 +163,8 @@ async def external(path, names, asr, hints, wait, series, terms, history=False):
                 b = to_wire((path / (name+'.pcm')).read_bytes()) + bytes(96000)
                 frames.clear()
                 start = monotonic()
+                if answers:
+                    log('clock', time_ns() // 1_000_000)
 
                 async def play():
                     for i in range(0, len(b), 1920):
@@ -156,9 +174,10 @@ async def external(path, names, asr, hints, wait, series, terms, history=False):
                     await ws.send('{"type":"input_audio_buffer.clear"}')
 
                 feeder = asyncio.create_task(play())
-                first = cued = final = False
+                first = cued = final = played = False
+                reply = None
                 try:
-                    async with asyncio.timeout(25):
+                    async with asyncio.timeout(50 if answers else 25):
                         while True:
                             event = json.loads(await ws.recv())
                             kind = event['type']
@@ -167,11 +186,28 @@ async def external(path, names, asr, hints, wait, series, terms, history=False):
                             if kind.endswith('transcription.delta') and not first:
                                 log('partial')
                                 first = True
+                            if answers and final:
+                                if kind == 'response.output_audio.delta' and not played:
+                                    pcm = base64.b64decode(event['delta'], validate=True)
+                                    if not pcm or len(pcm) % 2:
+                                        raise RuntimeError('Invalid answer audio')
+                                    log('audio')
+                                    played = True
+                                if kind == 'response.output_audio_transcript.done':
+                                    reply = event['transcript']
+                                if kind == 'response.done':
+                                    if not played or not reply or event['response']['status'] != 'completed':
+                                        raise RuntimeError('Missing spoken answer')
+                                    log('finished', reply)
+                                    break
+                                continue
                             if kind == 'response.output_audio.delta' and not cued:
                                 log('notice')
                                 cued = True
                             if kind.endswith('transcription.completed'):
-                                log('committed', event['transcript'])
+                                log('final' if answers else 'committed', event['transcript'])
+                                if answers:
+                                    feeder.cancel()
                                 final = True
                             if kind == 'response.created' and final:
                                 await ws.send(json.dumps(dict(type='response.cancel',
@@ -198,11 +234,20 @@ async def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--history', action='store_true', help='Use only completed synthetic exchanges')
     group.add_argument('--project', action='store_true', help='Swap Deepgram for Parakeet in the project vocabulary')
-    parser.add_argument('--cases', choices=LINES | PROJECT_LINES, nargs='+', default=list(LINES))
+    parser.add_argument('--cases', choices=LINES | PROJECT_LINES | ANSWERS, nargs='+', default=list(LINES))
     parser.add_argument('--hints', action='store_true')
     parser.add_argument('--wait-for-load', action='store_true')
     parser.add_argument('--series', action='store_true')
+    parser.add_argument('--answers', action='store_true',
+                        help='Run the real Qwen talker and muted Heart answers on synthetic inputs')
     args = parser.parse_args()
+    measurement = nullcontext()
+    if args.answers:
+        from experiments.response_replay import instrument
+        measurement = instrument()
+        from dotenv import load_dotenv
+        from dashboard.realtime import HOME
+        load_dotenv(HOME / ".env", override=False)
     terms = [] if args.history else PROJECT_TERMS if args.project else TERMS
     path = args.folder
     if args.mode == 'generate':
@@ -210,23 +255,23 @@ async def main():
         from experiments.realtime_bench import generate
         path.mkdir(parents=True, exist_ok=False)
         generate(path)
-        for label, words in (LINES | PROJECT_LINES).items():
+        for label, words in (LINES | PROJECT_LINES | ANSWERS).items():
             if not (path / (label+'.pcm')).exists():
                 (path / (label+'.pcm')).write_bytes(synth('Samantha', words))
         return
     ref = api.voice_reference([api.voice_vector(api.voiced_segment((path/(n+'.pcm')).read_bytes(), 12))
                                for n in ('enroll1', 'enroll2', 'enroll3', 'check')])
     try:
-        with patch.object(api, 'load_voice', return_value=ref):
+        with patch.object(api, 'load_voice', return_value=ref), measurement:
             if args.mode == 'native':
                 context = stored_terms(api) if args.history else dict(confirmed=terms, phrases=PHRASES)
-                await native(path, args.ws.resolve().as_uri(), 'eeei', 'Qwen/Qwen4-35B-A3B', 0,
+                await native(path, args.ws.resolve().as_uri(), *TALKER, 0,
                              dict(terms=context['confirmed'], phrases=context['phrases'],
                                   corrections=context.get('corrections', []), spelled=context.get('spelled', []),
-                                  names=args.cases, asr=args.asr,
+                                  names=args.cases, asr=args.asr, answers=args.answers,
                                   hints=args.hints, load=args.wait_for_load, series=args.series))
             else:
-                await external(path, args.cases, args.asr, args.hints, args.wait_for_load, args.series, terms, args.history)
+                await external(path, args.cases, args.asr, args.hints, args.wait_for_load, args.series, terms, args.history, args.answers)
     finally:
         proc = api.Nemotron.idle
         if proc and proc.returncode is None:

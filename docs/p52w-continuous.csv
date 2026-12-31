@@ -1,0 +1,118 @@
+mode,trial,clip,job,bucket,first_ms,commit_ms,cue_ms,cues,transcript,exact,speech_start_ms,speech_end_ms,caption_ms,endpoint_ms
+realtime,1,banana,1,warmup,1217,3457,,0,What color is a ripe banana just the color.,1,320,2930,897,527
+realtime,2,context,1,short,1006,2793,,0,Compare Redis Cache and Bok Choy.,1,320,2230,686,563
+realtime,3,pair,1,short,966,2833,,0,Compare Bok Choy with Redis Cache.,1,320,2240,646,593
+realtime,4,negative,1,short,1212,2899,,0,Count the beats and check the cash price.,1,320,2350,892,549
+realtime,5,spoken,1,short,996,2651,,0,Compare MLX with ASR,1,320,2110,676,541
+realtime,6,topic,1,short,1165,2600,,0,How do you use Redis Cache?,1,330,1990,835,610
+realtime,7,edit,1,short,1186,2217,,0,Change that to a vegetable.,1,320,1680,866,537
+realtime,8,letters,1,short,838,2559,,0,What does MLX stand for?,1,320,1950,518,609
+realtime,9,split,1,short,941,2660,,0,Compare Deep Gram with Freefall,0,320,2120,621,540
+realtime,10,banana,1,short,1180,3517,,0,What color is a ripe banana just the color.,1,320,2930,860,587
+realtime,11,terms,1,short,963,3201,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,643,611
+realtime,12,pair,1,short,909,2841,,0,Compare Bok Choy with Redis Cache.,1,320,2240,589,601
+realtime,13,negative,1,short,1178,2899,,0,Count the beats and check the cash price.,1,320,2350,858,549
+realtime,14,spoken,1,short,1010,2649,,0,Compare MLX with ASR,1,320,2110,690,539
+realtime,15,topic,1,short,1167,2592,,0,How do you use Redis Cache?,1,330,1990,837,602
+realtime,16,edit,1,short,1221,2238,,0,Change that to a vegetable.,1,320,1680,901,558
+realtime,17,letters,1,short,845,2559,,0,What does MLX stand for?,1,320,1950,525,609
+realtime,18,split,1,short,958,2659,,0,Compare Deep Gram with Freefall,0,320,2120,638,539
+realtime,19,banana,1,short,1182,3564,,0,What color is a ripe banana just the color.,1,320,2930,862,634
+realtime,20,terms,1,short,913,3185,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,593,595
+realtime,21,context,1,short,949,2839,,0,Compare Redis Cache and Bok Choy.,1,320,2230,629,609
+realtime,22,weather,1,long,966,8566,6994,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,320,7980,646,586
+realtime,23,other,1,nonowner,,,,0,,,320,2240,,
+realtime,24,negative,1,short,1051,2891,,0,Count the beats and check the cash price,1,320,2350,731,541
+realtime,25,spoken,1,short,994,2658,,0,Compare MLX with ASR,1,320,2110,674,548
+realtime,26,topic,1,short,1168,2605,,0,How do you use Redis Cache?,1,330,1990,838,615
+realtime,27,edit,1,short,1182,2214,,0,Change that to a vegetable.,1,320,1680,862,534
+realtime,28,letters,1,transition,835,2544,,0,What does MLX stand for?,1,320,1950,515,594
+realtime,29,split,2,short,960,2665,,0,Compare Deep Gram with Freefall,0,320,2120,640,545
+realtime,30,banana,2,short,1168,3512,,0,What color is a ripe banana just the color.,1,320,2930,848,582
+realtime,31,terms,2,short,961,3202,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,641,612
+realtime,32,context,2,short,911,2848,,0,Compare Redis Cache and Bok Choy.,1,320,2230,591,618
+realtime,33,pair,2,short,918,2832,,0,Compare Bok Choy with Redis Cache.,1,320,2240,598,592
+realtime,34,spoken,2,short,958,2658,,0,Compare MLX with ASR,1,320,2110,638,548
+realtime,35,topic,2,short,1170,2601,,0,How do you use Redis Cache?,1,330,1990,840,611
+realtime,36,edit,2,short,1171,2212,,0,Change that to a vegetable.,1,320,1680,851,532
+realtime,37,letters,2,short,839,2539,,0,What does MLX stand for?,1,320,1950,519,589
+realtime,38,split,2,short,955,2650,,0,Compare Deep Gram with Freefall,0,320,2120,635,530
+realtime,39,banana,2,short,1183,3513,,0,What color is a ripe banana just the color.,1,320,2930,863,583
+realtime,40,terms,2,short,959,3191,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,639,601
+realtime,41,context,2,short,956,2835,,0,Compare Redis Cache and Bok Choy.,1,320,2230,636,605
+realtime,42,pair,2,short,944,2837,,0,Compare Bok Choy with Redis Cache.,1,320,2240,624,597
+realtime,43,negative,2,short,1215,2895,,0,Count the beats and check the cash price.,1,320,2350,895,545
+realtime,44,topic,2,short,1176,2600,,0,How do you use Redis Cache?,1,330,1990,846,610
+realtime,45,edit,2,short,1221,2237,,0,Change that to a vegetable.,1,320,1680,901,557
+realtime,46,letters,2,short,839,2555,,0,What does MLX stand for?,1,320,1950,519,605
+realtime,47,split,2,short,957,2660,,0,Compare Deep Gram with Freefall,0,320,2120,637,540
+realtime,48,banana,2,short,1193,3517,,0,What color is a ripe banana just the color.,1,320,2930,873,587
+realtime,49,terms,2,short,933,3196,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,613,606
+realtime,50,context,2,short,949,2837,,0,Compare Redis Cache and Bok Choy.,1,320,2230,629,607
+realtime,51,pair,2,short,940,2836,,0,Compare Bok Choy with Redis Cache.,1,320,2240,620,596
+realtime,52,negative,2,short,1219,2894,,0,Count the beats and check the cash price.,1,320,2350,899,544
+realtime,53,spoken,2,short,991,2659,,0,Compare MLX with ASR,1,320,2110,671,549
+realtime,54,edit,2,short,1175,2285,,0,Change that to a vegetable.,1,320,1680,855,605
+realtime,55,letters,2,short,914,2494,,0,What does MLX stand for?,1,320,1950,594,544
+realtime,56,split,2,short,953,2657,,0,Compare Deep Gram with Freefall,0,320,2120,633,537
+realtime,57,banana,2,short,1190,3521,,0,What color is a ripe banana just the color.,1,320,2930,870,591
+realtime,58,terms,2,transition,930,3151,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,610,561
+realtime,59,context,3,short,1010,2777,,0,Compare Redis Cache and Bok Choy.,1,320,2230,690,547
+realtime,60,pair,3,short,964,2823,,0,Compare Bok Choy with Redis Cache.,1,320,2240,644,583
+realtime,61,negative,3,short,1237,2900,,0,Count the beats and check the cash price.,1,320,2350,917,550
+realtime,62,spoken,3,short,990,2654,,0,Compare MLX with ASR,1,320,2110,670,544
+realtime,63,topic,3,short,1176,2594,,0,How do you use Redis Cache?,1,330,1990,846,604
+realtime,64,weather,3,long,961,8548,6989,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,320,7980,641,568
+realtime,65,other,3,nonowner,,,,0,,,320,2240,,
+realtime,66,letters,3,short,1047,2478,,0,What does MLX stand for?,1,320,1950,727,528
+realtime,67,split,3,short,1001,2656,,0,Compare Deep Gram with Freefall,0,320,2120,681,536
+realtime,68,banana,3,short,1192,3507,,0,What color is a ripe banana just the color.,1,320,2930,872,577
+realtime,69,terms,3,short,956,3197,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,636,607
+realtime,70,context,3,short,961,2822,,0,Compare Redis Cache and Bok Choy.,1,320,2230,641,592
+realtime,71,pair,3,short,953,2846,,0,Compare Bok Choy with Redis Cache.,1,320,2240,633,606
+realtime,72,negative,3,short,1182,2900,,0,Count the beats and check the cash price.,1,320,2350,862,550
+realtime,73,spoken,3,short,1005,2657,,0,Compare MLX with ASR,1,320,2110,685,547
+realtime,74,topic,3,short,1169,2602,,0,How do you use Redis Cache?,1,330,1990,839,612
+realtime,75,edit,3,short,1193,2213,,0,Change that to a vegetable.,1,320,1680,873,533
+realtime,76,split,3,short,1012,2652,,0,Compare Deep Gram with Freefall,0,320,2120,692,532
+realtime,77,banana,3,short,1185,3507,,0,What color is a ripe banana just the color.,1,320,2930,865,577
+realtime,78,terms,3,short,947,3194,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,627,604
+realtime,79,context,3,short,967,2829,,0,Compare Redis Cache and Bok Choy.,1,320,2230,647,599
+realtime,80,pair,3,short,957,2840,,0,Compare Bok Choy with Redis Cache.,1,320,2240,637,600
+realtime,81,negative,3,short,1178,2899,,0,Count the beats and check the cash price.,1,320,2350,858,549
+realtime,82,spoken,3,short,1004,2645,,0,Compare MLX with ASR,1,320,2110,684,535
+realtime,83,topic,3,short,1169,2596,,0,How do you use Redis Cache?,1,330,1990,839,606
+realtime,84,edit,3,short,1225,2223,,0,Change that to a vegetable.,1,320,1680,905,543
+realtime,85,letters,3,short,849,2556,,0,What does MLX stand for?,1,320,1950,529,606
+realtime,86,banana,3,transition,1215,3500,,0,What color is a ripe banana just the color.,1,320,2930,895,570
+realtime,87,terms,4,short,962,3184,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,642,594
+realtime,88,context,4,short,944,2829,,0,Compare Redis Cache and Bok Choy.,1,320,2230,624,599
+realtime,89,pair,4,short,957,2836,,0,Compare Bok Choy with Redis Cache.,1,320,2240,637,596
+realtime,90,negative,4,short,1219,2895,,0,Count the beats and check the cash price.,1,320,2350,899,545
+realtime,91,spoken,4,short,982,2655,,0,Compare MLX with ASR,1,320,2110,662,545
+realtime,92,topic,4,short,1167,2591,,0,How do you use Redis Cache?,1,330,1990,837,601
+realtime,93,edit,4,short,1220,2233,,0,Change that to a vegetable.,1,320,1680,900,553
+realtime,94,letters,4,short,841,2568,,0,What does MLX stand for?,1,320,1950,521,618
+realtime,95,split,4,short,909,2628,,0,Compare Deep Gram with Freefall.,0,320,2120,589,508
+realtime,96,terms,4,short,1015,3240,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,695,650
+realtime,97,context,4,short,940,2831,,0,Compare Redis Cache and Bok Choy.,1,320,2230,620,601
+realtime,98,pair,4,short,974,2838,,0,Compare Bok Choy with Redis Cache.,1,320,2240,654,598
+realtime,99,negative,4,short,1216,2897,,0,Count the beats and check the cash price.,1,320,2350,896,547
+realtime,100,spoken,4,short,1001,2658,,0,Compare MLX with ASR,1,320,2110,681,548
+realtime,101,topic,4,short,1170,2596,,0,How do you use Redis Cache?,1,330,1990,840,606
+realtime,102,edit,4,short,1220,2232,,0,Change that to a vegetable.,1,320,1680,900,552
+realtime,103,letters,4,short,838,2548,,0,What does MLX stand for?,1,320,1950,518,598
+realtime,104,split,4,short,955,2661,,0,Compare Deep Gram with Freefall,0,320,2120,635,541
+realtime,105,banana,4,short,1185,3514,,0,What color is a ripe banana just the color.,1,320,2930,865,584
+realtime,106,weather,4,long,958,8549,6994,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,320,7980,638,569
+realtime,107,other,4,nonowner,,,,0,,,320,2240,,
+realtime,108,context,4,short,890,2788,,0,Compare Redis Cache and Bok Choy.,1,320,2230,570,558
+realtime,109,pair,4,short,971,2841,,0,Compare Bok Choy with Redis Cache.,1,320,2240,651,601
+realtime,110,negative,4,short,1196,2892,,0,Count the beats and check the cash price.,1,320,2350,876,542
+realtime,111,spoken,4,short,994,2653,,0,Compare MLX with ASR,1,320,2110,674,543
+realtime,112,topic,4,short,1175,2608,,0,How do you use Redis Cache?,1,330,1990,845,618
+realtime,113,edit,4,short,1174,2214,,0,Change that to a vegetable.,1,320,1680,854,534
+realtime,114,letters,4,short,840,2539,,0,What does MLX stand for?,1,320,1950,520,589
+realtime,115,split,4,transition,940,2656,,0,Compare Deep Gram with Freefall,0,320,2120,620,536
+realtime,116,banana,5,short,1196,3513,,0,What color is a ripe banana just the color.,1,320,2930,876,583
+realtime,117,terms,5,short,960,3190,,0,Compare Kokoro with Nemotron and Hermes.,1,320,2590,640,600

@@ -137,6 +137,10 @@ class Routing(unittest.TestCase):
         self.assertIn("preference", prompt)
         self.assertIn("waiting", prompt)
         self.assertIn("fewer words", prompt)
+        self.assertIn("tone", prompt)
+        self.assertIn("clarification", prompt)
+        self.assertNotIn("I’ll use metric.", prompt)
+        client.chat.completions.create.assert_called_once()
 
     def test_unclear_speech_can_be_clarified_in_one_turn(self):
         client = Mock()

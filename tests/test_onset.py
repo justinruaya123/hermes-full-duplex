@@ -46,7 +46,7 @@ class OnsetTests(unittest.TestCase):
 
     def test_decoder_normalizes_only_surplus_digital_silence_on_packet_grid(self):
         speech = b'\0\x12' * 8192
-        canonical = bytes(7680) + speech  # Six 40 ms packets, no second trim.
+        canonical = bytes(5120) + speech  # Four 40 ms packets, no second trim.
         for extra in (1280, 2560, 3840):
             raw = bytes(10240 + extra) + speech
             self.assertEqual(worker.align_onset(raw), canonical)

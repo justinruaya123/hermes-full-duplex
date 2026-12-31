@@ -32,8 +32,8 @@ def align_onset(pcm):
         if active.size:
             packets = (int(active[0]) + 16) // 640
             if 9 <= packets <= 11:
-                # Keep six whole packets (240 ms). Never align the onset twice.
-                return pcm[(packets - 6) * 1280:]
+                # Keep four whole packets (160 ms). Never align the onset twice.
+                return pcm[(packets - 4) * 1280:]
     # Keep all acoustic evidence. A noisy room or ambiguous onset gets no edit.
     count = min(12, len(pcm) // 1024)
     if count < 7:

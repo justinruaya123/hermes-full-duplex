@@ -1,4 +1,4 @@
-# Mac duplex benchmark · 31 December 2026
+# Mac duplex benchmark · 1 January 2027
 
 [Scorecard](duplex-bench.html) · [Roadmap](../ROADMAP.md) · [Predictive model](PREDICTIVE_BACKCHANNELS.md) · [Earlier trials](VOICE_TRIALS.md)
 
@@ -726,24 +726,72 @@ Generate `PCM` once as in P5.2q. Use this revision's experiments in both checkou
 ```sh
 "$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" --asr nemotron --series --history --cases banana name colleague project weather context pair money garden negative tech topic letters spoken code define walk terms mixed edit othercase banana longer money garden other spoken edit name negative context tech pair banana topic mixed letters project othercase code define walk terms colleague money garden weather banana spoken edit other > "$RESULT"
 "$HERMES_PYTHON" -m experiments.score_history baseline.jsonl candidate.jsonl paired.csv --pcm "$PCM"
-"$HERMES_PYTHON" -m experiments.turn_alignment "$PCM" --decoder > "$With zero to 120 ms of artificial carry, the identical question sometimes became “right banana” or needed 1280 ms of clip audio for first text. A first attempt to remove the queued silence and then apply the usual onset adjustment changed “putting up” to “potting up” on both long passages. Restoring 320 ms without a second trim fixed that word but changed “Bok Choy” and “cash.” See the [two rejected Realtime runs](p52uv-alternatives.csv). These rows are excluded from the selected comparison.
-
-**Lead selection.** For the [fixed-length sweep](p52uv-leads.csv), disable automatic onset adjustment in an isolated worker. Convert each original synthetic clip through the Realtime resampler and shorten only its leading zeros. Reuse the same acoustic hints and project spelling pass. Subtract the lead change from the feed position to express first text on the original clip clock. Across 22 distinct recordings, the best two lengths both missed only “book shelf” versus “bookshelf.” Select 240 ms for the shorter input requirement at both the median and maximum. These are calibration clips reused in the loaded replay, so the accuracy check measures regressions on this set.
-
-| Lead | Exact out of 22 | Median input to first text | Maximum input |
-| ---: | ---: | ---: | ---: |
-| 160 ms | 21 | 960 ms | 1200 ms |
-| 200 ms | 18 | 920 ms | 1160 ms |
-| 240 ms | 21 | 880 ms | 1120 ms |
-| 256 ms | 20 | 864 ms | 1104 ms |
-| 280 ms | 19 | 1080 ms | 1080 ms |
-| 320 ms | 19 | 1040 ms | 1040 ms |
-
-RESULT_CSV"
+"$HERMES_PYTHON" -m experiments.turn_alignment "$PCM" --decoder > "$RESULT_CSV"
 for lead in 224 320 440
 do
   "$HERMES_PYTHON" -m experiments.cue_replay .review/new-listener --fresh --lead-ms "$lead" > ".review/lead-$lead.jsonl"
 done
+```
+
+### P5.2v.1 through P5.2w
+
+#### First captions
+
+We changed one decoder input. When at least 320 ms of digital zeros precede a verified onset nine to eleven packets into the input, retain 160 ms instead of 240 ms. Both lengths scored 21/22 in the [isolated lead sweep](p52uv-leads.csv). The earlier sweep used a fixed 800 ms first feed. A paced session starts decoding when speaker verification succeeds, so the ranking can change. Ordinary short or noisy starts, context bias, INT8 weights, speech detection and speaker checks keep their existing paths.
+
+The [paired replay](p52w-paired.csv) uses the previous measured Realtime run at `e8058c1` and a fresh 51-turn run with the same files, order and history. Each session ran alongside three real GPT-6.2 Sol children in sequence. Both recordings of each matched turn had to remain under load. Times below use the same speech bounds as P5.2u. With 40 pairs, nearest-rank p99 equals the maximum.
+
+| Realtime, matched short turns | Exact words | First caption p50 / p95 / max, ms | Speech end to commit p50 / p95 / max, ms |
+| --- | ---: | ---: | ---: |
+| Previous | 38/40 | 765.5 / 814 / 824 | 548 / 619 / 754 |
+| Four packets | 38/40 | 615 / 898 / 907 | 575 / 615 / 649 |
+
+The two medians differ by 150.5 ms. The median change within pairs was 61.5 ms earlier for captions and 10 ms later for commits. Every accepted transcript retained the same words. Both misses in the matched subset were the repeated book shelf clip. Both other-speaker controls were rejected and all seven long turns received a cue, including worker handoffs.
+
+**Tail cost.** Ten matched captions took over 825 ms with the shorter prefix. All were repeats of four clips (`negative`, `topic`, `edit` and `banana`). Their first text came from a later decoder feed. Keeping less silence can make a word available one chunk earlier or require more speech to reach the next chunk. Do not reduce the voice verification threshold or publish guesses to mask the delay. The previous 754 ms commit did not recur in this paired run. That result alone cannot establish a scheduling fix.
+
+#### Continuous Realtime session
+
+The [117-turn replay](p52w-continuous.csv) used one connection, the same six completed history exchanges and five successive Hermes children. It contains a warm-up, 110 short trials, three long explanations and three different-speaker controls. Four short trials crossed job boundaries. The other 106 had continuous coverage.
+
+| Measured interval on 106 short trials | Median | p95 | p99 | Max |
+| --- | ---: | ---: | ---: | ---: |
+| Speech start to first caption | 678.5 ms | 900 ms | 905 ms | 917 ms |
+| Speech end to commit | 583.5 ms | 615 ms | 634 ms | 650 ms |
+
+The listener acknowledged each explanation and stayed quiet on all short requests. All three other-speaker clips were rejected. Exact matches were 96/106 loaded and 99/110 including handoffs. All eleven misses were the same clip. The recognizer kept “Deep Gram” as spoken where the scorer expected “Deepgram.” This project history names Freefall and Parakeet and omits Deepgram. The longer run has a different clip mix and no paired baseline. It checks consistency across turns and cannot establish a change in general accuracy.
+
+#### First answer audio
+
+The two clients share the same synthetic files, order, temporary speaker reference, local Nemotron INT8, Qwen4-35B-A3B talker and Kokoro Heart. The [answer trace](p52w-responses.csv) keeps every answer, including the initial warm-up and any job boundary. Use only pairs with continuous worker coverage from trial start through playback. A separate tool-free GPT-6.2 Sol child generated a test plan while each client ran. [Job receipts](p52w-jobs.csv) record successful requests and output lengths. No job text, enrollment data, provider tokens or audio is stored here.
+
+The clock starts at the end of the last active 10 ms speech frame except for captions, which start at speech onset. Native runs the actual Desktop controller against the local helper. Its end marker is the first validated answer WAV presented to a simulated audio element. Realtime uses paced 40 ms appends over a loopback WebSocket and stops the answer clock at the first valid answer PCM delta. A cached cue cannot satisfy either test. Both require a completed answer and one talker stream. Native simulates playback duration. Realtime streams at playback pace. Neither measures the DAC, loudspeaker or acoustic echo.
+
+The first token is the first nonempty content delta, which may include the JSON wrapper. Validation covers the whole spoken answer. Synthesis can begin on a private lead clause before validation completes. The instrumentation uses the host wall clock for cross-process stage marks and the client monotonic clock for the end-to-end interval. Stage medians are separate distributions and do not add up to the median response time.
+
+| Ten matched turns per client | Caption | Commit | First content delta | Validated | First answer audio | Slowest answer |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 770 ms | 529.5 ms | 762 ms | 837.5 ms | 1,357 ms | 8,069 ms |
+| Realtime | 898 ms | 612.5 ms | 892.5 ms | 1,072.5 ms | 1,860 ms | 2,672 ms |
+
+Except for the final column these are medians. With ten pairs p95 and p99 are both the maximum. Native ran first and its initial turns overlapped the final child from the continuous replay. The two clients also generated different wording and speech lengths. The gap between medians is not an estimate of WebSocket overhead. The median interval from commit to the first content delta was 253.5 ms on native and 257 ms on Realtime. The median interval from first render completion to observed audio was 1 ms on both.
+
+All ten paired transcripts matched the requested words on both clients. Both answered in Celsius after a metric preference and switched to Fahrenheit on correction. The native worker finished during the final banana question. We kept those rows outside the matched set. On that last question Realtime wrote “right banana” instead of “ripe banana” and still answered “Yellow.” No phrase-specific replacement was added. Transcript matches do not grade the answers. For example, both long ice explanations misstated buoyancy. Floating ice displaces its own weight in water.
+
+The native outlier followed a long answer. On “Make that shorter” verification and first text appeared 4,745 ms after speech onset. Commit was 4,122 ms past speech end. The first content delta followed 333 ms later and the first Heart render took 3,500 ms. The trace locates two separate waits without establishing why the local stages stalled.
+
+**Separate repeat.** We ran a [shorter schedule](p52w-repeat.csv) under one fresh child. After the banana warm-up the three matched prompts were the ice explanation, “Make that shorter” and the sky question. The worker finished during the last Realtime week question. All transcripts matched. On the shortening request first audio arrived at 1,435 ms native and 1,458 ms Realtime. The original stall did not repeat. Both answers shortened the explanation but exceeded the suggested six words. System-wide swap activity during the repeat warrants a separate pressure trace before attributing the earlier spike to memory. Keep this small repeat separate from the first run.
+
+#### Reproducing P5.2v.1 through P5.2w
+
+Use the installed Hermes environment. Generate the files once using a new directory. For the 51-turn pair run the P5.2u history schedule in Realtime mode against each runtime and score with the same command above. The extended run keeps the same history without injecting the spelling of Deepgram. The answer run uses the default synthetic test vocabulary on both clients. For the separate repeat use `--cases banana ice shorten sky week` and fresh output paths. These load commands invoke real configured model providers and may incur charges.
+
+```sh
+"$HERMES_PYTHON" -m experiments.context_replay generate "$PCM"
+"$HERMES_PYTHON" -m experiments.load_replay realtime "$PCM" --ws "$WS_WRAPPER" --asr nemotron --history --extended > continuous.jsonl
+"$HERMES_PYTHON" -m experiments.score_extended continuous.jsonl continuous.csv --realtime --pcm "$PCM"
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" --asr nemotron --answers --series --cases banana week ocean math sky preference boil change ice shorten season banana > answers.jsonl
+"$HERMES_PYTHON" -m experiments.response_replay answers.jsonl "$PCM" responses.csv
 ```
 
 ### Alternatives on this Mac

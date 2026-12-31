@@ -1036,11 +1036,13 @@ test('a new final hypothesis can repair joined names and a simple restart withou
 test('a predictive listener can acknowledge a long wait without holding a ready answer', async t=>{
   const {voice,tick,spoken,finish}=slowTalker(t)
   voice.prefs.predictive=true
+  voice.cueAudio=new Map([['Hmm.',{audio:'Hmm.'}]])
   const answering=voice.answer('Can you explain how the Moon changes shape?',0)
   await tick(500)
   assert.deepEqual(spoken,[])
   await tick(900)
   assert.deepEqual(spoken,['Hmm.'])
+  assert.equal(voice.lastCue,'Hmm.')
   voice.player.onended()
   finish({text:'We see different parts.'})
   await answering
@@ -1410,6 +1412,7 @@ test('a refused stop is reported once without replay or closing Live',async t=>{
 test('a slow direct request can get one predictive cue without double acknowledging the handoff',async t=>{
   const {voice,finish,spoken,tick,sent}=slowTalker(t)
   voice.prefs.predictive=true
+  voice.cueAudio=new Map([['Hmm.',{audio:'Hmm.'}]])
   const answer=voice.answer('The banner needs a different layout.',0)
   await tick(1150)
   assert.deepEqual(spoken,['Hmm.'])
@@ -1673,4 +1676,29 @@ test('switching chats in the same folder discards late pronunciation hints',asyn
   await new Promise(done=>setImmediate(done))
   assert.deepEqual(app.voice.speechTerms(),['Freefall'])
   assert.deepEqual(app.voice.corrections,[])
+})
+
+test('a delayed answer can leave space after a listening cue instead of repeating it',async t=>{
+  const {voice,tick,spoken,finish}=slowTalker(t)
+  voice.prefs.predictive=true
+  voice.lastCue='Hmm.'
+  voice.cueAudio=new Map([['Hmm.',{audio:'Hmm.'}],['Mm-hmm.',{audio:'Mm-hmm.'}]])
+  const answer=voice.answer('Why is the sky blue?',0)
+  await tick(1400)
+  assert.deepEqual(spoken,[])
+  finish({text:'Air scatters blue light.'})
+  await answer
+  assert.deepEqual(spoken,['Air scatters blue light.'])
+})
+
+test('a pending clarification uses only ready audio and never synthesizes a filler',async t=>{
+  const {voice,tick,spoken,finish}=slowTalker(t)
+  voice.prefs.predictive=true
+  voice.cueAudio=new Map()
+  const answer=voice.answer('Can you explain the last part?',0)
+  await tick(1400)
+  assert.deepEqual(spoken,[])
+  finish({text:'Which step was unclear?'})
+  await answer
+  assert.deepEqual(spoken,['Which step was unclear?'])
 })

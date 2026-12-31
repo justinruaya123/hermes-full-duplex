@@ -1186,7 +1186,7 @@ class Voice {
   waitCue(move,revision) {
     if (this.prefs.predictive && !['question','followup','direct'].includes(move)) return
     const line = this.prefs.predictive ? cues.followup : cues[move]
-    if (!line) return
+    if (!line || (this.prefs.predictive && (this.lastCue===line || !this.cueAudio?.has(line)))) return
     // Only fill an actual wait. A ready answer invalidates unplayed synthesis.
     let waiting=true
     const {promise,resolve}=Promise.withResolvers()
@@ -1279,6 +1279,7 @@ class Voice {
         if (!current()) return
         if (notice?.midturn) { this.lastCue=content; this.nextCue=Date.now()+15000 }
         if (notice?.thinking || notice?.listening) {
+          if (notice.thinking) this.lastCue=content
           notice.played=true
           this.nextCue=Date.now()+6000
         }

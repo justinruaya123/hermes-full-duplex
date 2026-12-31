@@ -1,10 +1,10 @@
 """Score the silent extended replay, keeping warmup, controls and transitions visible."""
+import argparse
 import csv
 import json
 import math
 import re
 import statistics
-import sys
 from pathlib import Path
 
 from experiments.context_replay import LINES, PROJECT_LINES
@@ -84,32 +84,50 @@ def summarize(events):
     return rows
 
 
-def report(rows, interruptions=False):
-    for mode in ('native', 'realtime'):
+def report(rows, interruptions=False, modes=('native', 'realtime')):
+    for mode in modes:
         group = [r for r in rows if r['mode'] == mode]
         if not interruptions and [r['clip'] for r in group] != series():
             raise ValueError(f"Unexpected {mode} schedule")
+        if any(r.get('clip') == 'other' and r['commit_ms'] is not None for r in group):
+            raise ValueError('Non-owner accepted')
         short = [r for r in group if r['bucket'] in ('short', 'stop')]
         print(mode, len(short), "loaded trials")
         if not interruptions:
             print(sum(r['exact'] for r in short), "exact")
         keys = ('duck_ms', 'final_ms', 'cut_ms') if interruptions else ('first_ms', 'commit_ms')
+        if short and 'caption_ms' in short[0]:
+            keys = ('caption_ms', 'endpoint_ms')
         for key in keys:
             values = sorted(r[key] for r in short if r[key] is not None)
             if len(values) < 100 or len(values) != len(short):
                 raise ValueError(f"Insufficient {mode} coverage for {key}")
-            print(key, "median", statistics.median(values), "p95", values[math.ceil(.95*len(values))-1])
+            print(key, "median", statistics.median(values), "p95", values[math.ceil(.95*len(values))-1],
+                  "p99", values[math.ceil(.99*len(values))-1], "max", values[-1])
 
 
 if __name__ == '__main__':
-    events = list(map(json.loads, Path(sys.argv[1]).read_text().splitlines()))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', type=Path)
+    parser.add_argument('target', type=Path)
+    parser.add_argument('--realtime', action='store_true', help='Check only the Realtime schedule')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--stops', action='store_true')
+    group.add_argument('--pcm', type=Path, help='Use synthetic speech bounds for timing')
+    args = parser.parse_args()
+    events = list(map(json.loads, args.source.read_text().splitlines()))
     jobs = {e['job'] for e in events if e['event'] == 'result' and e['calls'] and e['chars']}
-    interruptions = "--stops" in sys.argv
-    rows = stops(events) if interruptions else summarize(events)
+    rows = stops(events) if args.stops else summarize(events)
     if not all(r['job'] in jobs for r in rows):
         raise ValueError("Missing successful Hermes job result")
-    report(rows, interruptions)
-    with open(sys.argv[2], 'w', newline='') as file:
+    if args.pcm:
+        from experiments.score_history import speech_bounds, time_from_speech
+        bounds = {clip: speech_bounds((args.pcm / (clip + '.pcm')).read_bytes())
+                  for clip in {r['clip'] for r in rows}}
+        for row in rows:
+            time_from_speech(row, bounds[row['clip']])
+    report(rows, args.stops, ('realtime',) if args.realtime else ('native', 'realtime'))
+    with args.target.open('w', newline='') as file:
         writer = csv.DictWriter(file, fieldnames=rows[0], lineterminator='\n')
         writer.writeheader()
         writer.writerows(rows)
