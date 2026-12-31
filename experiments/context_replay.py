@@ -38,12 +38,21 @@ LINES = {
 }
 
 
-async def external(path, names, asr, hints, wait, series):
+PROJECT_TERMS = ['Parakeet' if word == 'Deepgram' else word for word in TERMS]
+PROJECT_LINES = {
+    'colleague': 'Can we use Parakeet with Hermes?',
+    'project': 'Compare Hermes and Parakeet.',
+    'money': 'Check the cash price in the store.',
+    'garden': 'The parakeet flew out the window.',
+}
+
+
+async def external(path, names, asr, hints, wait, series, terms):
     from dashboard import realtime_provider as rt
     from websockets.asyncio.client import connect
 
     key = secrets.token_hex(32)
-    voice = rt.Speech('test', 'unused', TERMS, asr=asr)
+    voice = rt.Speech('test', 'unused', terms, asr=asr)
     voice.predictive = True
     voice.phrases = PHRASES
 
@@ -129,18 +138,20 @@ async def main():
     from dashboard.titan import MODELS
     parser.add_argument('--asr', choices=['nemotron', *MODELS], default='nemotron')
     parser.add_argument('--ws', type=Path)
-    parser.add_argument('--cases', choices=LINES, nargs='+', default=list(LINES))
+    parser.add_argument('--project', action='store_true', help='Swap Deepgram for Parakeet in the project vocabulary')
+    parser.add_argument('--cases', choices=LINES | PROJECT_LINES, nargs='+', default=list(LINES))
     parser.add_argument('--hints', action='store_true')
     parser.add_argument('--wait-for-load', action='store_true')
     parser.add_argument('--series', action='store_true')
     args = parser.parse_args()
+    terms = PROJECT_TERMS if args.project else TERMS
     path = args.folder
     if args.mode == 'generate':
         from experiments.acoustic_bias import synth
         from experiments.realtime_bench import generate
         path.mkdir(parents=True, exist_ok=False)
         generate(path)
-        for label, words in LINES.items():
+        for label, words in (LINES | PROJECT_LINES).items():
             if not (path / (label+'.pcm')).exists():
                 (path / (label+'.pcm')).write_bytes(synth('Samantha', words))
         return
@@ -150,10 +161,10 @@ async def main():
         with patch.object(api, 'load_voice', return_value=ref):
             if args.mode == 'native':
                 await native(path, args.ws.resolve().as_uri(), 'eeei', 'Qwen/Qwen4-35B-A3B', 0,
-                             dict(terms=TERMS, phrases=PHRASES, names=args.cases, asr=args.asr,
+                             dict(terms=terms, phrases=PHRASES, names=args.cases, asr=args.asr,
                                   hints=args.hints, load=args.wait_for_load, series=args.series))
             else:
-                await external(path, args.cases, args.asr, args.hints, args.wait_for_load, args.series)
+                await external(path, args.cases, args.asr, args.hints, args.wait_for_load, args.series, terms)
     finally:
         proc = api.Nemotron.idle
         if proc and proc.returncode is None:

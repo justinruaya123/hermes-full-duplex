@@ -1,0 +1,9 @@
+revision,stage,event,job,model,calls,chars,seconds
+base,recognition,result,1,gpt-6.2-sol,1,20045,91.05
+base,recognition,result,2,gpt-6.2-sol,1,20897,89.98
+candidate,recognition,result,1,gpt-6.2-sol,1,19651,88.59
+candidate,recognition,result,2,gpt-6.2-sol,1,19475,87.24
+base,stop,result,1,gpt-6.2-sol,1,20684,91.99
+candidate,stop,result,1,gpt-6.2-sol,1,20725,90.02
+paired,project,result,1,gpt-6.2-sol,1,20009,85.9
+paired,project,result,2,gpt-6.2-sol,1,20758,90.43

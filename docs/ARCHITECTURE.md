@@ -84,7 +84,12 @@ flowchart TD
     Verify -->|Unknown| Hold
     Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
     Answer["Selected chat's public replies and explicit spellings"] --> Terms["Up to 12 local terms"]
-    Terms -.-> Names["Compare English pronunciations in the helper"]
+    Terms -.-> Names["Compare English pronunciations with selected project terms"]
+    Verify -->|Short speaker match during playback| Duck["Lower volume and allow continuation"]
+    Duck -->|Speech resumes| Monitor
+    Duck -->|Still quiet| Short["Check final speech-only stop"]
+    Short -->|Stop| Quiet
+    Short -->|Other sound| Continue
     ASR -.->|Nemotron text| Names
     Names -.->|Optional supported spelling| Partial
     Window["Choose the next Nemotron window from decoder time per second of audio"] -.-> ASR
@@ -236,7 +241,7 @@ sequenceDiagram
     participant S as Native subagent
     U->>P: Compare the quotes in the background
     P-->>C: Replace transient caption in this view only
-    Note over P,C: Check project spellings on verified speech and recheck ownership at commit
+    Note over P,C: Resolve only unambiguous names in this scope. Recheck ownership at commit
     break Gateway disconnected
         P-->>U: Task not sent. Quick conversation remains available.
         Note over P,C: Resume updates on reconnect. Never replay work.
@@ -418,7 +423,8 @@ flowchart LR
     L --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
     S --> G["Local Voice ID and endpoint detection"]
     Settings["Optional pre-call check"] -.->|Availability only| T
-    G --> N["Default local Nemotron · names and phrases"]
+    G --> Align["Align only the local decoder prefix"]
+    Align --> N["Default local Nemotron INT8 · render on new tokens or final"]
     G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
     N --> P["Local project spelling"]
     T -->|Revisable text and one final| P
@@ -446,6 +452,12 @@ flowchart LR
 **R52 · P5.2j–l, D9 and D11.** A settings check takes a short snapshot of Mac pressure and checks configured private ASR workers before a call. It never saves a selection. Neither a model catalog query nor a resource probe runs in the ordinary start path. Only the user can switch recognition providers. A dropped turn loses its pending words. A later attempt starts with a new ID.
 
 Confirmed word pairs can support local spelling repair of joined names and voicing errors. Compare the original words against this turn’s vocabulary and require unambiguous support for the replacement. The same rules apply to verified drafts and final transcripts. No corrected word becomes evidence for another change in the same pass. The long-turn listener smooths five consecutive predictions with a floor on every score. See [measurements and exclusions](DUPLEX_BENCH.md#p52j-through-p52l).
+
+**R53 · P5.2m–p, D9–D11.** The local recognizer aligns only the first verified streaming input. The first 12 frames are enough to check for a quiet prefix followed by two active frames. Aim for eight 32 ms frames of lead-in only when the observed lead is five to ten frames. Pad at most 96 ms, trim at most 64 ms of digital silence and keep any nonzero samples. Unknown or noisy starts pass through. Speaker verification, Smart Turn, prediction and the capture clock see the original samples. No new timer, model call or smaller steady-state packet.
+
+For verified text, a long project name needs another term nearby, matching initial sounds, at least seven phonemes, a unique candidate and one differing vowel after normalizing voicing. A repeated boundary consonant can resolve a confirmed pair. Both use the current vocabulary only. Native stop commands still use the original final text. During native playback a fresh short speaker match can shorten the quiet release to ten frames. An emerging syllable suspends that shortcut. A short match alone cannot submit work or stop a task.
+
+The MLX worker keeps the last rendered partial inside a single stream. MLX reports new token IDs on each feed. Without new IDs, the worker returns the cached text. It always renders after the final flush. Cancellation discards the decoder and the next turn starts with empty text. See [paired results](DUPLEX_BENCH.md#p52m-through-p52p).
 
 ## Freefall
 

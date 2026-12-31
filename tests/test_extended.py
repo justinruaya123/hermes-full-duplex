@@ -69,3 +69,16 @@ class ExtendedTests(unittest.TestCase):
                       [event("trial", 0), event("final", 7), event("cut", 8)]):
             with self.assertRaises(ValueError):
                 stops(trial)
+
+    def test_project_replay_has_fixed_budget_and_separate_negative_controls(self):
+        from experiments.context_replay import TERMS, PROJECT_TERMS, PROJECT_LINES
+        from experiments.score_extended import REFERENCE
+
+        self.assertEqual(len(TERMS), len(PROJECT_TERMS))
+        self.assertNotIn('Parakeet', TERMS)
+        self.assertEqual(set(PROJECT_TERMS) - set(TERMS), {'Parakeet'})
+        self.assertIn('cash price', PROJECT_LINES['money'])
+        self.assertIn('parakeet flew', PROJECT_LINES['garden'])
+        for clip, text in PROJECT_LINES.items():
+            self.assertEqual(REFERENCE[clip], text)
+        self.assertEqual(REFERENCE['mixed'], 'Use Freefall with Hermes.')

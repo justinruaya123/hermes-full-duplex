@@ -1,0 +1,41 @@
+revision,mode,trial,clip,job,bucket,first_ms,commit_ms,cue_ms,cues,transcript,exact,reference,edits,matched
+base,native,1,banana,1,warmup,1239,3458,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0
+base,native,2,name,1,short,1237,2922,,0,Use Freefall with Hermes and paragate,0,Use Freefall with Hermes and Parakeet.,1,1
+base,native,3,colleague,1,short,906,2772,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1
+base,native,4,project,1,short,903,2433,,0,Compare Hermes and Paragate.,0,Compare Hermes and Parakeet.,1,1
+base,native,5,money,1,short,1246,2499,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1
+base,native,6,garden,1,short,903,2504,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1
+base,native,7,context,1,short,908,2739,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1
+base,native,8,negative,1,short,1237,2890,,0,Count the beads and check the cash price.,0,Count the beats and check the cash price.,1,1
+base,native,9,edit,1,short,1250,2212,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+base,native,10,other,1,nonowner,,,,0,,,(reject),,0
+candidate,native,1,banana,2,warmup,1062,3404,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0
+candidate,native,2,name,2,short,1071,2896,,0,Use Freefall with Hermes and Parakeet,1,Use Freefall with Hermes and Parakeet.,0,1
+candidate,native,3,colleague,2,short,818,2731,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1
+candidate,native,4,project,2,short,817,2409,,0,Compare Hermes and Peregate.,0,Compare Hermes and Parakeet.,1,1
+candidate,native,5,money,2,short,1068,2447,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1
+candidate,native,6,garden,2,short,793,2446,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1
+candidate,native,7,context,2,short,804,2734,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1
+candidate,native,8,negative,2,short,1064,2863,,0,Count the beats and check the cash price.,1,Count the beats and check the cash price.,0,1
+candidate,native,9,edit,2,short,1068,2165,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+candidate,native,10,other,2,nonowner,,,,0,,,(reject),,0
+base,realtime,1,banana,1,warmup,1131,3572,,0,What color is a ripe banana?  Just the color.,1,What color is a ripe banana? Just the color.,0,0
+base,realtime,2,name,1,short,1075,3024,,0,Use Freefall with Hermes and Perragate.,0,Use Freefall with Hermes and Parakeet.,1,1
+base,realtime,3,colleague,1,short,1040,2852,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1
+base,realtime,4,project,1,short,1037,2541,,0,Compare Hermes and Paragate.,0,Compare Hermes and Parakeet.,1,1
+base,realtime,5,money,1,short,1038,2519,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1
+base,realtime,6,garden,1,short,833,2576,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1
+base,realtime,7,context,1,transition,1038,2840,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,0
+base,realtime,8,negative,2,short,1042,3038,,0,Count the beads and check the cash price.,0,Count the beats and check the cash price.,1,1
+base,realtime,9,edit,2,short,1041,2389,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+base,realtime,10,other,2,nonowner,,,,0,,,(reject),,0
+candidate,realtime,1,banana,1,warmup,1132,3555,,0,What color is a ripe banana just the color,1,What color is a ripe banana? Just the color.,0,0
+candidate,realtime,2,name,1,short,1092,3083,,0,Use Freefall with Hermes and Peregate.,0,Use Freefall with Hermes and Parakeet.,1,1
+candidate,realtime,3,colleague,1,short,1003,2804,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1
+candidate,realtime,4,project,1,short,1039,2541,,0,Compare Hermes and Parakeet.,1,Compare Hermes and Parakeet.,0,1
+candidate,realtime,5,money,1,short,1042,2531,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1
+candidate,realtime,6,garden,1,short,786,2521,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1
+candidate,realtime,7,context,1,short,1038,2851,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,0
+candidate,realtime,8,negative,1,short,1042,3037,,0,Count the beads and check the cash price.,0,Count the beats and check the cash price.,1,1
+candidate,realtime,9,edit,1,short,1043,2428,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+candidate,realtime,10,other,1,nonowner,,,,0,,,(reject),,0

@@ -85,3 +85,29 @@ class PronunciationTests(unittest.TestCase):
         self.assertEqual(fix('Add bog choi.'), 'Add Bok Choy.')
         for raw in ['The bog.', 'Bog. Choi.', 'Bog house.', 'Bogs choi.', 'Stop task.']:
             self.assertEqual(fix(raw), raw)
+
+    def test_rank_long_names_only_with_independent_context_and_unique_sound(self):
+        phones = sound.load_english()
+        if not phones:
+            self.skipTest('eSpeak NG unavailable')
+        terms = ['Freefall', 'Hermes', 'Parakeet']
+        correct = sound.Spellings(terms, phones).correct
+        self.assertEqual(correct('Use Freefall with Hermes and paragate.'),
+                         'Use Freefall with Hermes and Parakeet.')
+        for line in ('Paragate.', 'Hermes. Paragate?', 'Hermes and paragate.io',
+                     'Hermes and the parade.', 'Stop task.', 'The cash price.'):
+            self.assertEqual(correct(line), line)
+        line = 'Hermes and Paragate.'
+        self.assertEqual(sound.Spellings(terms[:-1], phones).correct(line), line)
+        near = {'parakeet': 'parakit', 'parakate': 'parakat', 'paragate': 'paraget'}
+        amb = sound.Spellings(terms + ['Parakate'], lambda w: tuple(near.get(w, w)))
+        self.assertEqual(amb.correct(line), line)
+
+    def test_consonant_across_a_confirmed_pair_requires_matching_boundary(self):
+        phones = sound.load_english()
+        if not phones:
+            self.skipTest('eSpeak NG unavailable')
+        fix = sound.Spellings(['Redis', 'Cache'], phones, ['Redis Cache']).correct
+        self.assertEqual(fix('Try redisk cache.'), 'Try Redis Cache.')
+        for text in ('Redisk.', 'Redisk. Cache.', 'Redisk prices.', 'Redisk charge.'):
+            self.assertEqual(fix(text), text)

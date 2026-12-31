@@ -78,6 +78,12 @@ class Spellings:
             first = self.index.get(signature(self.phones(left)))
             if first and (first.lower(), second.lower()) in self.pairs:
                 return first, second
+        # The boundary consonant can be spelled differently on either side.
+        if len(left) >= 5 and (left[:-1], second.lower()) in self.pairs:
+            tail = self.phones(left)
+            head = self.phones(right)
+            if tail and head and tail[-1] == head[0] and left[-1] not in "aeiou":
+                return self.terms[left[:-1]], second
         # A repeated consonant can migrate across the word boundary.
         if (len(left) >= 5 and left[-1] == right[0] and left[:-1] in self.terms
                 and left[-1] not in "aeiou"):
@@ -94,6 +100,25 @@ class Spellings:
                       and all(a == b or (a in 'aeiou' and b in 'aeiou') for a, b in zip(word, left))]
         if len(candidates) == 1:
             return candidates[0], second
+
+    def near_name(self, word):
+        """Require the same consonants and just one vowel change in a long name."""
+        heard = signature(self.phones(word))
+        if len(heard) < 7 or heard in self.index:
+            return None
+        match = None
+        for key, name in self.index.items():
+            if len(key) != len(heard) or key[:3] != heard[:3]:
+                continue
+            differences = [(a, b) for a, b in zip(key, heard) if a != b]
+            if len(differences) != 1:
+                continue
+            if not all(p and p[0] in "aeiouAEIOU@V0" for p in differences[0]):
+                continue
+            if not name or match or not name[0].isupper():
+                return None
+            match = name
+        return match
 
     def correct(self, text, *, canonical=False):
         if not self.terms or len(text) > 600 or re.search(r"[@/\\`=]|https?:|--|\b(?:token|secret|password|spelled|spell it|spelling is)\b", text, re.I):
@@ -162,6 +187,11 @@ class Spellings:
                           and (second := self.index.get(signature(self.phones(word[len(first):]))))]
                 if len(joined) == 1:
                     parts[i] = joined[0] + tokens[i][2]
+                    continue
+            if len(word) >= 6 and anchored(i, i):
+                name = self.near_name(word)
+                if name:
+                    parts[i] = name + tokens[i][2]
                     continue
             sequence = ()
             for j in range(i, min(i + 3, len(words))):

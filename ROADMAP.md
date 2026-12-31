@@ -23,6 +23,10 @@
 | P5.2j | [Check Mac and Titan](docs/TITAN_ASR.md#check-mac-and-titan) gives a recommendation on demand. Local Nemotron remains the default. | Validate on additional Macs under sustained memory pressure. |
 | P5.2k | Explicit phrase boundaries in both clients and [smoothed listener scores](docs/PREDICTIVE_BACKCHANNELS.md). | Qualify spontaneous speech, accent variation and Taglish with an enrolled speaker. |
 | P5.2l | [Extended synthetic replay](docs/DUPLEX_BENCH.md#p52j-through-p52l) measures matched utterances, subagent overlap, speech interruption and transport recovery. | Repeat with the built-in mic and speakers, room echo, taps and competing voices in P3.1. |
+| P5.2m | Align the local decoder’s quiet lead-in after verification. Keep speaker checks and endpoint timing on the original input. | Measure soft consonants and noisy rooms on the built-in mic. |
+| P5.2n | Use the selected project to disambiguate long names and consonants at confirmed word boundaries. | Test unseen terminology and ordinary words that resemble project names. |
+| P5.2o | Shorten native release for verified short interruptions during playback. | Exercise pauses between “stop” and “the task”, echo and listener sounds. |
+| P5.2p | [Paired load and long-stream results](docs/DUPLEX_BENCH.md#p52m-through-p52p). Skip rendering unchanged hypotheses and always flush the final. | Profile encoder cost separately under sustained pressure. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

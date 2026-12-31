@@ -1015,3 +1015,31 @@ test('a remote reset never replays buffered audio',async()=>{
   assert.equal(calls,1)
   assert.equal(turn.frames.length,0)
 })
+
+test('a verified short playback interruption gets a shorter release unless speech resumes',async()=>{
+  for(const resume of [false,true]){
+    const v=new Voice({},snapshot(),{asr:'nemotron',semantic:true,enrolled:true,hints:false},null,()=>{})
+    const ended=[]
+    v.desk={turnTarget(){},notice(){}}
+    v.live={}
+    v.player={volume:1,pause(){},removeAttribute(){}}
+    v.lastSpeech='Here is the explanation.'
+    v.show({state:'Speaking'})
+    v.post=async (path,body)=>{
+      if(path==='/start') return {id:'short'}
+      if(body.end){ended.push(body);return {text:''}}
+      return {duck:true}
+    }
+    frames(v,10)
+    await v.chain
+    frames(v,8,0)
+    await v.chain
+    assert.equal(v.player.volume,.06)
+    assert.equal(ended.length,0)
+    if(resume)frames(v,4)
+    else frames(v,4,0)
+    await v.chain
+    assert.equal(ended.length,resume?0:1)
+    if(!resume)assert.equal(v.player.volume,1)
+  }
+})

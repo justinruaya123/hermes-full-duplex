@@ -19,6 +19,40 @@ def next_context(current, samples, elapsed):
     return 3 if ratio < 0.25 else current
 
 
+def align_onset(pcm):
+    """Align a quiet prefix to eight 32 ms frames, only at decoder start."""
+    import numpy as np
+
+    # Keep all acoustic evidence. A noisy room or ambiguous onset gets no edit.
+    count = min(12, len(pcm) // 1024)
+    if count < 7:
+        return pcm
+    frames = np.frombuffer(pcm, dtype="<i2", count=count * 512).reshape(count, 512)
+    power = np.mean(frames.astype(np.float32) ** 2, axis=1)
+    active = np.flatnonzero(power >= 64 ** 2)
+    if len(active) < 2 or active[1] != active[0] + 1:
+        return pcm
+    start = int(active[0])
+    if not 5 <= start <= 10 or start == 8 or np.max(power[:start]) > 16 ** 2:
+        return pcm
+    if start < 8:
+        return bytes((8 - start) * 1024) + pcm
+    trim = (start - 8) * 1024
+    return pcm[trim:] if not any(pcm[:trim]) else pcm
+
+
+def advance(session, pcm, end, previous):
+    """The MLX stream appends tokens. Render a new hypothesis only on change."""
+    import numpy as np
+
+    emitted = session.feed(np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768) if pcm else ()
+    if end:
+        session.finalize()
+    if not emitted and not end:
+        return previous
+    return session.result().text.strip()
+
+
 def main():
     import mlx_speech
     import numpy as np
@@ -74,16 +108,15 @@ def main():
         start = monotonic()
         if session is None:
             elapsed = samples = 0
+            text = ""
+            if not end:
+                pcm = align_onset(pcm)
             session = stream()
             if bias:
                 runtime = session.model
                 vectors = compile_bias(runtime, bias, 0.8, 4.0)
                 session.model = BiasedJoint(runtime, session.tokens, *vectors)
-        if pcm:
-            session.feed(np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768)
-        if end:
-            session.finalize()
-        text = session.result().text.strip()
+        text = advance(session, pcm, end, text)
         elapsed += monotonic() - start
         samples += size // 2
         if end:

@@ -7,10 +7,13 @@ import statistics
 import sys
 from pathlib import Path
 
-from experiments.context_replay import LINES
+from experiments.context_replay import LINES, PROJECT_LINES
 from experiments.load_replay import covered, series
 
-REFERENCE = LINES | {
+REFERENCE = LINES | PROJECT_LINES | {
+    'code': 'Please check ASR and MLX.',
+    'define': 'What does ASR stand for?',
+    'mixed': 'Use Freefall with Hermes.',
     'topic': 'How do you use Redis Cache?',
     'pair': 'Compare Bok Choy with Redis Cache.',
     'letters': 'What does MLX stand for?',
@@ -67,7 +70,9 @@ def summarize(events):
         text = outcome['value'] if accepted else ''
         first = next((e['ms'] for e in group if e['event'] == 'partial'), None)
         cues = [e['ms'] for e in group if e['event'] == 'notice']
-        bucket = {'weather': 'long', 'other': 'nonowner'}.get(name, 'short')
+        bucket = 'long' if name in ('weather', 'tech', 'walk', 'longer') else 'short'
+        if name == 'other':
+            bucket = 'nonowner'
         if trial == 1:
             bucket = 'warmup'
         elif not covered([e['worker'] for e in group]):

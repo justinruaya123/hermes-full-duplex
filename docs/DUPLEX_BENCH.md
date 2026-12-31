@@ -544,6 +544,57 @@ HF_HUB_OFFLINE=1 "$DBORIS_PYTHON" -m experiments.dboris_replay .review/probe "$D
 HF_HUB_OFFLINE=1 "$DBORIS_PYTHON" -m experiments.dboris_replay .review/probe "$DBORIS_SNAPSHOT" --packets 80 > .review/dboris80.csv
 ```
 
+### P5.2m through P5.2p
+
+**Decision.** Keep local Nemotron 3.5 INT8 and the 320 ms starting window. Align only the first quiet decoder prefix. Limit spelling repairs to supported project terms and confirmed word pairs. Shorten the native quiet timeout during verified short playback interruptions and reuse the partial text when MLX emits no tokens. [R53](ARCHITECTURE.md#d11--full-duplex-as-a-voice-model) describes the boundaries. No additional LLM request or second pass over the audio.
+
+**Under load.** Compare `512ad84` with this revision on the same Mac. A real Hermes child generated a 100-case voice test plan with GPT-6.2 Sol and tools disabled. [Worker results](p52mnop-jobs.csv) record completed calls. Keep a pair only if both trials saw a running child at every observation. Exclude warm-ups, other speakers and worker handoffs. One baseline Realtime recognition trial crossed a handoff. Each paired delta is the median of individual differences, so it can differ from subtracting column medians.
+
+| Path | Matched clips | Exact before → after | First partial, ms | Commit, ms | Paired change, first / commit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native | 19 | 15 → 15 | 910 → 842 | 2,891 → 2,830 | −97 / −29 ms |
+| Realtime | 18 | 14 → 14 | 1,039 → 1,040 | 3,017 → 3,019.5 | +0.5 / −1 ms |
+
+[Recognition trials](p52mnop-recognition.csv) use paced, identical English speech with temporary Samantha enrollment. Each clip starts with 320 ms of silence. Measure from clip start, including that silence and the spoken question, through the first caption and committed input. Native uses the Desktop controller with simulated audio devices. Realtime uses a loopback WebSocket. The talker is suppressed. These times exclude answer generation and audible playback. Compare words ignoring case and punctuation, using project spelling and joined initials. “Bookshelf” against “book shelf” costs two word edits.
+
+Both paths stayed at five word edits each. Native recovered “beats” from “beads” but changed “putting” to “potting” in the longer walk clip. Native gave one listening cue across three long clips, down from two. Realtime gave two in both builds. Both rejected the different speaker. The largest paired commit increases were 59 ms native and 55 ms Realtime. These samples cannot establish tail latency or general accuracy.
+
+**Project vocabulary.** For the [additional paired run](p52mnop-project.csv), both builds received the same 12 terms with Parakeet in place of Deepgram. Include three project questions about Parakeet and ordinary controls such as a bird flying out the window and a cash price. One baseline Realtime trial crossed a handoff and its pair was excluded.
+
+| Path | Exact before → after | Word edits | First partial, ms | Commit, ms | Paired change, first / commit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native | 5/8 → 7/8 | 3 → 1 | 1,072.5 → 941 | 2,621.5 → 2,589 | −138 / −34 ms |
+| Realtime | 4/7 → 5/7 | 3 → 2 | 1,040 → 1,042 | 2,576 → 2,541 | +2 / 0 ms |
+
+Both clients improved from one to two correct project mentions out of three. Native also fixed “beats.” Native still heard “Peregate” in “Compare Hermes and Parakeet.” Realtime made that error in the longer Freefall question. Case-insensitive scoring accepts the capitalized bird name in the ordinary sentence. Both kept “cash price” intact. The reference vocabulary came from the harness, so this measures the benefit once the term is available. It does not test automatic vocabulary discovery.
+
+To isolate spelling from alignment, apply both spelling passes to the same [previous decoder outputs](p52jkl-community.csv). With the default replay terms both score 13/16 in each of four runs. Replace Beets with Parakeet in the spelling vocabulary alone and the score rises from 13/16 to 14/16 in each run. All four gains come from one repeated sentence. This is a small development set. In 25 passes over the 64 hypotheses with a warm eSpeak engine, the median per correction was 11.0 µs before and 11.7 µs after, excluding index construction.
+
+**Stopping playback.** All [40 measured interruptions](p52mnop-stop.csv) produced “Stop.” and a cut, ten per build and client after warm-up. Measure the first volume reduction or duck event and then the pause callback or cancellation event in silent Heart playback. These clocks also start at clip start. The native shortcut needs a fresh short speaker match during playback. Resumed speech suspends it. Only a final command can stop a task.
+
+| Path | Median duck, ms | Median cut, ms | Paired cut change |
+| --- | ---: | ---: | ---: |
+| Native | 927.5 → 926 | 1,652.5 → 1,224.5 | −426 ms |
+| Realtime | 1,069.5 → 952 | 1,270.5 → 1,112.5 | −157.5 ms |
+
+**Long stream.** [Six consecutive blocks](p52mnop-profile.csv) repeated the same padded question without resetting either decoder for 26.88 seconds. Alternate processing order each block. All 168 partials and the two final texts agreed. Rendering calls fell from 168 to 44 and rendering time fell from 8.303 to 2.752 ms. Total timed work was 3,650 versus 3,627 ms. The last block still cost 596 ms versus 533 ms for the first with reuse. Rendering accounts for little of the total. This isolated profile ran without paced delivery. It does not establish sustained performance over a long call.
+
+**Verification.** Eight real Hermes children completed successfully. 223 Python tests and 204 Node tests passed with zero skips. Python compilation passed.
+
+#### Reproducing P5.2m through P5.2p
+
+Generate one fresh fixture directory with the current experiment code. Use the same audio and experiment harness in both checkouts, preserving each checkout’s own dashboard and Desktop code. The project comparison ran in order of native baseline, Realtime candidate, Realtime baseline and native candidate. The commands below group by checkout for convenience. The load commands use the configured model account and can incur charges.
+
+```sh
+"$HERMES_PYTHON" -m experiments.context_replay generate .review/p52probe
+"$HERMES_PYTHON" -m experiments.load_replay both .review/p52probe --ws "$WS_WRAPPER" --asr nemotron --series --cases banana context pair negative spoken topic edit letters split banana terms name code define othercase mixed riddles weather tech walk other > .review/general.jsonl
+"$HERMES_PYTHON" -m experiments.load_replay both .review/p52probe --ws "$WS_WRAPPER" --asr nemotron --series --project --cases banana name colleague project money garden context negative edit other > .review/project.jsonl
+"$HERMES_PYTHON" -m experiments.load_replay both .review/p52probe --ws "$WS_WRAPPER" --stops 10 > .review/cuts.jsonl
+HF_HUB_OFFLINE=1 "$HOME/.hermes/voice/nemotron/env/bin/python" -m experiments.stream_profile .review/p52probe
+```
+
+Use `experiments.score_extended.summarize` for input and `stops` for interruptions. Match on client and trial within a stage. Require a successful result for each worker. Retain excluded trials in the data. Run the long-stream comparison on the new checkout only. Built-in mic, room noise, echo, spontaneous corrections and Taglish remain live acceptance work.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

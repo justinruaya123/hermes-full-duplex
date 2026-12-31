@@ -1,0 +1,85 @@
+revision,mode,trial,clip,job,bucket,first_ms,commit_ms,cue_ms,cues,transcript,exact,reference,edits,matched
+base,native,1,banana,1,warmup,1257,3441,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0
+base,native,2,context,1,short,904,2752,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1
+base,native,3,pair,1,short,905,2780,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1
+base,native,4,negative,1,short,1237,2921,,0,Count the beads and check the cash price,0,Count the beats and check the cash price.,1,1
+base,native,5,spoken,1,short,907,2574,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1
+base,native,6,topic,1,short,1280,2544,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1
+base,native,7,edit,1,short,1238,2231,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+base,native,8,letters,1,short,1241,2442,,0,What does MLX stand for?,1,What does MLX stand for?,0,1
+base,native,9,split,1,short,904,2611,,0,Compare Deepgram with Freefall,1,Compare Deepgram with Freefall.,0,1
+base,native,10,banana,1,short,1237,3469,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1
+base,native,11,terms,1,short,901,3150,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1
+base,native,12,name,1,short,1244,2896,,0,Use Freefall with Hermes and Paragate.,0,Use Freefall with Hermes and Parakeet.,1,1
+base,native,13,code,1,short,1249,2891,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1
+base,native,14,define,1,short,1239,2546,,0,What does ASR stand for?,1,What does ASR stand for?,0,1
+base,native,15,othercase,1,short,907,3213,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1
+base,native,16,mixed,1,short,1243,2381,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1
+base,native,17,riddles,1,short,908,5133,,0,"In the background, ride three short riddles about fruit use no tools.",0,"In the background, write three short riddles about fruit. Use no tools.",1,1
+base,native,18,weather,1,long,910,8511,7019,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,1
+base,native,19,tech,1,long,910,10283,,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,1
+base,native,20,walk,1,long,907,9823,5414,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,0,1
+base,native,21,other,1,nonowner,,,,0,,,(reject),,0
+base,realtime,1,banana,1,warmup,1128,3560,,0,What color is a ripe banana?  Just the color.,1,What color is a ripe banana? Just the color.,0,0
+base,realtime,2,context,1,transition,1037,2862,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,0
+base,realtime,3,pair,2,short,1037,2868,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1
+base,realtime,4,negative,2,short,1039,3039,,0,Count the beads and check the cash price.,0,Count the beats and check the cash price.,1,1
+base,realtime,5,spoken,2,short,1037,2695,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1
+base,realtime,6,topic,2,short,1037,2532,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1
+base,realtime,7,edit,2,short,1039,2398,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+base,realtime,8,letters,2,short,1050,2530,,0,What does MLX stand for?,1,What does MLX stand for?,0,1
+base,realtime,9,split,2,short,1041,2716,,0,Compare Deepgram with Freefall.,1,Compare Deepgram with Freefall.,0,1
+base,realtime,10,banana,2,short,1391,3505,,0,What color is a ripe banana?  Just the color.,1,What color is a ripe banana? Just the color.,0,1
+base,realtime,11,terms,2,short,1039,3172,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1
+base,realtime,12,name,2,short,1050,3051,,0,Use Freefall with Hermes and Perragate.,0,Use Freefall with Hermes and Parakeet.,1,1
+base,realtime,13,code,2,short,1003,2995,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1
+base,realtime,14,define,2,short,1051,2722,,0,What does ASR stand for?,1,What does ASR stand for?,0,1
+base,realtime,15,othercase,2,short,916,3310,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1
+base,realtime,16,mixed,2,short,1049,2535,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1
+base,realtime,17,riddles,2,short,1039,5288,,0,"In the background, Ride three short riddles about fruit use no tools.",0,"In the background, write three short riddles about fruit. Use no tools.",1,1
+base,realtime,18,weather,2,long,1000,8597,6899,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,1
+base,realtime,19,tech,2,long,1040,10402,,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,1
+base,realtime,20,walk,2,long,1000,9844,5507,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,0,1
+base,realtime,21,other,2,nonowner,,,,0,,,(reject),,0
+candidate,native,1,banana,1,warmup,1064,3414,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0
+candidate,native,2,context,1,short,822,2784,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1
+candidate,native,3,pair,1,short,842,2779,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1
+candidate,native,4,negative,1,short,1077,2881,,0,Count the beats and check the cash price.,1,Count the beats and check the cash price.,0,1
+candidate,native,5,spoken,1,short,816,2581,,0,Compare MLX with ASR,1,Compare MLX with ASR.,0,1
+candidate,native,6,topic,1,short,1097,2479,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1
+candidate,native,7,edit,1,short,1067,2163,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+candidate,native,8,letters,1,short,1065,2413,,0,What does MLX stand for?,1,What does MLX stand for?,0,1
+candidate,native,9,split,1,short,815,2670,,0,Compare Deepgram with Freefall.,1,Compare Deepgram with Freefall.,0,1
+candidate,native,10,banana,1,short,1066,3409,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1
+candidate,native,11,terms,1,short,819,3088,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1
+candidate,native,12,name,1,short,1084,2900,,0,Use Freefall with Hermes and Paragate,0,Use Freefall with Hermes and Parakeet.,1,1
+candidate,native,13,code,1,short,1087,2830,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1
+candidate,native,14,define,1,short,1068,2529,,0,What does ASR stand for?,1,What does ASR stand for?,0,1
+candidate,native,15,othercase,1,short,811,3152,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1
+candidate,native,16,mixed,1,short,1089,2405,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1
+candidate,native,17,riddles,1,short,827,5121,,0,"In the background, ride three short riddles about fruit use no tools.",0,"In the background, write three short riddles about fruit. Use no tools.",1,1
+candidate,native,18,weather,1,long,820,8492,7167,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,1
+candidate,native,19,tech,1,long,813,10249,,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,1
+candidate,native,20,walk,1,long,820,9773,,0,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing.",0,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,1,1
+candidate,native,21,other,1,nonowner,,,,0,,,(reject),,0
+candidate,realtime,1,banana,1,warmup,1133,3541,,0,What color is a ripe banana just the color,1,What color is a ripe banana? Just the color.,0,0
+candidate,realtime,2,context,2,short,1079,2902,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,0
+candidate,realtime,3,pair,2,short,1040,2863,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1
+candidate,realtime,4,negative,2,short,1038,3019,,0,Count the beads and check the cash price.,0,Count the beats and check the cash price.,1,1
+candidate,realtime,5,spoken,2,short,1037,2695,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1
+candidate,realtime,6,topic,2,short,1037,2543,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1
+candidate,realtime,7,edit,2,short,1045,2377,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1
+candidate,realtime,8,letters,2,short,1047,2541,,0,What does MLX stand for?,1,What does MLX stand for?,0,1
+candidate,realtime,9,split,2,short,1042,2714,,0,Compare Deepgram with Freefall.,1,Compare Deepgram with Freefall.,0,1
+candidate,realtime,10,banana,2,short,1372,3488,,0,What color is a ripe banana?  Just the color.,1,What color is a ripe banana? Just the color.,0,1
+candidate,realtime,11,terms,2,short,1039,3185,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1
+candidate,realtime,12,name,2,short,1060,3032,,0,Use Freefall with Hermes and Perragate.,0,Use Freefall with Hermes and Parakeet.,1,1
+candidate,realtime,13,code,2,short,1044,3020,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1
+candidate,realtime,14,define,2,short,1069,2777,,0,What does ASR stand for?,1,What does ASR stand for?,0,1
+candidate,realtime,15,othercase,2,short,961,3284,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1
+candidate,realtime,16,mixed,2,short,999,2492,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1
+candidate,realtime,17,riddles,2,short,1037,5279,,0,"In the background, Ride three short riddles about fruit use no tools.",0,"In the background, write three short riddles about fruit. Use no tools.",1,1
+candidate,realtime,18,weather,2,long,1042,8619,6938,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,1
+candidate,realtime,19,tech,2,long,1040,10407,,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,1
+candidate,realtime,20,walk,2,long,1001,9850,5513,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,0,1
+candidate,realtime,21,other,2,nonowner,,,,0,,,(reject),,0

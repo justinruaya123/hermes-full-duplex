@@ -743,8 +743,12 @@ class Voice {
         performance.now()-this.lastActivity>=this.prefs.idle*1000) this.idle=true
     const pause = this.turn?.pause
     // Keep a bounded silence timeout if the local worker is still catching up.
-    const limit = this.gated && this.prefs.adaptive ? quietFrames(this.turn?.caption) : 22
+    // A short speaker match already includes 160 ms of release. Allow
+    // continuation before finalizing. Only the final words can stop playback.
+    const short = this.turn?.shortStop && !this.detector.resume && this.detector.quiet
+    const limit = short ? 10 : this.gated && this.prefs.adaptive ? quietFrames(this.turn?.caption) : 22
     let event = this.detector.frame(level,pause ? 46 : limit,this.gated)
+    if (this.turn?.shortStop && !this.detector.quiet) this.turn.shortStop=false
     if (pause) {
       const pending = this.turn.frames.length + 1 - pause.at
       const quiet = pause.quiet + pending
@@ -859,6 +863,7 @@ class Voice {
           turn.retried = true
           turn.sequence = turn.offset = 0
           turn.pause = null
+          turn.shortStop = false
         }
       }
     } finally {
@@ -954,6 +959,9 @@ class Voice {
       if (this.desk && this.player && turn.echo && !words && (data.verified || data.duck) && !end) {
         this.player.volume=0.06
         turn.ducked=true
+        turn.shortStop = this.prefs.asr==='nemotron' && data.duck === true &&
+          this.turn === turn && this.detector.quiet >= 5 &&
+          !this.detector.resume && turn.frames.length - turn.offset - frames.length < STREAM_FRAMES
         return
       }
       if (turn.ducked && this.player && (echo || end)) this.player.volume=1
