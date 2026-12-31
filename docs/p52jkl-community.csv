@@ -1,0 +1,65 @@
+precision,clip,window_ms,hints,first_input_ms,flush_ms,rtf,audio_ms,compute_ms,reference,raw,corrected,raw_edits,edits
+int8,context,320,scoped,1120.0,129.54,0.3171,2706.625,858.24,Compare Redis Cache and Bok Choy.,Compare rediscash and back choice.,Compare Redis Cache and back choice.,4,2
+int8,context,320,pairs,1120.0,131.31,0.3709,2706.625,1003.96,Compare Redis Cache and Bok Choy.,Compare rediscash and back choice.,Compare Redis Cache and back choice.,4,2
+int8,pair,320,pairs,1120.0,127.14,0.3439,2729.8125,938.74,Compare Bok Choy with Redis Cache.,Compare Bok Choy with Redis Cash.,Compare Bok Choy with Redis Cache.,1,0
+int8,pair,320,scoped,1120.0,97.34,0.2722,2729.8125,742.99,Compare Bok Choy with Redis Cache.,Compare Bok Choy with Redis Cash.,Compare Bok Choy with Redis Cache.,1,0
+int8,negative,320,scoped,1120.0,166.18,0.2667,2834.3125,755.79,Count the beats and check the cash price.,Count the beats and check the cash price.,Count the beats and check the cash price.,0,0
+int8,negative,320,pairs,1120.0,168.37,0.2616,2834.3125,741.35,Count the beats and check the cash price.,Count the beats and check the cash price.,Count the beats and check the cash price.,0,0
+int8,spoken,320,pairs,1120.0,68.5,0.2423,2590.5,627.74,Compare MLX with ASR.,Compare MLX with ASR.,Compare MLX with ASR.,0,0
+int8,spoken,320,scoped,1120.0,78.22,0.2515,2590.5,651.56,Compare MLX with ASR.,Compare MLX with ASR.,Compare MLX with ASR.,0,0
+int8,topic,320,scoped,1120.0,63.93,0.2073,2471.4375,512.24,How do you use Redis Cache?,How do you use rediscach?,How do you use Redis Cache?,2,0
+int8,topic,320,pairs,1120.0,78.88,0.2365,2471.4375,584.49,How do you use Redis Cache?,How do you use rediscach?,How do you use Redis Cache?,2,0
+int8,edit,320,pairs,1120.0,75.43,0.2538,2159.25,547.98,Change that to a vegetable.,Change that to a vegetable.,Change that to a vegetable.,0,0
+int8,edit,320,scoped,1120.0,63.07,0.2121,2159.25,457.94,Change that to a vegetable.,Change that to a vegetable.,Change that to a vegetable.,0,0
+int8,letters,320,scoped,1120.0,67.98,0.2069,2419.0625,500.38,What does MLX stand for?,What does MLX stand for?,What does MLX stand for?,0,0
+int8,letters,320,pairs,1120.0,77.25,0.2213,2419.0625,535.36,What does MLX stand for?,What does MLX stand for?,What does MLX stand for?,0,0
+int8,split,320,pairs,1120.0,80.54,0.2382,2602.125,619.72,Compare Deepgram with Freefall.,Compare deepgram with free fall.,Compare Deepgram with Freefall.,2,0
+int8,split,320,scoped,1120.0,76.15,0.2493,2602.125,648.6,Compare Deepgram with Freefall.,Compare deepgram with free fall.,Compare Deepgram with Freefall.,2,0
+int8,banana,320,scoped,1120.0,65.9,0.2299,3405.875,783.09,What color is a ripe banana? Just the color.,What color is a ripe banana?  Just the color.,What color is a ripe banana?  Just the color.,0,0
+int8,banana,320,pairs,1120.0,67.24,0.1975,3405.875,672.62,What color is a ripe banana? Just the color.,What color is a ripe banana?  Just the color.,What color is a ripe banana?  Just the color.,0,0
+int8,terms,320,pairs,1120.0,77.75,0.2199,3078.125,677.03,Compare Kokoro with Nemotron and Hermes.,Compare Kokoro with Nemotron and Hermes.,Compare Kokoro with Nemotron and Hermes.,0,0
+int8,terms,320,scoped,1120.0,83.07,0.24,3078.125,738.68,Compare Kokoro with Nemotron and Hermes.,Compare Kokoro with Nemotron and Hermes.,Compare Kokoro with Nemotron and Hermes.,0,0
+int8,stop,320,scoped,1120.0,63.99,0.2534,1293.3125,327.72,Stop!,Stop.,Stop.,0,0
+int8,stop,320,pairs,1120.0,79.81,0.2526,1293.3125,326.68,Stop!,Stop.,Stop.,0,0
+int8,weather,320,pairs,800.0,81.57,0.2395,8461.5625,2026.57,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.","I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",0,0
+int8,weather,320,scoped,800.0,67.85,0.2421,8461.5625,2048.23,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.","I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",0,0
+int8,code,320,scoped,1120.0,132.58,0.2091,2821.0,589.86,Please check ASR and MLX.,Please check ASR and MLX.,Please check ASR and MLX.,0,0
+int8,code,320,pairs,1120.0,148.97,0.2528,2821.0,713.08,Please check ASR and MLX.,Please check ASR and MLX.,Please check ASR and MLX.,0,0
+int8,othercase,320,pairs,800.0,129.71,0.2178,3171.75,690.68,The cash register is next to the book shelf.,The cash register is next to the bookshelf.,The cash register is next to the bookshelf.,2,2
+int8,othercase,320,scoped,800.0,138.82,0.2235,3171.75,708.86,The cash register is next to the book shelf.,The cash register is next to the bookshelf.,The cash register is next to the bookshelf.,2,2
+int8,name,320,scoped,1120.0,63.9,0.2175,2954.8125,642.57,Use Freefall with Hermes and Parakeet.,Use free fall with Hermes and paragate.,Use Freefall with Hermes and paragate.,3,1
+int8,name,320,pairs,1120.0,75.48,0.2215,2954.8125,654.41,Use Freefall with Hermes and Parakeet.,Use free fall with Hermes and Paragate.,Use Freefall with Hermes and Paragate.,3,1
+int8,define,320,pairs,1120.0,57.19,0.2133,2488.6875,530.85,What does ASR stand for?,What does ASR stand for,What does ASR stand for,0,0
+int8,define,320,scoped,1120.0,53.76,0.1977,2488.6875,491.93,What does ASR stand for?,What does ASR stand for,What does ASR stand for,0,0
+community-bf16,context,320,scoped,1120.0,117.12,0.3819,2706.625,1033.77,Compare Redis Cache and Bok Choy.,Compare rediscash and back choice.,Compare Redis Cache and back choice.,4,2
+community-bf16,context,320,pairs,1120.0,132.4,0.407,2706.625,1101.52,Compare Redis Cache and Bok Choy.,Compare rediscash and back choice.,Compare Redis Cache and back choice.,4,2
+community-bf16,pair,320,pairs,1120.0,153.99,0.4604,2729.8125,1256.72,Compare Bok Choy with Redis Cache.,Compare Bok Choy with Redis Cash.,Compare Bok Choy with Redis Cache.,1,0
+community-bf16,pair,320,scoped,1120.0,157.32,0.4597,2729.8125,1254.77,Compare Bok Choy with Redis Cache.,Compare Bok Choy with Redis Cash.,Compare Bok Choy with Redis Cache.,1,0
+community-bf16,negative,320,scoped,1120.0,358.03,0.5533,2834.3125,1568.18,Count the beats and check the cash price.,Count the beats and check the cash price.,Count the beats and check the cash price.,0,0
+community-bf16,negative,320,pairs,1120.0,265.51,0.4958,2834.3125,1405.2,Count the beats and check the cash price.,Count the beats and check the cash price.,Count the beats and check the cash price.,0,0
+community-bf16,spoken,320,pairs,1120.0,178.2,0.4976,2590.5,1288.99,Compare MLX with ASR.,Compare MLX with ASR.,Compare MLX with ASR.,0,0
+community-bf16,spoken,320,scoped,1120.0,153.29,0.5241,2590.5,1357.74,Compare MLX with ASR.,Compare MLX with ASR.,Compare MLX with ASR.,0,0
+community-bf16,topic,320,scoped,1120.0,170.26,0.4984,2471.4375,1231.64,How do you use Redis Cache?,How do you use rediscach?,How do you use Redis Cache?,2,0
+community-bf16,topic,320,pairs,1120.0,149.0,0.554,2471.4375,1369.17,How do you use Redis Cache?,How do you use rediscach?,How do you use Redis Cache?,2,0
+community-bf16,edit,320,pairs,1120.0,230.9,0.5386,2159.25,1163.03,Change that to a vegetable.,Change that to a vegetable.,Change that to a vegetable.,0,0
+community-bf16,edit,320,scoped,1120.0,153.14,0.6445,2159.25,1391.66,Change that to a vegetable.,Change that to a vegetable.,Change that to a vegetable.,0,0
+community-bf16,letters,320,scoped,1120.0,168.81,0.5346,2419.0625,1293.16,What does MLX stand for?,What does MLX stand for?,What does MLX stand for?,0,0
+community-bf16,letters,320,pairs,1120.0,199.18,0.5848,2419.0625,1414.55,What does MLX stand for?,What does MLX stand for?,What does MLX stand for?,0,0
+community-bf16,split,320,pairs,1120.0,152.15,0.6056,2602.125,1575.74,Compare Deepgram with Freefall.,Compare deep gram with free fall.,Compare Deepgram with Freefall.,4,0
+community-bf16,split,320,scoped,1120.0,189.62,0.6123,2602.125,1593.22,Compare Deepgram with Freefall.,Compare deep gram with free fall.,Compare Deepgram with Freefall.,4,0
+community-bf16,banana,320,scoped,1120.0,142.72,0.5173,3405.875,1761.85,What color is a ripe banana? Just the color.,What color is a ripe banana?  Just the color.,What color is a ripe banana?  Just the color.,0,0
+community-bf16,banana,320,pairs,1120.0,132.41,0.5054,3405.875,1721.23,What color is a ripe banana? Just the color.,What color is a ripe banana?  Just the color.,What color is a ripe banana?  Just the color.,0,0
+community-bf16,terms,320,pairs,1120.0,470.78,0.6862,3078.125,2112.34,Compare Kokoro with Nemotron and Hermes.,Compare Kokoro with Nemotron and Hermes.,Compare Kokoro with Nemotron and Hermes.,0,0
+community-bf16,terms,320,scoped,1120.0,226.62,0.7328,3078.125,2255.54,Compare Kokoro with Nemotron and Hermes.,Compare Kokoro with Nemotron and Hermes.,Compare Kokoro with Nemotron and Hermes.,0,0
+community-bf16,stop,320,scoped,1120.0,269.68,0.8144,1293.3125,1053.25,Stop!,Stop.,Stop.,0,0
+community-bf16,stop,320,pairs,1120.0,176.65,0.8333,1293.3125,1077.67,Stop!,Stop.,Stop.,0,0
+community-bf16,weather,320,pairs,800.0,188.55,0.5389,8461.5625,4559.98,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.","I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",0,0
+community-bf16,weather,320,scoped,800.0,172.89,0.5386,8461.5625,4557.02,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.","I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",0,0
+community-bf16,code,320,scoped,1120.0,389.6,0.6447,2821.0,1818.83,Please check ASR and MLX.,Please check ASR and MLX.,Please check ASR and MLX.,0,0
+community-bf16,code,320,pairs,1120.0,334.94,0.5948,2821.0,1677.84,Please check ASR and MLX.,Please check ASR and MLX.,Please check ASR and MLX.,0,0
+community-bf16,othercase,320,pairs,800.0,439.02,0.67,3171.75,2125.11,The cash register is next to the book shelf.,The cash register is next to the bookshelf.,The cash register is next to the bookshelf.,2,2
+community-bf16,othercase,320,scoped,800.0,423.75,0.6753,3171.75,2141.84,The cash register is next to the book shelf.,The cash register is next to the bookshelf.,The cash register is next to the bookshelf.,2,2
+community-bf16,name,320,scoped,1120.0,176.23,0.6399,2954.8125,1890.71,Use Freefall with Hermes and Parakeet.,Use freefall with Hermes and paragate.,Use Freefall with Hermes and paragate.,1,1
+community-bf16,name,320,pairs,1120.0,180.41,0.6168,2954.8125,1822.4,Use Freefall with Hermes and Parakeet.,Use freefall with Hermes and Paragate.,Use Freefall with Hermes and Paragate.,1,1
+community-bf16,define,320,pairs,1120.0,134.48,0.5277,2488.6875,1313.32,What does ASR stand for?,What does ASR stand for,What does ASR stand for,0,0
+community-bf16,define,320,scoped,1120.0,177.31,0.5606,2488.6875,1395.06,What does ASR stand for?,What does ASR stand for,What does ASR stand for,0,0

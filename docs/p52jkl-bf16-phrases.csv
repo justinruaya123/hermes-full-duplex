@@ -1,0 +1,73 @@
+voice,group,reference,bias,int8_raw,bf16_raw,int8_current,bf16_current
+Samantha,project,Clear the Redis Cache.,False,Clear the redisc cache.,Clear the redisc cache.,Clear the Redis Cache.,Clear the Redis Cache.
+Samantha,project,Clear the Redis Cache.,True,Clear the redisc cache.,Clear the redisc cache.,Clear the Redis Cache.,Clear the Redis Cache.
+Samantha,project,Let us plant some Bok Choy.,True,Let us plant some bak choice.,Let us plant some bak choice.,Let us plant some bak choice.,Let us plant some bak choice.
+Samantha,project,Let us plant some Bok Choy.,False,Let us plant some bak choice.,Let us plant some bak choice.,Let us plant some bak choice.,Let us plant some bak choice.
+Samantha,project,Actually change that to Bok Choy.,False,Actually change that to Bak Choi.,Actually change that to Bak Choi.,Actually change that to Bok Choy.,Actually change that to Bok Choy.
+Samantha,project,Actually change that to Bok Choy.,True,Actually change that to Bok Choy.,Actually change that to Bok Choy.,Actually change that to Bok Choy.,Actually change that to Bok Choy.
+Samantha,project,Check Redis Cache again.,True,Check redisc cache again.,Check redisc cache again.,Check Redis Cache again.,Check Redis Cache again.
+Samantha,project,Check Redis Cache again.,False,Check redisc cache again.,Check redisc cache again.,Check Redis Cache again.,Check Redis Cache again.
+Samantha,places,Meet me at Cedar Creek.,False,Meet me at Cedar Creek.,Meet me at Cedar Creek.,Meet me at Cedar Creek.,Meet me at Cedar Creek.
+Samantha,places,Meet me at Cedar Creek.,True,Meet me at Cedar Creek.,Meet me at Cedar Creek.,Meet me at Cedar Creek.,Meet me at Cedar Creek.
+Samantha,places,We live on Maple Lane.,True,We live on Maiple Lane.,We live on Maiple Lane.,We live on Maple Lane.,We live on Maple Lane.
+Samantha,places,We live on Maple Lane.,False,We live on Maiple Lane.,We live on Maiple Lane.,We live on Maple Lane.,We live on Maple Lane.
+Samantha,mixed,Pakiulit ang Redis Cache.,False,Pakiola Dangri Discash.,Pakiola Dangry Discash.,Pakiola Dangri Discash.,Pakiola Dangry Discash.
+Samantha,mixed,Pakiulit ang Redis Cache.,True,Pakiola Dangri Discash.,Pakiola Dangry Discash.,Pakiola Dangri Discash.,Pakiola Dangry Discash.
+Samantha,mixed,Palitan mo ng Bok Choy.,True,Palad and Moenbach Choi,Palad and Moenbach Choi.,Palad and Moenbach Choi,Palad and Moenbach Choi.
+Samantha,mixed,Palitan mo ng Bok Choy.,False,Palad and Moenbach Choi,Palad and Moenbach Choi.,Palad and Moenbach Choi,Palad and Moenbach Choi.
+Samantha,control,Check the cash price.,False,Check the cash price.,Check the cash price.,Check the cash price.,Check the cash price.
+Samantha,control,Check the cash price.,True,Check the cash price.,Check the cash price.,Check the cash price.,Check the cash price.
+Samantha,control,The bog is full of water.,True,The bog is full of water.,The bog is full of water.,The bog is full of water.,The bog is full of water.
+Samantha,control,The bog is full of water.,False,The bog is full of water.,The bog is full of water.,The bog is full of water.,The bog is full of water.
+Samantha,control,Count the beats.,False,Count the beats.,Count the beats.,Count the beats.,Count the beats.
+Samantha,control,Count the beats.,True,Count the beats.,Count the beats.,Count the beats.,Count the beats.
+Samantha,control,Stop the task.,True,Stop the task.,Stop the task.,Stop the task.,Stop the task.
+Samantha,control,Stop the task.,False,Stop the task.,Stop the task.,Stop the task.,Stop the task.
+Daniel,project,Clear the Redis Cache.,False,Clear there are disc cache.,Clear there are disc cache.,Clear there are disc Cache.,Clear there are disc Cache.
+Daniel,project,Clear the Redis Cache.,True,Clear there are disc cache.,Clear there are disc cache.,Clear there are disc Cache.,Clear there are disc Cache.
+Daniel,project,Let us plant some Bok Choy.,True,Let us plant some boki.,Let us plant some boki.,Let us plant some boki.,Let us plant some boki.
+Daniel,project,Let us plant some Bok Choy.,False,Let us plant some boxi.,Let us plant some box.,Let us plant some boxi.,Let us plant some box.
+Daniel,project,Actually change that to Bok Choy.,False,Actually change that to Boch.,Actually change that to Boch.,Actually change that to Boch.,Actually change that to Boch.
+Daniel,project,Actually change that to Bok Choy.,True,Actually change that to Bok Choy.,Actually change that to Bok Choy.,Actually change that to Bok Choy.,Actually change that to Bok Choy.
+Daniel,project,Check Redis Cache again.,True,Check redis cash again.,Check redis cash again.,Check Redis Cache again.,Check Redis Cache again.
+Daniel,project,Check Redis Cache again.,False,Check redis cash again.,Check redis cash again.,Check Redis Cache again.,Check Redis Cache again.
+Daniel,places,Meet me at Cedar Creek.,False,Meet me at Cedar Creek.,Meet me at Cedar Creek.,Meet me at Cedar Creek.,Meet me at Cedar Creek.
+Daniel,places,Meet me at Cedar Creek.,True,Meet me at Cedar Creek.,Meet me at Cedar Creek.,Meet me at Cedar Creek.,Meet me at Cedar Creek.
+Daniel,places,We live on Maple Lane.,True,We live on Maple Lane.,We live on Maple Lane.,We live on Maple Lane.,We live on Maple Lane.
+Daniel,places,We live on Maple Lane.,False,We live on Maple Lane.,We live on Maple Lane.,We live on Maple Lane.,We live on Maple Lane.
+Daniel,mixed,Pakiulit ang Redis Cache.,False,Raqulet ungra disk cash.,Raqulet ungra disk cash.,Raqulet ungra disk cash.,Raqulet ungra disk cash.
+Daniel,mixed,Pakiulit ang Redis Cache.,True,Barcule Dungradis Cash.,Barcule Dungradis Cash.,Barcule Dungradis Cash.,Barcule Dungradis Cash.
+Daniel,mixed,Palitan mo ng Bok Choy.,True,Palatin Moeng Bok Choy.,Palatin Mongoi.,Palatin Moeng Bok Choy.,Palatin Mongoi.
+Daniel,mixed,Palitan mo ng Bok Choy.,False,Palatin Moeng Bock Shoi.,Palatin Mongoi.,Palatin Moeng Bock Shoi.,Palatin Mongoi.
+Daniel,control,Check the cash price.,False,Check the cash price.,Check the cash price.,Check the cash price.,Check the cash price.
+Daniel,control,Check the cash price.,True,Check the cash price.,Check the cash price.,Check the cash price.,Check the cash price.
+Daniel,control,The bog is full of water.,True,The bog is full of water.,The bog is full of water.,The bog is full of water.,The bog is full of water.
+Daniel,control,The bog is full of water.,False,The bog is full of water.,The bog is full of water.,The bog is full of water.,The bog is full of water.
+Daniel,control,Count the beats.,False,Round the beats.,Round the beats.,Round the beats.,Round the beats.
+Daniel,control,Count the beats.,True,Round the beats.,Round the beats.,Round the beats.,Round the beats.
+Daniel,control,Stop the task.,True,Stop the task,Stop the task,Stop the task,Stop the task
+Daniel,control,Stop the task.,False,Stop the task,Stop the task,Stop the task,Stop the task
+Karen,project,Clear the Redis Cache.,False,Clear the redist cash.,Clear the redist cash.,Clear the redist cash.,Clear the redist cash.
+Karen,project,Clear the Redis Cache.,True,Clear the redist cash.,Clear the redist cash.,Clear the redist cash.,Clear the redist cash.
+Karen,project,Let us plant some Bok Choy.,True,Let us plant some pok choi.,Let us plant Sampok choi.,Let us plant some Bok Choy.,Let us plant Sampok choi.
+Karen,project,Let us plant some Bok Choy.,False,Let us plant some pok choi.,Let us plant Sampok choi.,Let us plant some Bok Choy.,Let us plant Sampok choi.
+Karen,project,Actually change that to Bok Choy.,False,"Actually, change that tiboktui.","Actually, change that tiboktui.","Actually, change that tiboktui.","Actually, change that tiboktui."
+Karen,project,Actually change that to Bok Choy.,True,"Actually, change that tiboktui.","Actually, change that tiboktui.","Actually, change that tiboktui.","Actually, change that tiboktui."
+Karen,project,Check Redis Cache again.,True,Check riddis cash again.,Check riddis cash again.,Check riddis cash again.,Check riddis cash again.
+Karen,project,Check Redis Cache again.,False,Check riddis cash again.,Check riddis cash again.,Check riddis cash again.,Check riddis cash again.
+Karen,places,Meet me at Cedar Creek.,False,Made me at see de creek.,Made me at seeda creek.,Made me at see de Creek.,Made me at seeda Creek.
+Karen,places,Meet me at Cedar Creek.,True,Made me at see de creek.,Made me at seeda creek.,Made me at see de Creek.,Made me at seeda Creek.
+Karen,places,We live on Maple Lane.,True,We live on Maple Lane.,We live on Maple Lane.,We live on Maple Lane.,We live on Maple Lane.
+Karen,places,We live on Maple Lane.,False,We live on Maple Lane.,We live on Maple Lane.,We live on Maple Lane.,We live on Maple Lane.
+Karen,mixed,Pakiulit ang Redis Cache.,False,Pachiulid angridis cash.,Pachiulid angridis cash.,Pachiulid angridis cash.,Pachiulid angridis cash.
+Karen,mixed,Pakiulit ang Redis Cache.,True,Pachiulid angridis cash.,Pachiulid angridis cash.,Pachiulid angridis cash.,Pachiulid angridis cash.
+Karen,mixed,Palitan mo ng Bok Choy.,True,Palagen MONG Bok Choy.,Palagen MONG Bok Choy.,Palagen MONG Bok Choy.,Palagen MONG Bok Choy.
+Karen,mixed,Palitan mo ng Bok Choy.,False,Palagen MONG Bakchui.,Palagen MONG Bakchui.,Palagen MONG Bakchui.,Palagen MONG Bakchui.
+Karen,control,Check the cash price.,False,Check the cash price.,Check the cash price.,Check the cash price.,Check the cash price.
+Karen,control,Check the cash price.,True,Check the cash price.,Check the cash price.,Check the cash price.,Check the cash price.
+Karen,control,The bog is full of water.,True,The bog is full of water.,The bog is full of water.,The bog is full of water.,The bog is full of water.
+Karen,control,The bog is full of water.,False,The bog is full of water.,The bog is full of water.,The bog is full of water.,The bog is full of water.
+Karen,control,Count the beats.,False,Count the beads.,Count the beads.,Count the beads.,Count the beads.
+Karen,control,Count the beats.,True,Count the beads.,Count the beads.,Count the beads.,Count the beads.
+Karen,control,Stop the task.,True,Stop the task,Stop the task,Stop the task,Stop the task
+Karen,control,Stop the task.,False,Stop the task,Stop the task,Stop the task,Stop the task

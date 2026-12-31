@@ -49,3 +49,11 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(engine.seen, [2560, 2560, 180])
         self.assertEqual(row['first_input_ms'], 160)
         self.assertEqual(row['transcript'], 'complete')
+
+    def test_precision_probe_gives_every_clip_the_same_bounded_vocabulary(self):
+        from experiments.precision_replay import HINTS
+
+        self.assertLessEqual(max(map(len, HINTS.values())), 8)
+        self.assertEqual(HINTS['pairs'][-2:], HINTS['scoped'][-2:])
+        self.assertEqual(set(HINTS['scoped']) - set(HINTS['pairs']), {'Parakeet'})
+        self.assertEqual(set(HINTS['pairs']) - set(HINTS['scoped']), {'Redis'})

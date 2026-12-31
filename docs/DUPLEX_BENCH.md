@@ -491,7 +491,36 @@ For this comparison, collapse “M L X” to “MLX” and “A S R” to “ASR
 
 Keep Nemotron 3.5 for Live. The fastest dboris streaming modes missed the whole MLX question. Batch matched the installed model’s total word edits but had fewer exact sentences and no partials. Adding a batch pass on the critical path would cost another decode without a demonstrated accuracy gain. Every mode recognized the standalone stop clip. That result alone does not establish reliable interruption handling.
 
-**Verification.** 216 Python tests and 203 Node tests passed with no skips. The additional 200 disconnect replays are separate. All new audio results are synthetic.
+**Verification.** 217 Python tests and 203 Node tests passed with no skips. The additional 200 disconnect replays are separate. All new audio results are synthetic.
+
+#### Higher precision and project context
+
+**Matched checkpoint.** The [dboris file](https://huggingface.co/dboris/nemotron-asr-mlx/tree/021db87ec360e6809ec81b7358ba42e969a09342) already stores all 649 tensors as FP32. It is a different English model. To isolate quantization, I converted [NVIDIA’s original 3.5 weights](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/tree/ea30d66debe3740a08b573244286791d423d6b3e) to BF16 with the installed MLX runtime. I mapped the source names to the NeMo schema, reused the installed window and mel filterbank and ran the strict conversion. Requantizing eligible matrices to 8 bits in groups of 64 reproduced all 1,101 tensors of the [installed checkpoint](https://huggingface.co/appautomaton/nemotron-3.5-asr-streaming-0.6b-int8-mlx/tree/de9c8563472a2459054fb931b9d9e73affb601a9) exactly. Casting the installed INT8 values to BF16 would not recover the original parameters.
+
+**Scoring.** These [160 decoder trials](p52jkl-precision.csv) use the same 16 PCM files, fixed 160 ms feeds and a fresh session per turn. Rotate the five conditions for each file after one warm-up per condition. Score the intended project spelling, including Redis Cache, Bok Choy, Deepgram and Freefall. Join MLX and ASR before word scoring. This gives 114 reference words. “Book shelf” versus “bookshelf” still counts as an error. All conditions use the same local pronunciation pass and no LLM. The pass uses original words and the same two phrases on every clip. “Off” disables acoustic hints only. Names are Hermes, Freefall, Kokoro, Nemotron, Redis and Deepgram. Pairs add Redis Cache and Bok Choy. These results use project references and a spelling pass, so compare only within this table. The earlier raw window table scores the literal synthesis script. No live speaker, networking, VAD, endpointing or background workload in this comparison.
+
+| Window | Acoustic hints | Exact INT8 / BF16 out of 16 | Corrected word edits INT8 / BF16 | Median decoder flush INT8 / BF16 | Median real-time factor INT8 / BF16 |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 320 ms | Off | 11 / 11 | 8 / 8 | 43 / 117 ms | 0.133 / 0.374 |
+| 320 ms | Names | 12 / 12 | 7 / 7 | 46 / 119 ms | 0.135 / 0.370 |
+| 320 ms | Names and pairs | 13 / 13 | 5 / 5 | 45 / 125 ms | 0.135 / 0.375 |
+| 560 ms | Names and pairs | 11 / 11 | 7 / 7 | 53 / 122 ms | 0.105 / 0.251 |
+| 1,120 ms | Names and pairs | 10 / 10 | 8 / 8 | 62 / 131 ms | 0.072 / 0.157 |
+
+Both precisions needed a median 1,120 ms of input for first text with the 320 ms window, increasing to 1,280 ms in the two larger modes. BF16 ran second. Timing is descriptive and may reflect heat and competing Mac activity. Each clip ran once per setting. The six names and two phrases improved whole-sentence accuracy on these development cases without raising first-input requirements.
+
+**Voice variation.** I also ran the [36-prompt comparison](p52jkl-bf16-phrases.csv) through the local worker with the BF16 reference, with and without acoustic phrases. With phrases on, the project group scored 6/12 INT8 versus 5/12 BF16. BF16 fused “some Bok” into “Sampok” on one voice. Both scored 5/6 on places, 10/12 on controls and 0/6 on the English-voiced mixed phrases. Neither run used a microphone. An enrolled human’s accent remains untested.
+
+**Published BF16 alternative.** The [MLX Community snapshot](https://huggingface.co/mlx-community/nemotron-3.5-asr-streaming-0.6b/tree/e550040c0478027ed679b2b6b0d055502c103663) supplies all 653 learned tensors. 651 match the BF16 reference byte for byte. Both recurrent decoder biases differ. The [isolated loader](../experiments/precision_replay.py) verifies the SHA-256 digest of the published file. It uses the installed 3.5 configuration without quantization, the existing tokenizer and the same two feature buffers, then checks all parameter names and shapes. The runtime and installed weights remain untouched.
+
+**Second comparison.** In the [published-weight replay](p52jkl-community.csv) at the normal 320 ms window, all four conditions scored 13/16 exact with five edits. The original list produced median flushes of 79 ms INT8 and 179 ms MLX Community BF16. Replacing the standalone Redis hint with Parakeet while keeping Redis Cache produced 72 ms and 175 ms respectively. “Paragate” persisted. Local text correction used the same original vocabulary for both, isolating the acoustic change. The other misses were “back choice” and joining “book shelf”. Absolute times rose on both models relative to the first comparison, so use within-run differences. These tests do not justify switching the installed model or enabling a second pass.
+
+Reproduce the paired 320 ms run below with the local MLX worker interpreter, a generated probe directory and the pinned MLX Community weights. Use `--sweep` for the five window and hint conditions. `scan` measures only decoder calls and reading the result. The output preserves raw hypotheses so the pronunciation pass can be scored separately in the helper environment.
+
+```sh
+"$HOME/.hermes/voice/nemotron/env/bin/python" -m experiments.precision_replay .review/probe
+"$HOME/.hermes/voice/nemotron/env/bin/python" -m experiments.precision_replay .review/probe --community "$BF16_SAFETENSORS"
+```
 
 #### Reproducing P5.2j through P5.2l
 
