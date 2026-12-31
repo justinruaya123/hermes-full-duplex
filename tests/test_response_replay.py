@@ -57,3 +57,19 @@ class ResponseReplayTests(unittest.TestCase):
         events.append(dict(event='result', job=1, calls=1, chars=200))
         with self.assertRaises(ValueError):
             response_rows(events, {'banana': (10, 200)})
+
+    def test_early_answer_may_start_privately_but_cannot_play_before_commit(self):
+        rows = [dict(event=k, ms=ms, label='week', job=1, mode='native',
+                     trial=1, worker='RUNNING', value='Seven days.')
+                for k, ms in [('trial', 0), ('partial', 700), ('draft', 1750),
+                              ('token', 1950), ('final', 2050), ('audio', 2350), ('finished', 3010)]]
+        rows.append(dict(event='result', job=1, calls=1, chars=200))
+        bounds = {'week': (300, 1600)}
+        result, = response_rows(rows, bounds)
+        self.assertEqual(result['draft_ms'], 150)
+        self.assertEqual(result['answer_ms'], 750)
+        with self.assertRaises(ValueError):
+            response_rows([r for r in rows if r['event'] != 'draft'], bounds)
+        rows[5]['ms'] = 2049
+        with self.assertRaises(ValueError):
+            response_rows(rows, bounds)

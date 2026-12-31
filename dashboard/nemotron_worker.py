@@ -68,6 +68,31 @@ def advance(session, pcm, end, previous):
     return session.result().text.strip()
 
 
+def preview(session):
+    """Flush a private MLX snapshot. Only the ring buffers are written in place."""
+    from copy import copy
+
+    def cache(source):
+        dest = copy(source)
+        dest.buffer = copy(source.buffer)
+        return dest
+
+    branch = copy(session)
+    branch.tokens = session.tokens.copy()
+    branch.frame_indices = session.frame_indices.copy()
+    branch.mel = copy(session.mel)
+    branch.encoder = copy(session.encoder)
+    branch.encoder.mel_history = cache(session.encoder.mel_history)
+    branch.encoder.layers = [type(s)(attention=cache(s.attention), convolution=cache(s.convolution))
+                             for s in session.encoder.layers]
+    if getattr(session.model, "tokens", None) is session.tokens:
+        # The acoustic prefix proxy also owns a token cursor.
+        branch.model = copy(session.model)
+        branch.model.tokens = branch.tokens
+    branch.finalize()
+    return branch.result().text.strip()
+
+
 def main():
     import mlx_speech
     import numpy as np
@@ -97,6 +122,9 @@ def main():
         if not header:
             break
         size, end = struct.unpack(">I?", header)
+        if size == 0x40000000 and not end and session is not None:
+            print(json.dumps(preview(session)), flush=True)
+            continue
         # A bounded prefix on the first packet carries only tokenizer IDs.
         # No extra pipe round trip, no hints on subsequent turns by default.
         bias = None

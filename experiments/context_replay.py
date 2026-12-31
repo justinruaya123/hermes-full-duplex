@@ -4,6 +4,7 @@ import asyncio
 from contextlib import nullcontext
 import base64
 import json
+import os
 import secrets
 from pathlib import Path
 from time import monotonic, time_ns
@@ -40,6 +41,34 @@ LINES = {
 }
 
 
+TAGLISH = {
+    'mix0': 'Ano ang meaning ng offline?',
+    'mix1': 'Paki-check ang latest changes sa project natin.',
+    'mix2': 'Ilang minutes ang one hour?',
+    'mix3': 'In the background, gumawa ng report sa expenses.',
+    'mix4': 'Paki-review ang last commit ko.',
+    'mix5': 'What is the English word for salamat?',
+    'mix6': 'Review my code changes tapos sabihin mo ang issues.',
+    'mix7': 'Paano mo i-explain ang gravity in simple words?',
+    'mix8': 'What is the price ng ticket ngayon?',
+    'mix9': 'Wait, yung price lang muna.',
+    'mix10': 'Can you check kung ready na yung report?',
+    'mix11': 'Hindi ko sinabi na i-delete ang file.',
+    'mix12': 'The young runner sang a long song.',
+    'mix13': 'Check the cash price in the store.',
+    'mix14': 'I know the meaning of offline.',
+    'mix15': 'Do not delete the file.',
+    'mix16': 'Ano ang difference between speed and distance?',
+    'mix17': 'Ilang seconds ang five minutes?',
+    'mix18': 'Paki-send ang notes sa akin.',
+    'mix19': 'Paki-open ang folder ko.',
+    'mix20': 'I work at Smith and Company.',
+    'mix21': 'Do not cancel my order.',
+    'mix22': 'Keep the spelling of Yang.',
+    'mix23': 'The meeting is at seven.',
+}
+
+
 ANSWERS = {
     'week': 'How many days are in a week? Answer in two words.',
     'ocean': 'What is the largest ocean on Earth? Just its name.',
@@ -67,6 +96,10 @@ PAUSES = {
     'pause9': ('What is the capital of France? Answer in', 'one word please.', 560),
     'pause10': ('Where should we meet? Compare the park and', 'the indoor market.', 640),
     'pause11': ('How far is it? Give the distance in miles', 'and in kilometers.', 320),
+    'pause12': ('Can you check kung', 'the update is ready?', 640),
+    'pause13': ('Paki review ang', 'last two files.', 560),
+    'pause14': ('I need to finish this kasi', 'the meeting starts soon.', 480),
+    'pause15': ('I want to compare yung', 'two different prices.', 640),
 }
 
 
@@ -259,7 +292,7 @@ async def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--history', action='store_true', help='Use only completed synthetic exchanges')
     group.add_argument('--project', action='store_true', help='Swap Deepgram for Parakeet in the project vocabulary')
-    parser.add_argument('--cases', choices=LINES | PROJECT_LINES | ANSWERS | PAUSES, nargs='+', default=list(LINES))
+    parser.add_argument('--cases', choices=LINES | PROJECT_LINES | TAGLISH | ANSWERS | PAUSES, nargs='+', default=list(LINES))
     parser.add_argument('--hints', action='store_true')
     parser.add_argument('--wait-for-load', action='store_true')
     parser.add_argument('--series', action='store_true')
@@ -270,6 +303,7 @@ async def main():
     if args.answers:
         from experiments.response_replay import instrument
         measurement = instrument()
+    if args.answers or os.getenv('DUPLEX_EARLY_REPLY') == '1':
         from dotenv import load_dotenv
         from dashboard.realtime import HOME
         load_dotenv(HOME / ".env", override=False)
@@ -283,7 +317,7 @@ async def main():
         for name, (left, right, gap) in PAUSES.items():
             clip = pause_audio(synth('Samantha', left), synth('Samantha', right), gap)
             (path / (name+'.pcm')).write_bytes(clip)
-        for label, words in (LINES | PROJECT_LINES | ANSWERS).items():
+        for label, words in (LINES | PROJECT_LINES | TAGLISH | ANSWERS).items():
             if not (path / (label+'.pcm')).exists():
                 (path / (label+'.pcm')).write_bytes(synth('Samantha', words))
         return

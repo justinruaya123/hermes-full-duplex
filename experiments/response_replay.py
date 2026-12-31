@@ -1,4 +1,5 @@
 """Time real, muted answers in an isolated probe process. No token content is logged."""
+from contextvars import ContextVar
 import csv
 import json
 import sys
@@ -26,31 +27,55 @@ def instrument():
     from dashboard import plugin_api as api, realtime as live
 
     stream, render = api.stream_spoken, live.HeartVoice.render
-    pending = False
+    phrase, answer = live.phrase_reply, live.EarlyReply.answer
+    trace = ContextVar('trace', default=None)
+    claiming = ContextVar('claiming', default=False)
 
     def mark(event):
-        # Node and Python share the host wall clock. Only subtract the trial origin.
-        print(json.dumps(dict(event=event, wall_ms=time.time_ns() // 1_000_000)), flush=True)
+        if trace.get() is not None:
+            trace.get().setdefault(event, time.time_ns() // 1_000_000)
+
+    def publish(result):
+        for event, stamp in result.pop('_trace', {}).items():
+            print(json.dumps(dict(event=event, wall_ms=stamp)), flush=True)
+        return result
+
+    async def timed_answer(*args, **kwargs):
+        token = claiming.set(True)
+        try:
+            return publish(await answer(*args, **kwargs))
+        finally:
+            claiming.reset(token)
+
+    async def timed_phrase(*args, **kwargs):
+        token = trace.set({})
+        try:
+            if kwargs.get('private'):
+                print(json.dumps(dict(event='draft_attempt')), flush=True)
+                mark('draft')
+            result = await phrase(*args, **kwargs)
+            result['_trace'] = trace.get()
+            if claiming.get() or kwargs.get('private'):
+                return result
+            return publish(result)
+        finally:
+            trace.reset(token)
 
     def timed_stream(events, instructions, prepare):
-        nonlocal pending
-        pending = True
-        answer = stream(measured_stream(events, mark), instructions, prepare)
+        result = stream(measured_stream(events, mark), instructions, prepare)
         mark('validated')
-        return answer
+        return result
 
     async def timed_render(self, text):
-        nonlocal pending
-        measure = pending
-        if measure:
-            pending = False
-            mark('synthesis')
+        mark('synthesis')
         wav = await render(self, text)
-        if measure:
-            mark('rendered')
+        mark('rendered')
         return wav
 
-    with patch.object(api, 'stream_spoken', timed_stream), patch.object(live.HeartVoice, 'render', timed_render):
+    with (patch.object(api, 'stream_spoken', timed_stream),
+          patch.object(live.HeartVoice, 'render', timed_render),
+          patch.object(live, 'phrase_reply', timed_phrase),
+          patch.object(live.EarlyReply, 'answer', timed_answer)):
         yield
 
 
@@ -84,11 +109,13 @@ def response_rows(events, bounds):
                    bucket='warmup' if trial == 1 else bucket, caption_ms=stamp('partial')-start,
                    commit_ms=stamp('final')-end, token_ms=stamp('token')-end,
                    answer_ms=stamp('audio')-end, finished_ms=stamp('finished')-end,
-                   notice=int('notice' in marks), transcript=marks['final']['value'],
+                   attempts=kinds.count('draft_attempt'), notice=int('notice' in marks), transcript=marks['final']['value'],
                    answer=marks['finished']['value'])
-        for kind in ('validated', 'synthesis', 'rendered'):
+        for kind in ('draft', 'validated', 'synthesis', 'rendered'):
             row[kind+'_ms'] = stamp(kind)-end if kind in marks else None
-        if not row['answer'] or not 0 <= row['commit_ms'] <= row['token_ms'] <= row['answer_ms'] <= row['finished_ms']:
+        start_ms = row['draft_ms'] if 'draft' in marks else row['commit_ms']
+        if (not row['answer'] or not 0 <= row['commit_ms'] <= row['answer_ms'] <= row['finished_ms']
+                or not 0 <= start_ms <= row['token_ms'] <= row['answer_ms']):
             raise ValueError(f'Invalid response timing in {mode} trial {trial}')
         rows.append(row)
     return rows

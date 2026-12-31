@@ -62,6 +62,15 @@ asyncio.run(main())
 
 The optional [GPU recognizer](TITAN_ASR.md) is selected before server startup with `DUPLEX_ASR`. Use the model name advertised by the session for transcription settings. The speech output stays on this Mac.
 
+## Optional local Nemotron settings
+
+Set these independently **before starting the server**. Both default to off. They leave the Realtime wire format unchanged.
+
+- `DUPLEX_TAGLISH=1` enables limited Taglish spelling help on the Mac. The underlying recognizer remains English.
+- `DUPLEX_EARLY_REPLY=1` allows automatic turns to send provisional text and recent conversation to the configured Qwen provider during pauses. This can add up to two billable requests per turn. Private drafts never issue tool calls. Speech waits for a verified final request with matching content and context. Manual commits use the ordinary reply path.
+
+In Hermes Desktop use **Full Duplex → Help with Taglish spelling** or **Prepare answers during pauses** with local Nemotron. Early replies also require Voice ID, semantic turns, Qwen and Kokoro Heart. The [benchmarks](DUPLEX_BENCH.md#p53d-and-p53e) measure usable audio with the speaker muted.
+
 ## Project vocabulary and listening cues
 
 Send a small vocabulary in an idle session. For example, this Python SDK call pins two names and an acronym.

@@ -244,3 +244,22 @@ class Spellings:
                 if tokens[j][2]:
                     break
         return " ".join(p for p in parts if p is not None)
+
+
+def taglish(text):
+    """Conservative spelling and word boundaries in opted-in mixed speech."""
+    if re.search(r'["“”`/@_]|\w\.\w|\b(?:literal|verbatim|spell|quote|filename)\b', text, re.I):
+        return text
+
+    # Require a separate Filipino marker. Do not globally replace English
+    # homophones, infer a missing verb, or add or remove a negation.
+    if re.search(r'\bang\b', text, re.I):
+        text = re.sub(r'^anno(?=\s+ang\b)', 'Ano', text, flags=re.I)
+        text = re.sub(r'^elong(?=\s+\w+\s+ang\b)', 'Ilang', text, flags=re.I)
+        text = re.sub(r'^pakier\b', 'Paki', text, flags=re.I)
+        text = re.sub(r'\b(sinabi|gusto|subukan) nai ([a-z]+)\b', r'\1 na i-\2', text, flags=re.I)
+    text = re.sub(r'^(paki[ -])(check|open|read|send|review|show|find|save|list|explain|copy)ang(?=\s)', r'\1\2 ang', text, flags=re.I)
+    if re.match(r'^paki[ -]', text, re.I):
+        text = re.sub(r'\b(file|document|report|project|code|commit|notes) co(?=[.?!]?$)',
+                      r'\1 ko', text, flags=re.I)
+    return text

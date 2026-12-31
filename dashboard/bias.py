@@ -33,6 +33,9 @@ class BiasedJoint:
         self.vectors = vectors
         self.count = -1
 
+    def __copy__(self):
+        return type(self)(self.model, self.tokens, self.tree, self.vectors)
+
     def __getattr__(self, name):
         return getattr(self.model, name)
 

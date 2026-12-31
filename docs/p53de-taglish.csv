@@ -1,0 +1,97 @@
+revision,mode,batch,trial,clip,job,group,bucket,matched,reference,transcript,edits,exact,caption_ms,endpoint_ms
+base,native,mix,2,mix0,1,mixed,short,1,Ano ang meaning ng offline?,Anno Ang meaning en offline.,2,0,712,396
+base,native,mix,3,mix1,1,mixed,short,1,Paki-check ang latest changes sa project natin.,Paki checkang latest changes say Project Naden.,4,0,723,410
+base,native,mix,4,mix2,1,mixed,short,1,Ilang minutes ang one hour?,Elong minutes Ang One Hour.,1,0,717,511
+base,native,mix,5,mix3,1,mixed,short,1,"In the background, gumawa ng report sa expenses.","In the background, Gumaden reports a expenses.",4,0,502,442
+base,native,mix,6,mix4,1,mixed,short,1,Paki-review ang last commit ko.,Pakier review Ang last commit co.,2,0,728,398
+base,native,mix,7,mix5,1,mixed,short,1,What is the English word for salamat?,What is the English word for Salem ot?,2,0,713,494
+base,native,mix,8,mix6,1,mixed,short,1,Review my code changes tapos sabihin mo ang issues.,Review my code changes tap a sabbit in Moang ishuse.,6,0,726,409
+base,native,mix,9,mix7,1,mixed,short,1,Paano mo i-explain ang gravity in simple words?,Puano Moi explain angravity and simple words.,6,0,1097,1404
+base,native,mix,10,mix8,1,mixed,short,1,What is the price ng ticket ngayon?,What is the price and ticket in gay in?,4,0,727,614
+base,native,mix,11,mix9,1,mixed,short,1,"Wait, yung price lang muna.","Wait, Yang Price Lang Muna.",1,0,1039,483
+base,native,mix,12,mix10,1,mixed,short,1,Can you check kung ready na yung report?,Can you check Kongredi Na Yang report?,3,0,661,533
+base,native,mix,13,mix11,1,mixed,short,1,Hindi ko sinabi na i-delete ang file.,Hindi Ko Sinabi Nai Delidang file.,4,0,735,349
+base,native,mix,14,mix12,1,control,short,1,The young runner sang a long song.,The young runner sang a long song.,0,1,504,403
+base,native,mix,15,mix13,1,control,short,1,Check the cash price in the store.,Check the cash price in the store.,0,1,715,426
+base,native,mix,16,mix14,1,control,short,1,I know the meaning of offline.,I know the meaning of offline.,0,1,493,477
+base,native,mix,17,mix15,1,control,short,1,Do not delete the file.,Do not delete the file.,0,1,716,459
+base,realtime,mix,2,mix0,1,mixed,short,1,Ano ang meaning ng offline?,Anno Ang meaning en offline.,2,0,764,460
+base,realtime,mix,3,mix1,1,mixed,short,1,Paki-check ang latest changes sa project natin.,Paki checkang latest changes say Project Naden.,4,0,763,405
+base,realtime,mix,4,mix2,1,mixed,short,1,Ilang minutes ang one hour?,Elong minutes Ang One Hour.,1,0,724,785
+base,realtime,mix,5,mix3,1,mixed,short,1,"In the background, gumawa ng report sa expenses.","In the background, Guma Den reports a expenses.",4,0,516,475
+base,realtime,mix,6,mix4,1,mixed,short,1,Paki-review ang last commit ko.,Pakier review Ang last commit co.,2,0,720,435
+base,realtime,mix,7,mix5,1,mixed,short,1,What is the English word for salamat?,What is the English word for Salamat?,0,1,739,795
+base,realtime,mix,8,mix6,1,mixed,short,1,Review my code changes tapos sabihin mo ang issues.,Review my code changes tap a sabbit in Moang ishues.,6,0,769,475
+base,realtime,mix,9,mix7,1,mixed,short,1,Paano mo i-explain ang gravity in simple words?,Puano Moi explain angravity and simple words.,6,0,1089,1407
+base,realtime,mix,10,mix8,1,mixed,short,0,What is the price ng ticket ngayon?,What is the price and ticket in gayon?,3,0,770,624
+base,realtime,mix,11,mix9,1,mixed,short,1,"Wait, yung price lang muna.","Wait, Yang Price Lang Muna.",1,0,1043,448
+base,realtime,mix,12,mix10,1,mixed,short,1,Can you check kung ready na yung report?,Can you check Kongredi Na Young report?,3,0,834,579
+base,realtime,mix,13,mix11,1,mixed,transition,0,Hindi ko sinabi na i-delete ang file.,Hindi Kocinabinai Delitang file.,6,0,701,403
+base,realtime,mix,14,mix12,2,control,short,1,The young runner sang a long song.,The young runner sang a long song.,0,1,512,406
+base,realtime,mix,15,mix13,2,control,short,1,Check the cash price in the store.,Check the cash price in the store.,0,1,727,428
+base,realtime,mix,16,mix14,2,control,short,1,I know the meaning of offline.,I know the meaning of offline.,0,1,625,448
+base,realtime,mix,17,mix15,2,control,short,1,Do not delete the file.,Do not delete the file.,0,1,724,503
+candidate,native,mix,2,mix0,1,mixed,short,1,Ano ang meaning ng offline?,Ano Ang meaning en offline.,1,0,717,393
+candidate,native,mix,3,mix1,1,mixed,short,1,Paki-check ang latest changes sa project natin.,Paki check ang latest changes say Project Naden.,2,0,725,407
+candidate,native,mix,4,mix2,1,mixed,short,1,Ilang minutes ang one hour?,Ilang minutes Ang One Hour.,0,1,725,521
+candidate,native,mix,5,mix3,1,mixed,short,1,"In the background, gumawa ng report sa expenses.","In the background, Gumaden reports a expenses.",4,0,501,429
+candidate,native,mix,6,mix4,1,mixed,short,1,Paki-review ang last commit ko.,Paki review Ang last commit ko.,0,1,724,395
+candidate,native,mix,7,mix5,1,mixed,short,1,What is the English word for salamat?,What is the English word for Salem ot?,2,0,719,491
+candidate,native,mix,8,mix6,1,mixed,short,1,Review my code changes tapos sabihin mo ang issues.,Review my code changes tap a sabbit in Moang ishuse.,6,0,732,490
+candidate,native,mix,9,mix7,1,mixed,short,1,Paano mo i-explain ang gravity in simple words?,Puano Moi explain angravity and simple words.,6,0,1089,1405
+candidate,native,mix,10,mix8,1,mixed,short,1,What is the price ng ticket ngayon?,What is the price and ticket in gayon?,3,0,727,580
+candidate,native,mix,11,mix9,1,mixed,short,1,"Wait, yung price lang muna.","Wait, Yang Price Lang Muna.",1,0,1038,407
+candidate,native,mix,12,mix10,1,mixed,short,1,Can you check kung ready na yung report?,Can you check Kongredi Na Yang report?,3,0,649,528
+candidate,native,mix,13,mix11,1,mixed,short,1,Hindi ko sinabi na i-delete ang file.,Hindi Ko Sinabi Nai Delidang file.,4,0,733,354
+candidate,native,mix,14,mix12,1,control,short,1,The young runner sang a long song.,The young runner sang a long song.,0,1,499,403
+candidate,native,mix,15,mix13,1,control,short,1,Check the cash price in the store.,Check the cash price in the store.,0,1,718,459
+candidate,native,mix,16,mix14,1,control,short,1,I know the meaning of offline.,I know the meaning of offline.,0,1,498,477
+candidate,native,mix,17,mix15,1,control,short,1,Do not delete the file.,Do not delete the file.,0,1,718,453
+candidate,realtime,mix,2,mix0,1,mixed,short,1,Ano ang meaning ng offline?,Ano Ang meaning en offline.,1,0,722,397
+candidate,realtime,mix,3,mix1,1,mixed,short,1,Paki-check ang latest changes sa project natin.,Paki check ang latest changes say Project Naden.,2,0,771,468
+candidate,realtime,mix,4,mix2,1,mixed,short,1,Ilang minutes ang one hour?,Ilang minutes Ang One Hour.,0,1,721,781
+candidate,realtime,mix,5,mix3,1,mixed,short,1,"In the background, gumawa ng report sa expenses.","In the background, Guma Den reports a expenses.",4,0,523,481
+candidate,realtime,mix,6,mix4,1,mixed,short,1,Paki-review ang last commit ko.,Paki review Ang last commit ko.,0,1,726,438
+candidate,realtime,mix,7,mix5,1,mixed,short,1,What is the English word for salamat?,What is the English word for Salamat?,0,1,755,790
+candidate,realtime,mix,8,mix6,1,mixed,short,1,Review my code changes tapos sabihin mo ang issues.,Review my code changes tap a sabbit in Moang ishues.,6,0,726,449
+candidate,realtime,mix,9,mix7,1,mixed,short,1,Paano mo i-explain ang gravity in simple words?,Puano Moi explain angravity and simple words.,6,0,1068,1412
+candidate,realtime,mix,10,mix8,1,mixed,transition,0,What is the price ng ticket ngayon?,What is the price and ticket in gayon?,3,0,790,627
+candidate,realtime,mix,11,mix9,2,mixed,short,1,"Wait, yung price lang muna.","Wait, Yang Price Lang Muna.",1,0,1041,429
+candidate,realtime,mix,12,mix10,2,mixed,short,1,Can you check kung ready na yung report?,Can you check Kongredi Na Young report?,3,0,837,577
+candidate,realtime,mix,13,mix11,2,mixed,short,0,Hindi ko sinabi na i-delete ang file.,Hindi Kocinabinai Delitang file.,6,0,701,398
+candidate,realtime,mix,14,mix12,2,control,short,1,The young runner sang a long song.,The young runner sang a long song.,0,1,505,405
+candidate,realtime,mix,15,mix13,2,control,short,1,Check the cash price in the store.,Check the cash price in the store.,0,1,727,414
+candidate,realtime,mix,16,mix14,2,control,short,1,I know the meaning of offline.,I know the meaning of offline.,0,1,623,436
+candidate,realtime,mix,17,mix15,2,control,short,1,Do not delete the file.,Do not delete the file.,0,1,722,504
+base,native,extra,2,mix16,1,mixed,short,1,Ano ang difference between speed and distance?,Ano Ang difference between speed and distance.,0,1,1050,383
+base,native,extra,3,mix17,1,mixed,short,1,Ilang seconds ang five minutes?,Elong seconds ang five minutes.,1,0,1065,487
+base,native,extra,4,mix18,1,mixed,short,1,Paki-send ang notes sa akin.,Paki Send Ang notes say akin.,1,0,733,338
+base,native,extra,5,mix19,1,mixed,short,1,Paki-open ang folder ko.,Pacy open Ang folder co.,2,0,1057,336
+base,native,extra,6,mix20,1,control,short,1,I work at Smith and Company.,I work at Smith and Company.,0,1,487,369
+base,native,extra,7,mix21,1,control,short,1,Do not cancel my order.,Do not cancel my order.,0,1,720,492
+base,native,extra,8,mix22,1,control,short,1,Keep the spelling of Yang.,Keep the spelling of Yang.,0,1,720,392
+base,native,extra,9,mix23,1,control,short,1,The meeting is at seven.,The meeting is at seven.,0,1,497,365
+base,realtime,extra,2,mix16,1,mixed,short,1,Ano ang difference between speed and distance?,Ano Ang difference between speed and distance.,0,1,1070,475
+base,realtime,extra,3,mix17,1,mixed,short,1,Ilang seconds ang five minutes?,Elong second's ang five minutes.,1,0,723,486
+base,realtime,extra,4,mix18,1,mixed,short,1,Paki-send ang notes sa akin.,Paki Send Ang notes say akin.,1,0,719,382
+base,realtime,extra,5,mix19,1,mixed,short,1,Paki-open ang folder ko.,Pacy open ang folder co.,2,0,1108,408
+base,realtime,extra,6,mix20,1,control,short,1,I work at Smith and Company.,I work at Smith and Company.,0,1,512,412
+base,realtime,extra,7,mix21,1,control,short,1,Do not cancel my order.,Do not cancel my order.,0,1,765,577
+base,realtime,extra,8,mix22,1,control,short,1,Keep the spelling of Yang.,Keep the spelling of Yang.,0,1,727,414
+base,realtime,extra,9,mix23,1,control,short,1,The meeting is at seven.,The meeting is at seven.,0,1,487,420
+candidate,native,extra,2,mix16,1,mixed,short,1,Ano ang difference between speed and distance?,Ano Ang difference between speed and distance.,0,1,1073,381
+candidate,native,extra,3,mix17,1,mixed,short,1,Ilang seconds ang five minutes?,Ilang seconds ang five minutes.,0,1,1059,473
+candidate,native,extra,4,mix18,1,mixed,short,1,Paki-send ang notes sa akin.,Paki Send Ang notes say akin.,1,0,719,334
+candidate,native,extra,5,mix19,1,mixed,short,1,Paki-open ang folder ko.,Pacy open Ang folder co.,2,0,1065,341
+candidate,native,extra,6,mix20,1,control,short,1,I work at Smith and Company.,I work at Smith and Company.,0,1,502,367
+candidate,native,extra,7,mix21,1,control,short,1,Do not cancel my order.,Do not cancel my order.,0,1,715,474
+candidate,native,extra,8,mix22,1,control,short,1,Keep the spelling of Yang.,Keep the spelling of Yang.,0,1,714,392
+candidate,native,extra,9,mix23,1,control,short,1,The meeting is at seven.,The meeting is at seven.,0,1,465,364
+candidate,realtime,extra,2,mix16,1,mixed,short,1,Ano ang difference between speed and distance?,Ano Ang difference between speed and distance.,0,1,1056,441
+candidate,realtime,extra,3,mix17,1,mixed,short,1,Ilang seconds ang five minutes?,Elong second's ang five minutes.,1,0,781,388
+candidate,realtime,extra,4,mix18,1,mixed,short,1,Paki-send ang notes sa akin.,Paki Send Ang notes say akin.,1,0,775,430
+candidate,realtime,extra,5,mix19,1,mixed,short,1,Paki-open ang folder ko.,Pacy open ang folder co.,2,0,1110,416
+candidate,realtime,extra,6,mix20,1,control,short,1,I work at Smith and Company.,I work at Smith and Company.,0,1,505,413
+candidate,realtime,extra,7,mix21,1,control,short,1,Do not cancel my order.,Do not cancel my order.,0,1,763,551
+candidate,realtime,extra,8,mix22,1,control,short,1,Keep the spelling of Yang.,Keep the spelling of Yang.,0,1,729,403
+candidate,realtime,extra,9,mix23,1,control,short,1,The meeting is at seven.,The meeting is at seven.,0,1,511,409

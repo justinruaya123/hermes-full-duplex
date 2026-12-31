@@ -66,6 +66,7 @@ class Speech:
         self.predictive = predictive
         self.spelling = self.cue_pcm = None
         self.voice = live.HeartVoice()
+        self.early = live.EarlyReply() if not self.remote and os.getenv("DUPLEX_EARLY_REPLY") == "1" else None
         self.turn = None
 
     def set_project(self, terms, phrases):
@@ -87,8 +88,11 @@ class Speech:
 
     async def feed(self, pcm, end, playback):
         if not self.turn:
+            if self.early:
+                self.early.begin()
             await asyncio.to_thread(api.require_enabled)
             request = api.Start(asr=self.asr, require_voice=True, playback=playback,
+                                taglish=not self.remote and os.getenv("DUPLEX_TAGLISH") == "1",
                                 semantic=True, terms=self.terms, phrases=self.phrases,
                                 spelled=self.spelled if not self.remote else [], predictive=self.predictive)
             phones = live.pronunciation.load_english() if self.terms else None
@@ -99,11 +103,15 @@ class Speech:
             self.seq = 0
         # A new turn may have begun with quiet audio before the reply started.
         turn = api.lookup(self.turn)
+        if self.early:
+            turn.engine.drafting = True
         if not turn.engine.started:
             turn.engine.playback = playback
         packet = api.Packet(id=self.turn, sequence=self.seq, audio="", end=end)
         self.seq += 1
         result = await api.feed_packet(packet, pcm)
+        if self.early and not end:
+            result["provisional"] = turn.engine.provisional
         predictor = getattr(turn.engine, "predictor", None)
         if (not end and predictor and predictor.worker and result.get("verified")
                 and result.get("quiet") == 0 and result.get("complete") is None
@@ -125,6 +133,8 @@ class Speech:
         await asyncio.to_thread(api.require_enabled)
         q = api.Question(native=True, provider=self.provider, model=self.model,
                          messages=messages, interrupted=interrupted)
+        if self.early:
+            return await self.early.answer(q, self.voice, self.resolve)
         return await live.phrase_reply(q, self.voice, self.resolve)
 
     async def update(self, state, text):
@@ -145,6 +155,8 @@ class Speech:
         await self.reset()
         if self.remote:
             await self.remote.close()
+        if self.early:
+            await self.early.close()
         await self.voice.close()
         self.resolve.cache_clear()
 
@@ -273,6 +285,9 @@ class Session:
             if self.response and not self.cue:
                 self.cued = True  # Never backchannel over a barge-in.
             result = await self.engine.feed(self.convert(data), False, bool(self.response and not self.cue))
+            if self.auto and getattr(self.engine, "early", None) and not self.response and not self.interrupted:
+                self.engine.early.offer(result, dict(provider=self.engine.provider, model=self.engine.model,
+                                                     messages=self.history), self.engine.voice, self.engine.resolve)
             if self.cue and (result.get("quiet") or not result.get("verified")):
                 await self.cancel()
             words = result.get("partial", "").strip()
@@ -371,6 +386,8 @@ class Session:
         data = self.convert(bytes(self.buffer)) if self.buffer else b""
         result = await self.engine.feed(data + self.convert(None), True, bool(self.response))
         text = "" if result.get("rejected") else result.get("text", "").strip()
+        if self.auto and getattr(self.engine, "early", None):
+            self.engine.early.commit(text)
         if text:
             await self.started()
         item = self.item

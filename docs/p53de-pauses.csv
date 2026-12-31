@@ -1,0 +1,65 @@
+revision,run,mode,trial,clip,job,bucket,gap_ms,endpoint_ms,reference,transcript,exact,edits,suffix,matched
+base,old-hold,native,2,pause0,1,short,640,1359,I wanted to ask you about the weather in Tokyo.,I wanted to ask you about the weather in Tokyo.,1,0,1,1
+base,old-hold,native,3,pause1,1,short,640,1330,Can you look up the weather in New York tomorrow?,Can you look up the weather in New York tomorrow?,1,0,1,1
+base,old-hold,native,4,pause2,1,short,720,1276,I would like to change the color because it looks too dark.,I would like to change the color because it looks too dark.,1,0,1,1
+base,old-hold,native,5,pause3,1,short,640,1318,"Before we get started, I just want to check the dates.","Before we get started, I just want to check the dates.",1,0,1,1
+base,old-hold,native,6,pause4,1,short,560,1347,"Can you tell me, um, how much time we have?",Can you tell me how much time we have?,0,1,1,1
+base,old-hold,native,7,pause5,1,short,640,1307,"If the weather is good tomorrow, then we can walk to school.","If the weather is good tomorrow, then we can walk to school.",1,0,1,1
+base,old-hold,native,8,pause6,1,short,560,832,Please compare the two options and tell me which costs less.,Please compare the two options Ann tell me which costs less.,0,1,1,1
+base,old-hold,native,9,pause7,1,short,320,1319,What time is it in Tokyo right now?,What time is it in Tokyo right now?,1,0,1,1
+base,old-hold,native,10,pause8,1,short,640,1395,How much does it cost? Please include the tax and shipping.,How much does it cost?  Please include the tax and shipping.,1,0,1,1
+base,old-hold,native,11,pause9,1,short,560,440,What is the capital of France? Answer in one word please.,What is the capital of France?  Answer in one word please.,1,0,1,1
+base,old-hold,native,12,pause10,1,short,640,812,Where should we meet? Compare the park and the indoor market.,Where should we meet compare the park an the indoor market?,0,1,1,1
+base,old-hold,native,13,pause11,1,short,320,440,How far is it? Give the distance in miles and in kilometers.,How far is it?  Give the distance in miles and in kilometers.,1,0,1,1
+base,old-hold,realtime,2,pause0,1,short,640,1427,I wanted to ask you about the weather in Tokyo.,I wanted to ask you about the weather in Tokyo.,1,0,1,1
+base,old-hold,realtime,3,pause1,1,short,640,1363,Can you look up the weather in New York tomorrow?,Can you look up the weather in New York tomorrow?,1,0,1,1
+base,old-hold,realtime,4,pause2,1,short,720,1298,I would like to change the color because it looks too dark.,I would like to change the color because it looks too dark.,1,0,1,1
+base,old-hold,realtime,5,pause3,1,transition,640,1405,"Before we get started, I just want to check the dates.","Before we get started, I just want to check the dates.",1,0,1,0
+base,old-hold,realtime,6,pause4,2,short,560,1401,"Can you tell me, um, how much time we have?",Can you tell me how much time we have?,0,1,1,1
+base,old-hold,realtime,7,pause5,2,short,640,1433,"If the weather is good tomorrow, then we can walk to school.","If the weather is good tomorrow, then we can walk to school.",1,0,1,1
+base,old-hold,realtime,8,pause6,2,short,560,451,Please compare the two options and tell me which costs less.,Please compare the two options and tell me which costs less.,1,0,1,1
+base,old-hold,realtime,9,pause7,2,short,320,689,What time is it in Tokyo right now?,What time is it in Tokyo right now?,1,0,1,1
+base,old-hold,realtime,10,pause8,2,short,640,1445,How much does it cost? Please include the tax and shipping.,How much does it cost?  Please include the tax and shipping.,1,0,1,1
+base,old-hold,realtime,11,pause9,2,short,560,478,What is the capital of France? Answer in one word please.,What is the capital of France?  Answer in one word please.,1,0,1,1
+base,old-hold,realtime,12,pause10,2,short,640,819,Where should we meet? Compare the park and the indoor market.,Where should we meet compare the park an the indoor market?,0,1,1,1
+base,old-hold,realtime,13,pause11,2,short,320,443,How far is it? Give the distance in miles and in kilometers.,How far is it?  Give the distance in miles and in kilometers.,1,0,1,1
+candidate,test-hold,native,2,pause0,1,short,640,1352,I wanted to ask you about the weather in Tokyo.,I wanted to ask you about the weather in Tokyo.,1,0,1,1
+candidate,test-hold,native,3,pause1,1,short,640,1334,Can you look up the weather in New York tomorrow?,Can you look up the weather in New York tomorrow?,1,0,1,1
+candidate,test-hold,native,4,pause2,1,short,720,1266,I would like to change the color because it looks too dark.,I would like to change the color because it looks too dark.,1,0,1,1
+candidate,test-hold,native,5,pause3,1,short,640,1316,"Before we get started, I just want to check the dates.","Before we get started, I just want to check the dates.",1,0,1,1
+candidate,test-hold,native,6,pause4,1,short,560,1378,"Can you tell me, um, how much time we have?",Can you tell me how much time we have?,0,1,1,1
+candidate,test-hold,native,7,pause5,1,short,640,1310,"If the weather is good tomorrow, then we can walk to school.","If the weather is good tomorrow, then we can walk to school.",1,0,1,1
+candidate,test-hold,native,8,pause6,1,short,560,841,Please compare the two options and tell me which costs less.,Please compare the two options Ann tell me which costs less.,0,1,1,1
+candidate,test-hold,native,9,pause7,1,short,320,1344,What time is it in Tokyo right now?,What time is it in Tokyo right now?,1,0,1,1
+candidate,test-hold,native,10,pause8,1,short,640,1391,How much does it cost? Please include the tax and shipping.,How much does it cost?  Please include the tax and shipping.,1,0,1,1
+candidate,test-hold,native,11,pause9,1,short,560,441,What is the capital of France? Answer in one word please.,What is the capital of France?  Answer in one word please.,1,0,1,1
+candidate,test-hold,native,12,pause10,1,short,640,814,Where should we meet? Compare the park and the indoor market.,Where should we meet compare the park an the indoor market?,0,1,1,1
+candidate,test-hold,native,13,pause11,1,short,320,443,How far is it? Give the distance in miles and in kilometers.,How far is it?  Give the distance in miles and in kilometers.,1,0,1,1
+candidate,test-hold,realtime,2,pause0,2,short,640,1432,I wanted to ask you about the weather in Tokyo.,I wanted to ask you about the weather in Tokyo.,1,0,1,1
+candidate,test-hold,realtime,3,pause1,2,short,640,1349,Can you look up the weather in New York tomorrow?,Can you look up the weather in New York tomorrow?,1,0,1,1
+candidate,test-hold,realtime,4,pause2,2,short,720,1329,I would like to change the color because it looks too dark.,I would like to change the color because it looks too dark.,1,0,1,1
+candidate,test-hold,realtime,5,pause3,2,short,640,1415,"Before we get started, I just want to check the dates.","Before we get started, I just want to check the dates.",1,0,1,0
+candidate,test-hold,realtime,6,pause4,2,short,560,1410,"Can you tell me, um, how much time we have?",Can you tell me how much time we have?,0,1,1,1
+candidate,test-hold,realtime,7,pause5,2,short,640,1433,"If the weather is good tomorrow, then we can walk to school.","If the weather is good tomorrow, then we can walk to school.",1,0,1,1
+candidate,test-hold,realtime,8,pause6,2,short,560,435,Please compare the two options and tell me which costs less.,Please compare the two options and tell me which costs less.,1,0,1,1
+candidate,test-hold,realtime,9,pause7,2,short,320,693,What time is it in Tokyo right now?,What time is it in Tokyo right now?,1,0,1,1
+candidate,test-hold,realtime,10,pause8,2,short,640,1445,How much does it cost? Please include the tax and shipping.,How much does it cost?  Please include the tax and shipping.,1,0,1,1
+candidate,test-hold,realtime,11,pause9,2,short,560,478,What is the capital of France? Answer in one word please.,What is the capital of France?  Answer in one word please.,1,0,1,1
+candidate,test-hold,realtime,12,pause10,2,short,640,826,Where should we meet? Compare the park and the indoor market.,Where should we meet compare the park an the indoor market?,0,1,1,1
+candidate,test-hold,realtime,13,pause11,2,short,320,482,How far is it? Give the distance in miles and in kilometers.,How far is it?  Give the distance in miles and in kilometers.,1,0,1,1
+candidate,test-hold,native,14,pause12,1,short,640,1310,Can you check kung the update is ready?,Can you check Kong?  The update is ready.,0,1,1,
+candidate,test-hold,native,15,pause13,1,short,560,439,Paki review ang last two files.,Paki Review Ang last two files.,1,0,1,
+candidate,test-hold,native,16,pause14,1,short,480,-1274,I need to finish this kasi the meeting starts soon.,I need to finish this Kashi.,0,5,0,
+candidate,test-hold,native,17,pause15,1,short,640,903,I want to compare yung two different prices.,I want to compare Yang two different prices.,0,1,1,
+candidate,test-hold,realtime,14,pause12,2,short,640,1385,Can you check kung the update is ready?,Can you check Kong?  The update is ready.,0,1,1,
+candidate,test-hold,realtime,15,pause13,2,short,560,483,Paki review ang last two files.,Paki Review Ang last two files.,1,0,1,
+candidate,test-hold,realtime,16,pause14,2,short,480,-1233,I need to finish this kasi the meeting starts soon.,I need to finish this Kashi.,0,5,0,
+candidate,test-hold,realtime,17,pause15,2,short,640,867,I want to compare yung two different prices.,I want to compare Yang two different prices,0,1,1,
+recheck,test-extra,native,10,pause12,1,short,640,1346,Can you check kung the update is ready?,Can you check Kong?  The update is ready.,0,1,1,
+recheck,test-extra,native,11,pause13,1,short,560,438,Paki review ang last two files.,Paki Review Ang last two files.,1,0,1,
+recheck,test-extra,native,12,pause14,1,short,480,419,I need to finish this kasi the meeting starts soon.,I need to finish this Kashi.  The meeting start soon.,0,2,0,
+recheck,test-extra,native,13,pause15,1,short,640,866,I want to compare yung two different prices.,I want to compare Yang two different prices.,0,1,1,
+recheck,test-extra,realtime,10,pause12,1,short,640,1350,Can you check kung the update is ready?,Can you check Kong?  The update is ready.,0,1,1,
+recheck,test-extra,realtime,11,pause13,1,short,560,463,Paki review ang last two files.,Paki Review Ang last two files.,1,0,1,
+recheck,test-extra,realtime,12,pause14,1,short,480,408,I need to finish this kasi the meeting starts soon.,I need to finish this Kashi.  The meeting start soon.,0,2,0,
+recheck,test-extra,realtime,13,pause15,1,short,640,871,I want to compare yung two different prices.,I want to compare Yang two different prices.,0,1,1,

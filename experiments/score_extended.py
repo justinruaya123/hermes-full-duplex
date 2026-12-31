@@ -7,10 +7,10 @@ import re
 import statistics
 from pathlib import Path
 
-from experiments.context_replay import LINES, PAUSES, PROJECT_LINES
+from experiments.context_replay import LINES, PAUSES, PROJECT_LINES, TAGLISH
 from experiments.load_replay import covered, series
 
-REFERENCE = LINES | PROJECT_LINES | {
+REFERENCE = LINES | PROJECT_LINES | TAGLISH | {
     **{name: f'{left} {right}' for name, (left, right, _) in PAUSES.items()},
     'code': 'Please check ASR and MLX.',
     'define': 'What does ASR stand for?',

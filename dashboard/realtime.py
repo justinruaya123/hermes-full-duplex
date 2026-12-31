@@ -160,7 +160,69 @@ def warm_imports(predictive=False):
                 load()
 
 
-async def phrase_reply(question, voice, resolve, preview=None):
+class EarlyReply:
+    """At most one private answer in flight. Only the committed request can claim it."""
+
+    def __init__(self):
+        self.task = self.question = self.final = self.claimed = None
+        self.attempts = 0
+
+    def begin(self):
+        self.discard()
+        self.attempts = 0
+
+    def discard(self):
+        # A request already sent may still finish. Do not kill a shared Heart
+        # renderer mid-frame, or surface errors for an abandoned hypothesis.
+        self.question = self.final = None
+
+    async def close(self):
+        self.discard()
+        if self.task and not self.task.done():
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+
+    def offer(self, packet, settings, voice, resolve):
+        text = packet.get("provisional")
+        if not packet.get("verified") or not text:
+            self.discard()
+            return
+        if (self.question or self.attempts >= 2 or (self.task and not self.task.done())
+                or len(text.split()) < 3 or len(text) > 4000
+                or "qwen" not in settings["model"].lower()):
+            return
+        self.question = api.Question(native=True, provider=settings["provider"], model=settings["model"],
+                                     messages=[*settings["messages"][-6:], dict(role="user", content=text)])
+        self.attempts += 1
+        question = self.question
+        self.task = asyncio.create_task(phrase_reply(
+            question, voice, resolve, private=lambda: self.question is question or self.claimed is question))
+        self.task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
+
+    def commit(self, text):
+        if self.question:
+            caption = self.question.messages[-1].content
+            if text == caption:
+                self.final = text
+                return
+        self.discard()
+
+    async def answer(self, question, voice, resolve, preview=None):
+        if self.final and self.question == question:
+            task = self.task
+            self.claimed = self.question
+            self.discard()
+            try:
+                return await task
+            except Exception:
+                pass  # Retry the confirmed request through the normal path.
+            finally:
+                self.claimed = None
+        self.discard()
+        return await phrase_reply(question, voice, resolve, preview)
+
+
+async def phrase_reply(question, voice, resolve, preview=None, *, private=None):
     """Prepare one clause privately while the provider finishes its JSON."""
     loop = asyncio.get_running_loop()
     audio = lead = None
@@ -172,7 +234,7 @@ async def phrase_reply(question, voice, resolve, preview=None):
     def prepare(text):
         nonlocal audio, lead
         with guard:
-            if closed:
+            if closed or (private and not private()):
                 return
             lead = text
             audio = asyncio.run_coroutine_threadsafe(voice.render(text), loop)
@@ -182,10 +244,10 @@ async def phrase_reply(question, voice, resolve, preview=None):
         text = reply.get("text", "")
         if audio and (text == lead or text.startswith(lead + " ")):
             # Only publish after the entire public answer passed validation.
-            if preview:
+            if preview and not private:
                 await preview(lead)
             wav = await asyncio.wrap_future(audio)
-            if isinstance(voice, HeartVoice) and text == lead:
+            if not private and isinstance(voice, HeartVoice) and text == lead:
                 voice.remember(lead, wav)
             reply["lead"] = {"text": lead, "audio": wav}
         return reply
@@ -235,6 +297,8 @@ async def active_session(ws):
     turn_id = None
     spelling = None
     cloud = remote = None
+    early = EarlyReply()
+    settings = draft_id = None
     pending = set()
     warming = None
     voice = MacVoice() if MAC_LIB.is_dir() else None
@@ -265,9 +329,16 @@ async def active_session(ws):
             corrected = spelling.correct(text)
             if corrected != text:
                 result["spelling"] = corrected
+        if settings and packet.id == draft_id:
+            if packet.end:
+                early.commit(result.get("text"))
+            else:
+                engine = api.lookup(packet.id).engine
+                early.offer(dict(result, provisional=engine.provisional), settings, voice, resolve)
         return result
 
     async def dispatch(action, data, index):
+        nonlocal settings, draft_id
         nonlocal turn_id, warming, voice, playback, spelling, cloud, remote
         if action == "recognition.check" and data == {"profile": "default"} and playback is None:
             return await titan.check(await asyncio.to_thread(ready))
@@ -319,6 +390,11 @@ async def active_session(ws):
                 cloud.scope = data.get("scope")
             result = await api.start_turn(request, cloud, remote)
             turn_id = result["id"]
+            early.begin()
+            settings = data.get("early") if expected == "nemotron" and playback == "heart" else None
+            draft_id = turn_id if settings else None
+            if settings:
+                api.lookup(turn_id).engine.drafting = True
             spelling = (pronunciation.Spellings(request.terms, english_phones, request.phrases,
                                                   request.corrections if request.asr == "nemotron" else ())
                         if not cloud and request.terms and english_phones else None)
@@ -331,6 +407,8 @@ async def active_session(ws):
                         async def preview(text):
                             await ws.send(json.dumps({"id": index, "preview": text}))
 
+                        if draft_id and data.get("turn") == draft_id:
+                            return await early.answer(question, voice, resolve, preview)
                         return await phrase_reply(question, voice, resolve, preview)
                     except Exception:
                         resolve.cache_clear()
@@ -351,6 +429,7 @@ async def active_session(ws):
 
     async def release():
         nonlocal turn_id
+        early.discard()
         turn = api.turns.get(turn_id)
         turn_id = None
         if turn:
@@ -397,6 +476,7 @@ async def active_session(ws):
         if decoding:
             await asyncio.gather(decoding, return_exceptions=True)
         await release()
+        await early.close()
         if remote:
             await remote.close()
         if cloud:

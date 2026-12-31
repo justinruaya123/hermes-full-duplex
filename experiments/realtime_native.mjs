@@ -15,7 +15,7 @@ const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]()
 const next=async()=>JSON.parse((await lines.next()).value)
 const {key,port,model,provider,stops,probe,wait}=await next()
 const ctx={files:{readText:async()=>({ok:true,text:JSON.stringify({key,port})})},rest:async()=>{throw Error('REST disabled')}}
-const prefs={titanHints:probe?.hints,asr:probe?.asr || 'nemotron',voice:'heart',talker:JSON.stringify([provider,model]),native:true,hints:true,predictive:true}
+const prefs={taglish:process.env.DUPLEX_TAGLISH==='1',earlyReply:!!probe && process.env.DUPLEX_EARLY_REPLY==='1',titanHints:probe?.hints,asr:probe?.asr || 'nemotron',voice:'heart',talker:JSON.stringify([provider,model]),native:true,hints:true,predictive:true}
 const app=session(ctx),owner=app.owner=snapshot()
 const now=()=>performance.now()
 let spoken,answered

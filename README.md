@@ -45,9 +45,11 @@ The plugin uses the addressed Desktop composer. Hermes can steer or queue a mess
 
 [Test a live call during background work and rate each turn](docs/live-check.html). The sheet runs locally in a browser.
 
-Nemotron processes a packet every 160 ms during steady speech and decodes the verified opening immediately. Provisional words can change. Only a final turn can reach Hermes. In **Settings → Plugins → Full Duplex**, two optional controls leave the composer unchanged.
+Nemotron processes a packet every 160 ms during steady speech and decodes the verified opening immediately. Provisional words can change. Only a final turn can enter chat or start work. Configure these options in **Settings → Plugins → Full Duplex**.
 
 - **Use semantic turn detection** is on by default for Nemotron when the local Smart Turn checkpoint is installed. With Voice ID enabled, local listening can finish after 320 ms of quiet. An incomplete comparison gets at least 768 ms, and an unresolved hold gets 1,280 ms. Other paths retain the 448 ms and 1,280 ms waits. Resuming speech invalidates the old decision. Turning this off gives a fixed 704 ms pause. Installations without the model retain the optional caption-based **Adjust pause length to the sentence** setting.
+- **Help with Taglish spelling** applies a small local spelling pass to mixed captions and gives ambiguous Filipino connectors more time. Nemotron still uses English recognition. Leave this off for English-only use.
+- **Prepare answers during pauses** is opt-in for local Nemotron with Voice ID, semantic turns, Qwen and Kokoro Heart. This sends provisional words and recent chat context to your configured talker and can add up to two paid requests per turn. The voice waits for the verified final request. [Results, costs and limitations](docs/DUPLEX_BENCH.md#p53d-and-p53e).
 - **Pause after inactivity** requires Voice ID. The mic and local speech checks stay active. Say “Hey Hermes” followed by your request to resume. End Live to close the mic.
 
 **First words** in Voice timings measures detected onset to the first streaming caption for routed turns that have one. A final-only transcript has no first-words sample. Endpoint and ASR tail measure the quiet wait and final decoding separately.

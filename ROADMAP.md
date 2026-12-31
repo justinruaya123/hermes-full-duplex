@@ -42,6 +42,8 @@
 | P5.3a | [Semantic endpoint timing](docs/DUPLEX_BENCH.md#p52z-and-p53a) with a shared silence budget, a clean-release check and eight continuation probes. | Validate real English and Taglish pauses, echo and long hesitations before shortening more waits. |
 | P5.3b | [Recheck qualified questions and hold incomplete comparisons](docs/DUPLEX_BENCH.md#p53b-and-p53c) on both voice transports. | Extend the pause test to spontaneous Taglish, repairs and unfamiliar speakers. |
 | P5.3c | [Prepare the first useful answer earlier](docs/DUPLEX_BENCH.md#p53b-and-p53c) and reuse short validated Heart audio within one call. | Listen for natural clause boundaries on speakers and measure time to audible speech. |
+| P5.3d | [Opt-in local Taglish spelling and longer holds after Filipino connectors](docs/DUPLEX_BENCH.md#p53d-and-p53e). | Qualify spontaneous Taglish on more than one speaker. Measure names, negation and English false corrections. |
+| P5.3e | [Opt-in early Qwen replies](docs/DUPLEX_BENCH.md#p53d-and-p53e) with silent Heart preparation and exact final-request matching. | Reduce discarded provider calls and long answers. Measure first audible speech and interruptions on the Mac speakers. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

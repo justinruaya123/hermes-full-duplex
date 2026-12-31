@@ -915,6 +915,55 @@ Generate inputs with this revision. Use the same harness on each build, copying 
 "$HERMES_PYTHON" -m experiments.score_history base-pauses.jsonl candidate-pauses.jsonl pauses.csv --pcm "$PCM"
 ```
 
+### P5.3d and P5.3e
+
+**First answer audio.** Both clients reached a median under one second with early replies enabled. In each client six of nine matched turns crossed that line. Slow replies still took up to 1.33 seconds. [Turn records](p53de-answers.csv) include the warmups, transitions and the full answers. [Job receipts](p53de-jobs.csv) identify each independent, tool-free Hermes subagent by run and job number.
+
+| Client and event | Baseline median | Revised median | Paired change | Baseline max | Revised max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop first caption | 731 | 727 | −2 | 741 | 735 |
+| Desktop final transcript | 447 | 438 | −6 | 692 | 667 |
+| Desktop first content token | 742 | 515 | −204 | 934 | 964 |
+| Desktop first answer audio | 1,100 | 857 | −177 | 1,342 | 1,325 |
+| Realtime first caption | 746 | 730 | +2 | 779 | 791 |
+| Realtime final transcript | 495 | 489 | −6 | 653 | 627 |
+| Realtime first content token | 778 | 506 | −255 | 899 | 927 |
+| Realtime first answer audio | 1,177 | 841 | −297 | 1,425 | 1,219 |
+
+Measurements are in ms. First caption starts at speech onset. All other clocks start at the last active 10 ms input frame, RMS ≥ 100. Paired change is the median of per-prompt differences. Native uses the first validated 24 kHz WAV at the muted playback callback. Realtime uses the first answer PCM at the client. Neither includes a backchannel as an answer or the physical speaker delay. Private token time can precede commitment. Published audio must follow it.
+
+**Method.** Compare `2a475f5` and this change on the same M2 MacBook Air with 16 GiB, using the same synthetic Samantha PCM, synthetic Voice ID reference, local Nemotron INT8, Smart Turn, Qwen4-35B-A3B and Kokoro Heart. Use the [P5.2w schedule](#reproducing-p52v1-through-p52w) with the candidate switches below. Each session starts with a banana warmup. Both clients and both builds must have continuous load for the full trial. An arithmetic turn and the final repeated banana crossed worker boundaries. This leaves nine common prompts, 18 transcripts per revision, all exact after normalization. The workload ran alongside the voice stack in real Hermes lifecycle jobs using GPT-6.2 Sol. This is a synthetic controller and loopback test, not a live microphone, room echo or acoustic playback measurement.
+
+**Cost and limits.** The pause detector retained its original commit authority. Using ordinary partials for drafts missed final syllables. Privately flushing a copy of the local decoder gave the talker more time. Across all 24 candidate trials, including warmups and transitions, 39 provisional requests led to 20 reused answers and four ordinary replies. That is 43 talker requests versus 24 normally. Reuse requires exact matching, even for a capitalization change. The option stays off by default. Previous requests can incur charges after speech resumes. Qwen retained both temperature conversions, but its Realtime ice explanation said floating ice displaces more weight than its own. At equilibrium those weights are equal. Transcript accuracy does not establish factual parity.
+
+**Taglish.** [Word-level comparison](p53de-taglish.csv) uses 12 development prompts, four additional mixed prompts and eight English controls on each transport. The English synthetic voice reads the mixed spellings. Production decoding remains English. A local multilingual Whisper Large v3 Turbo pass took about a second per warm clip in an exploratory run. A small decoder bonus for common Filipino words barely changed the hypotheses. Neither was added to the default path. The optional spelling pass uses adjacent Filipino markers and guarded word boundaries. It makes no language-model call.
+
+| Matched mixed speech | Word edits / words before → after | Word error rate before → after | Exact turns before → after | Median first caption before → after |
+| --- | --- | --- | --- | --- |
+| Native, 16 turns | 43 → 35 / 108 | 39.8% → 32.4% | 1 → 4 | 727.5 → 726 ms |
+| Realtime, 14 turns | 33 → 27 / 93 | 35.5% → 29.0% | 2 → 4 | 763.5 → 773 ms |
+
+Require continuous job coverage on both revisions of each client. Realtime mix8 and mix11 crossed worker boundaries. All 16 English controls remained exact. Across the 30 matched mixed turns, errors fell from 76 to 62 over 201 reference words. Only eight entire turns matched. “Ilang minutes” and “Paki review ang last commit ko” improved, but “salamat” was still “Salem ot.” On the four additional mixed prompts, native gained one exact turn and Realtime gained none. Most gains are on familiar forms. The pass cannot reliably recover missing speech, names or negation. Spontaneous bilingual speech still needs testing.
+
+**Pauses.** [Continuation records](p53de-pauses.csv) retain both the initial mixed-language failures and the rechecks. The baseline for the twelve English pauses comes from the preceding P5.3b/c candidate on this Mac. It used the same clips and workload. The four additional mixed pauses have no historical baseline. The candidate initially committed after “I need to finish this” before “kasi” was visible. The final recognizer spelled it “Kashi.” Both clients lost the continuation. The revised mixed-mode hold gives demonstratives and plausible connector sounds at least 768 ms of silence. This change can slow an intentional stop after a name or demonstrative. It did not apply to any scored English answer endpoint.
+
+All 24 English clips retained the continuation at 320–720 ms gaps. Nineteen were word-exact on each revision. One baseline trial crossed a worker transition. All eight mixed rechecks retained the second clause and committed after speech ended. Six had the exact suffix. Both clients wrote “the meeting start soon” for “the meeting starts soon.” The worst mixed recheck waited 1.35 seconds after speech, a real cost of a conservative hold. These probes do not establish a general cutoff rate.
+
+**Replay.** Generate a fresh clip folder once with `experiments.context_replay generate`. Use the same synthetic inputs on both builds. Both switches below are opt-in. Enabling early replies also permits provisional calls during the silent pause checks. Unset both switches on the baseline. Only copy the new clip definitions and choices into an old benchmark driver.
+
+```sh
+export DUPLEX_TAGLISH=1 DUPLEX_EARLY_REPLY=1
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" \
+  --asr nemotron --answers --series --cases banana week ocean math sky preference boil change ice shorten season banana > answers.jsonl
+"$HERMES_PYTHON" -m experiments.response_replay answers.jsonl "$PCM" answers.csv
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" \
+  --asr nemotron --series --cases banana pause{0..15} > holds.jsonl
+DUPLEX_EARLY_REPLY=0 "$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" \
+  --asr nemotron --series --cases banana mix{0..15} > mix.jsonl
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" \
+  --asr nemotron --series --cases banana mix{16..23} pause{12..15} > extra.jsonl
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

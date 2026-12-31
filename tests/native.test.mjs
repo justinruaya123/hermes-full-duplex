@@ -688,6 +688,7 @@ test('P5 the adaptive pause gives an unfinished sentence time but never executes
   const {Detector,quietFrames}=Function(source+'\nreturn {Detector,quietFrames}')()
   assert.equal(quietFrames('What is the capital of Japan?'),14)
   assert.equal(quietFrames('I want to compare the cost of'),40)
+  assert.equal(quietFrames('Can you check kung'),40)
   assert.equal(quietFrames('Compare the two cities and...'),40)
   assert.equal(quietFrames('Wait, make it shorter.'),14)
   assert.equal(quietFrames(''),22)

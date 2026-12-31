@@ -746,6 +746,7 @@ class TurnDetector:
         self.audio = bytearray()
         self.tail = b""
         self.score = score
+        self.taglish = False
         self.quiet = 0
         self.complete = None
         self.resuming = self.rechecked = self.confirmed = False
@@ -759,7 +760,7 @@ class TurnDetector:
             return max(40, self.quiet + 3)
         if re.search(
                 r"(?i)(?:\b(?:and|or|but|because|then|if|with|about|of|a|an|the|to|in|on|for|could|"
-                r"would|should|plus|uh|um|yung|kasi|pero)\b[,.… ]*|…|\.\.\.)$", text.strip()):
+                r"would|should|plus|uh|um|yung|kasi|pero|ang|ng|sa|kung|tapos|dahil|para|at saka)\b[,.… ]*|…|\.\.\.)$", text.strip()):
             return 40
         # A comparison can still be missing its second operand even
         # when the final conjunction has not appeared in the caption.
@@ -790,6 +791,12 @@ class TurnDetector:
                     self.confirmed = True
         if not self.complete:
             return 40
+        # A demonstrative may precede a delayed connector. English ASR
+        # can also spell kasi, kung and yung as names. Wait one more
+        # decoder window without rewriting a possible proper noun.
+        if self.taglish and re.search(
+                r"(?i)\b(?:this|that|these|those|kashi|kong|yang|young|yong)[,.?! ]*$", text):
+            return 24
         if self.confirmed:
             return 14
         # A marginal release can precede a connector that has not reached
@@ -920,6 +927,10 @@ class Nemotron:
         self.decode_ms = None
         self.playback = False
         self.short_stop = None
+        self.taglish = False
+        self.drafting = False
+        self.provisional = None
+        self.snapshots = 0
 
     async def open(self):
         self.reference = load_voice()
@@ -971,6 +982,12 @@ class Nemotron:
             self.decode_ms = round((monotonic() - start) * 1000)
         if end and Nemotron.idle is None:
             Nemotron.idle, self.process = proc, None
+        if self.taglish:
+            if __package__:
+                from .pronunciation import taglish
+            else:
+                from pronunciation import taglish
+            return taglish(reply)
         return reply
 
     async def feed(self, data, end):
@@ -1017,10 +1034,29 @@ class Nemotron:
                     and text and self.pause.get("complete") is not None):
                 self.pause["target"] = await asyncio.to_thread(self.detector.deadline, text)
                 self.pause["complete"] = self.detector.complete
+            if self.drafting and self.reference and not self.playback:
+                await self.snapshot(data, text)
             if self.predictor:
                 self.predictor.read(self.pause)
             return text
         return await self.decode(data, end)
+
+    async def snapshot(self, data, text):
+        # Energy can schedule private work only. Never alter the VAD, the
+        # caption, the endpoint or the real decoder's next packet.
+        import numpy as np
+
+        tail = np.frombuffer(data[-2048:], dtype="<i2").astype(np.float32)
+        if (not self.pause["quiet"] or self.detector.resuming
+                or not len(tail) or np.mean(tail ** 2) > 160 ** 2):
+            self.provisional = None
+        elif self.provisional is None and self.snapshots < 2 and len(text.split()) >= 2:
+            self.snapshots += 1
+            self.can_reset = False
+            self.process.stdin.write(struct.pack(">I?", 0x40000000, False))
+            await self.process.stdin.drain()
+            self.provisional = json.loads(await asyncio.wait_for(self.process.stdout.readline(), 20))
+            self.can_reset = True
 
     async def close(self):
         self.predictor = None
@@ -1214,6 +1250,7 @@ class Start(BaseModel):
     playback: bool = False
     semantic: bool = False
     predictive: bool = False
+    taglish: bool = False
     asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron",
                  "titan-nemotron", "titan-unified", "titan-eou", "titan-whisper"]
     terms: list[str] = Field(default_factory=list, max_length=12)
@@ -1288,6 +1325,7 @@ async def start_turn(request, cloud=None, remote=None):
         if remote and remote.share_hints:
             turn.engine.hints = titan_hints(request)
         if request.asr == "nemotron":
+            turn.engine.taglish = request.taglish
             pairs = acoustic_phrases(request.terms, request.phrases)
             names = acoustic_names(request.terms, request.spelled) + pairs
             if names:
@@ -1299,6 +1337,7 @@ async def start_turn(request, cloud=None, remote=None):
         if request.semantic and gated:
             try:
                 turn.engine.detector = TurnDetector(await asyncio.to_thread(turn_model))
+                turn.engine.detector.taglish = request.asr == "nemotron" and request.taglish
             except Exception:
                 raise HTTPException(503, "Smart Turn unavailable. Check the local model.") from None
         if request.predictive:
@@ -1596,7 +1635,9 @@ def talk(question, prepare=None, resolve=None):
                 'For "make it shorter", use fewer words '
                 'than before, usually under six. Match their tone. Answer questions directly. '
                 'For a clarification, explain the unclear part. Apply corrections directly. '
-                'Acknowledge preferences in your own words, naming what changed. Skip filler.'
+                'Acknowledge preferences in your own words, naming what changed. Skip filler. '
+                'Use the fewest words that convey the answer accurately. Avoid repeating '
+                'the question. When asked for a short answer, aim for eight words or fewer.'
             )
         if structured:
             system["content"] += (

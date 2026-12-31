@@ -200,7 +200,7 @@ const STREAM_FRAMES=5
 function quietFrames(caption='') {
   const words=caption.trim()
   if (!words) return 22
-  if (/\b(and|or|but|because|if|with|about|of|the|to|uh|um|yung|kasi|pero|at)[,.… ]*$/i.test(words)) return 40
+  if (/\b(and|or|but|because|if|with|about|of|the|to|uh|um|yung|kasi|pero|ang|ng|sa|kung|tapos|dahil|para|at saka|at)[,.… ]*$/i.test(words)) return 40
   if (/[?]$/.test(words) || /^(?:(?:wait|please)[, ]+)?(?:hold on|stop talking|make it shorter|one second)[.!]*$/i.test(words)) return 14
   return 22
 }
@@ -944,7 +944,12 @@ class Voice {
         try {
           const predict=this.prefs.predictive && !this.idle && !turn.echo && !turn.retried &&
             !this.player && Date.now() >= (this.echoUntil || 0)
+          const early=this.prefs.earlyReply && this.prefs.asr==='nemotron' && this.prefs.voice==='heart' &&
+            this.desk && this.live && !turn.preview && !this.idle && !this.player && !this.interrupted &&
+            !this.desk.context(this.owner) && !this.pendingNotice()
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
+            ...(this.prefs.asr==='nemotron' && this.prefs.taglish ? {taglish:true} : {}),
+            ...(early ? {early:{provider:this.prefs.provider,model:this.prefs.model,messages:this.history.slice(-6)}} : {}),
             ...(this.prefs.asr==='deepgram' ? {scope:this.owner.key} : {}),
             ...((this.prefs.asr==='nemotron' || titanModels.has(this.prefs.asr)) && terms.length && this.phrases ? {phrases:this.phrases} : {}),
             ...((this.prefs.asr==='nemotron' || shareTitan(this.prefs)) && this.spelled && terms.length ? {spelled:this.spelled} : {}),
@@ -1040,9 +1045,9 @@ class Voice {
     }
     if (!data.text?.trim()) { this.show({state:'Listening'}); this.notice(); return }
     const text=this.gated && this.prefs.hints ? repairEdit(data.text.trim(),this.history,turn.edit) : data.text.trim()
-    this.answer(text,turn.rev,turn.endpoint,raw,turn.target)
+    this.answer(text,turn.rev,turn.endpoint,raw,turn.target,turn.id)
   }
-  async answer(text, revision, endpoint, raw=text, target) {
+  async answer(text, revision, endpoint, raw=text, target, turn) {
     if (!this.current(revision)) return
     if (this.idle) {
       const addressed=text.match(/^(?:(?:hey|hi|okay|ok)[, ]+)?hermes\b[,.:!? -]*(.*)$/i)
@@ -1147,7 +1152,7 @@ class Voice {
       const phrases = native && this.live && (this.prefs.voice==='heart' || this.prefs.output && this.prefs.voice==='mac') &&
         /qwen/i.test(model) && !this.pendingNotice()
       const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate,native:!!native,
-        ...(phrases ? {phrases:true} : {})},line=>{
+        ...(phrases ? {phrases:true,...(this.prefs.earlyReply ? {turn} : {})} : {})},line=>{
           if (!phrases || !this.current(revision) || needsContext(line)) return
           cue?.cancel()
           this.preview(text,line)
@@ -1804,6 +1809,12 @@ function Settings({ctx, app}) {
     titanModels.has(prefs.asr) && prefs.asr!=='titan-whisper' && prefs.hints &&
       h('label',null,h('input',{type:'checkbox',checked:prefs.titanHints===true,
         onChange:e=>save('titanHints',e.target.checked)}),' Share up to eight project names and phrases with SCL-Titan'),
+    prefs.asr==='nemotron' && h('label',null,h('input',{type:'checkbox',
+      checked:prefs.taglish===true,onChange:e=>save('taglish',e.target.checked)}),
+      ' Help with Taglish spelling · experimental, English speech model'),
+    prefs.asr==='nemotron' && prefs.voice==='heart' && h('label',null,h('input',{type:'checkbox',
+      checked:prefs.earlyReply===true,onChange:e=>save('earlyReply',e.target.checked)}),
+      ' Prepare answers during pauses · sends provisional speech text to Qwen and may cost extra'),
     prefs.asr === 'deepgram' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.cloudHints===true,onChange:e=>save('cloudHints',e.target.checked)}),
       ' Send up to 12 recent project terms to Deepgram'),

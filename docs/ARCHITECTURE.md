@@ -92,6 +92,9 @@ flowchart TD
     Duck -->|Still quiet| Short["Check final speech-only stop"]
     Short -->|Stop| Quiet
     Short -->|Other sound| Continue
+    ASR -.->|R61 · optional local Taglish spelling| Partial
+    ASR -.->|Verified pause and opt-in| Draft["Private Nemotron snapshot and Qwen draft"]
+    Draft -.->|Exact final request required| Match["Reuse validated first phrase or answer normally"]
     ASR -.->|Nemotron text| Names
     Names -.->|Optional supported spelling| Partial
     Window["Choose the next Nemotron window from decoder time per second of audio"] -.-> ASR
@@ -439,6 +442,9 @@ flowchart LR
     N -.->|R60 · protect unfinished comparisons and check qualifiers| G
     Align --> N["Default local Nemotron INT8 · render on new tokens or final"]
     G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
+    N -.->|R61 · opted in| Draft["Private decoder copy and talker"]
+    Draft -.->|Discard on resumption or mismatch| Check["Compare committed request before delivery"]
+    P --> Check
     N --> P["Local project spelling"]
     B -.->|Selected chat| Words["Rank confirmed terms within this owner"]
     V -.->|Pinned terms and completed exchanges| Words
@@ -538,6 +544,12 @@ A comparison that may still be missing the second option gets at least 24 quiet 
 For Qwen, ask for the answer with units and essential qualifications first. A sentence-ending token can start a private Heart render before the JSON string closes. A comma, semicolon or colon after five words can also begin a render when the next clause appears. Keep the final validation gate, the exact prefix check and a single speaker. A draft, routing marker or truncated reply never authorizes playback.
 
 A local Heart connection can retain up to eight validated complete utterances in memory. Each key uses the exact text including punctuation, up to 48 characters. Each encoded clip is at most 192 KiB. Evict the oldest entry first and clear on close. The talker still answers every request from the current chat. Reuse saves synthesis only. No past user audio, partial reply, task state or conversational decision enters this cache.
+
+**R61 · P5.3d and P5.3e, D9 and D11.** Keep Nemotron INT8 and the existing floor rules. Extend incomplete endings to cover Filipino connectors. An optional spelling pass on local partial and final text separates a few merged English verbs and Filipino particles and repairs common question forms. In mixed mode, hold a possible trailing demonstrative or a connector heard as a name for at least 24 quiet frames. Leave the actual name intact. Preserve the English model label. This does not provide general Filipino decoding.
+
+Keep early replies off until the operator allows provisional text to go to the configured Qwen provider. In a verified local turn, a quiet VAD frame and low energy in the last 64 ms can trigger private inference. The worker copies mutable stream state, including the attention, convolution and mel history buffers and the acoustic bias cursor. It flushes that copy only. The original stream keeps receiving audio. Never show the speculative text. Draft preparation cannot shorten the silence deadline.
+
+Allow at most two snapshots and two provisional provider requests per turn, one pending draft at a time. Resumption revokes reuse. A request already sent can still complete and incur cost. Private Heart audio cannot enter the call cache or a playback queue. On commitment require the identical final transcript, model, provider, history and task context. Desktop also checks the owning turn ID. A missed or failed draft uses the ordinary committed path. Only that path may publish audio or hand off work. [Synthetic evidence and limitations](DUPLEX_BENCH.md#p53d-and-p53e).
 
 ## Freefall
 
