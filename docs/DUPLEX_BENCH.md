@@ -635,6 +635,46 @@ Use the same harness in each checkout, preserving its own `dashboard` and `deskt
 "$HERMES_PYTHON" -m experiments.score_history baseline.jsonl candidate.jsonl paired.csv
 ```
 
+### P5.2s and P5.2t
+
+**Result.** Keep the 80 ms scheduling for both first captions and near-complete pauses. On the matched short requests, the selected Realtime version saved 36 ms to first caption and 26 ms to commit at the paired median. Native stayed within 3 ms of baseline at the paired median. Both preserved the words in every post-warm-up owner trial. The listener found an additional native opportunity. Realtime cue counts held steady.
+
+**Scope.** On the same Mac, replay one set of paced synthetic clips against `d1c9d99` and the candidate. Use the P5.2q history, local Nemotron INT8, temporary Samantha enrollment, Smart Turn and the predictive listener. Native uses the Desktop controller with simulated devices and the real local helper. Realtime uses a loopback WebSocket with 40 ms appends. Each path has one warm-up, 20 short trials, four long passages and one different-speaker check. The two subsequent runs change only Realtime endpoint scheduling. All ten [GPT-6.2 Sol children](p52st-jobs.csv) completed their text-only test plans across 156 trials. A pair counts as matched only if the worker was running at every recorded event in both clips. Keep handoffs in the CSVs.
+
+**First comparison.** [Matched timings and text](p52st-trials.csv) use milliseconds from clip start, including leading silence. Paired changes take the median of individual differences. Commit measures the transcript reaching the client. The probes suppress the talker answer and play no sound. They do not measure mic pickup, naturalness or time to hear an answer.
+
+| Path | Matched short | Exact before → after | Word edits | First caption medians | Paired change | Commit medians | Paired change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 20 | 19 → 19 | 2 → 2 | 1067.5 → 1065 | +3 | 2532 → 2536.5 | +1 |
+| Realtime | 18 | 16 → 16 | 3 → 3 | 1042 → 992 | −38.5 | 2771 → 2785 | +3 |
+
+All 48 post-warm-up owner transcripts kept the same words. The short Realtime trials `mixed` and `edit` crossed a worker transition in one run each. The residual short errors were “bookshelf” for “book shelf” on both paths and “beads” for “beats” on Realtime.
+
+**Where time went.** Early 80 ms feeds after verification advanced the first caption in all 18 matched Realtime pairs by 2–107 ms. The median start of the feed that produced it moved from 1001 to 951 ms. Processing that feed took 44 and 42 ms respectively. A separate 1,000-iteration CPU probe measured 0.080 ms median and 0.098 ms p95 for the Realtime framing and conversion of 160 ms, excluding sockets and inference.
+
+Commits changed by −50 to +161 ms. On the Redis question, the last regular feed began at 2562 instead of 2441 ms, even though the final flush fell from 84 to 50 ms. The first feed also moved from 42 to 0 ms. The continuous client can carry audio queued during the previous flush into the next turn. Its 160 ms decoder boundaries need not line up with clip starts. The trace localizes much of this spike to the timing of the endpoint feed. It does not establish a cause for every historical outlier.
+
+**Endpoint experiments.** After a Smart Turn verdict, [checking the exact remaining silence](p52st-release.csv) saved 98 ms at median commit over 19 matched short pairs. It also shifted later feeds off the client packet grid. One first caption slipped 345 ms, “beats” improved and “putting up” became “potting up.” We rejected this variant.
+
+**Selected version.** [Pauses rechecked on the 80 ms grid](p52st-aligned.csv) retained all 24 post-warm-up Realtime transcripts after word normalization. The 19 matched short pairs stayed at 17 exact and three word edits. First caption medians went from 1042 to 995 ms, with a paired median of −36 ms and a range of −130 to +30 ms. Commit medians went from 2732 to 2724 ms, with a paired median of −26 ms and a range of −135 to +61 ms. The Redis question committed 5 ms later. Across the same 18 short pairs shared with the first comparison the paired changes were −33.5 and −17 ms. These small samples show remaining jitter. They cannot establish a production tail bound.
+
+The final build uses the native path from the first comparison and the aligned Realtime scheduler. Realtime emitted on 2 of 3 matched long turns in both versions and 3 of 4 with the handoff included. The baseline `edit` trial and aligned `longer` trial crossed handoffs. In each Realtime-only CSV, `candidate` is that experiment and `base` reuses the original baseline. The job log identifies the exact-frame experiment as `release` and the selected version as `aligned`.
+
+**Predictive listening.** In the first comparison the native client emitted cached acknowledgment audio on 1 → 2 of 3 matched long turns. Realtime emitted on 3 → 3 of 4. Including the native handoff gives 2 → 3 of 4. Neither path emitted on short requests or accepted the other speaker. Counts represent audio events, with playback muted.
+
+[Listener-only replay](p52st-listener.csv) used identical scored frames grouped into 160 ms packets. A long passage with at least one opportunity counts once. Development went from 8 to 11 of 24, the prior holdout from 3 to 4 of 12, and six new sentences across three voices from 5 to 6 of 18. All 42 short controls stayed quiet. The new set gained two opportunities and withdrew one when predicted continuation dropped. Two development opportunities were within a second of clip end, including one newly admitted. These are timing candidates. Human judgment of placement is still open.
+
+#### Reproducing the timing and listener checks
+
+Use the history setup above with the same instrumented experiments on both revisions. The listener replay accepts a separate empty folder per split. Compare the first hit per voice and sentence on identical saved scores. Use `--held` or omit the split flag for the earlier sets.
+
+```sh
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" --asr nemotron --series --history --cases banana name colleague project weather context pair money garden negative tech topic letters spoken code define walk terms mixed edit othercase banana longer money garden other > "$RESULT"
+"$HERMES_PYTHON" -m experiments.score_history baseline.jsonl candidate.jsonl paired.csv
+"$HERMES_PYTHON" -m experiments.cue_replay .review/new-listener --fresh > .review/listener.jsonl
+"$HERMES_PYTHON" -m experiments.realtime_overhead
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

@@ -11,7 +11,11 @@ from experiments.score_extended import REFERENCE, summarize
 
 def compare(before, after):
     groups = []
+    trace = {}
     for revision, events in [('base', before), ('candidate', after)]:
+        for e in events:
+            if e['event'] == 'timing':
+                trace[revision, e['mode'], e['trial']] = e['value']
         jobs = {e['job'] for e in events if e['event'] == 'result' and e['calls'] and e['chars']}
         rows = [dict(revision=revision, **r) for r in summarize(events)]
         if not rows or any(r['job'] not in jobs for r in rows):
@@ -28,6 +32,10 @@ def compare(before, after):
             row['reference'] = '(reject)' if control else REFERENCE[row['clip']]
             row['edits'] = None if control else score(row['reference'], row['transcript'], [])[0]
             row['matched'] = int(a['bucket'] == b['bucket'] == 'short')
+            row['matched_long'] = int(a['bucket'] == b['bucket'] == 'long')
+            timing = trace.get((row['revision'], row['mode'], row['trial']), {})
+            for key in ('first_feed', 'verified', 'partial_feed', 'partial_work', 'last_feed', 'flush', 'longest'):
+                row[key] = timing.get(key)
     return groups[0] + groups[1]
 
 
@@ -40,6 +48,10 @@ def report(rows):
                 raise ValueError('Missing caption or commit in matched trial')
             print(mode, group[0]['revision'], len(group), 'exact', sum(r['exact'] for r in group),
                   'edits', sum(r['edits'] for r in group))
+        for rev in ('base', 'candidate'):
+            long = [r for r in rows if r['mode'] == mode and r['revision'] == rev and r['matched_long']]
+            if long:
+                print(mode, rev, 'long turns with a cue', sum(bool(r['cues']) for r in long), 'of', len(long))
         for key in ('first_ms', 'commit_ms'):
             changes = [b[key] - a[key] for a, b in zip(before, after, strict=True)]
             print(key, median(r[key] for r in before), median(r[key] for r in after),

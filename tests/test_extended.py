@@ -117,3 +117,29 @@ class ExtendedTests(unittest.TestCase):
         for invalid in (b[1:], b[:-2]):
             with self.assertRaises(ValueError):
                 compare(a, invalid)
+
+    def test_realtime_probe_separates_packet_phase_and_decode_and_flush(self):
+        from experiments.context_replay import feed_timing
+
+        frames = [(80, 83, False, False, False), (240, 263, True, False, False),
+                  (400, 437, True, True, False), (560, 562, True, True, False),
+                  (562, 615, False, False, True)]
+        self.assertEqual(feed_timing(frames), dict(first_feed=80, verified=263, partial_feed=400,
+                         partial_work=37, last_feed=560, flush=53, longest=37))
+        self.assertIsNone(feed_timing(frames[:1])['verified'])
+
+    def test_paired_history_preserves_continuous_long_turn_cues_and_stage_times(self):
+        from experiments.score_history import compare
+
+        def run(state):
+            row = dict(mode='realtime', label='tech', trial=2, job=1, worker='RUNNING')
+            return [dict(row, event='trial'), dict(row, event='partial', ms=1050),
+                    dict(row, event='notice', ms=6100), dict(row, event='committed', ms=9750, value='Hi'),
+                    dict(row, event='timing', worker=state, value={'partial_feed': 1000, 'flush': 40}),
+                    dict(event='result', job=1, calls=1, chars=200)]
+
+        before, after = compare(run('RUNNING'), run('RUNNING'))
+        self.assertEqual((after['matched_long'], after['matched'], after['cues']), (1, 0, 1))
+        self.assertEqual((after['partial_feed'], after['flush']), (1000, 40))
+        a, b = compare(run('SUCCEEDED'), run('RUNNING'))
+        self.assertFalse(a['matched_long'] or b['matched_long'])

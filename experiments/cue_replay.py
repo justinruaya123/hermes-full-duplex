@@ -27,13 +27,28 @@ HELD = [
 ]
 
 
-def main(folder, held):
+FRESH = [
+    "The first part of the recording was clear but as soon as the train pulled into the station it got much harder to hear the person sitting across from me.",
+    "We are going to visit my grandparents on Sunday and I promised to bring some of the bread we made together the last time they were here.",
+    "I expected the second chart to look different because the team changed the way it counted the days when no one had opened the application.",
+    "Every summer the family next door takes care of our plants and we look after their dog while they spend a few weeks with their cousins in the mountains.",
+    "What I wanted to know before we moved on to the next exercise was whether it would make a difference if we changed the order of the two steps.",
+    "I found the original notebook yesterday and it turns out we had already written down the answer on the page just before the one we were looking at.",
+]
+CONTROLS = ["Stop talking.", "No, just the first one.", "What color is it?",
+            "Can you repeat that?", "Give me the answer in one sentence.",
+            "Is the second version of the report ready for me to read yet?"]
+
+
+def main(folder, held, fresh=False):
     folder.mkdir(parents=True, exist_ok=True)
     voices = ('Moira', 'Rishi', 'Tessa') if held else ('Samantha', 'Daniel', 'Karen')
     lines = HELD if held else LONG
+    if fresh:
+        voices, lines = ('Samantha', 'Daniel', 'Moira'), FRESH
     for voice in voices:
-        for idx, line in enumerate(lines + SHORT):
-            path = folder / f"{voice}{idx}.pcm"
+        for idx, line in enumerate(lines + (CONTROLS if fresh else SHORT)):
+            path = folder / f"{'fresh-' if fresh else ''}{voice}{idx}.pcm"
             if not path.exists():
                 path.write_bytes(synth(voice, line))
             data = path.read_bytes()
@@ -58,6 +73,8 @@ def main(folder, held):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('folder', type=Path)
-    parser.add_argument('--held', action='store_true')
+    split = parser.add_mutually_exclusive_group()
+    split.add_argument('--held', action='store_true')
+    split.add_argument('--fresh', action='store_true')
     args = parser.parse_args()
-    main(args.folder, args.held)
+    main(args.folder, args.held, args.fresh)

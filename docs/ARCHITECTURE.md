@@ -424,6 +424,10 @@ flowchart LR
     R <--> V["One external voice session"]
     B --> L["One active local call"]
     V --> L
+    V -.->|Verified local speech before first text| Early["At most two feeds split into 80 ms halves"]
+    Early -.-> N
+    V -.->|Scored pause near threshold| Pause["Recheck after 80 ms"]
+    Pause -.-> G
     L --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
     S --> G["Local Voice ID and endpoint detection"]
     Settings["Optional pre-call check"] -.->|Availability only| T
@@ -436,7 +440,7 @@ flowchart LR
     Words -.-> N
     Words -.->|Scoped pronunciation corrections| P
     T -->|Revisable text and one final| P
-    S -.-> Q["Optional listener · ready audio only"]
+    S -.-> Q["Optional listener · sustained opportunity and continuing speech"]
     V -->|Committed request and call ID| H["Calling agent decides and authorizes"]
     H -->|One public result| V
     H -->|Hard task or existing handle| J["Hermes lifecycle"]
@@ -474,6 +478,10 @@ Realtime retains only extracted vocabulary evidence for the latest 12 completed 
 The shared selector prioritizes explicit spellings, then terms supported by both speakers, known names and two-word phrases, with bounded frequency and recency. It ranks outside the audio loop. A plain unconfirmed user guess cannot become a recognizer hint by itself. Up to two phrases and six eligible names can bias local Nemotron. The work adds no model call, audio pass or vocabulary file.
 
 An explicit user correction such as “I meant Parakeet, not Paragate” records the intended name and the mishearing. Keep at most four such pairs. For the local Nemotron correction, compare approximate eSpeak NG phonemes after voicing normalization. Require the same consonants and vowel positions, at least seven sounds and four consonants, a unique target and another nearby original project term. Preserve exact known words and literal corrections. Conflicting personal matches cannot authorize a substitution. Ordinary spelling checks still apply independently. The correction pairs never go to an external ASR service. See [loaded replays](DUPLEX_BENCH.md#p52q-and-p52r).
+
+**R55 · P5.2s and P5.2t, D9 and D11.** In Realtime automatic mode, keep 160 ms inputs until the first verified local Nemotron speech packet. With no caption yet, no response playing and no quiet frames, give the next two inputs an opportunity to run in 80 ms halves. A complete packet already available runs immediately. A caption, quiet or loss of verification ends early feeding at the next 160 ms boundary. When Smart Turn has scored a pause and only one or two 32 ms silence frames remain, the same scheduler can recheck after 80 ms. Only the new detector result can complete the turn. Resumed speech keeps the turn open. The same resampler and sample clock process each byte once. A new turn clears the scheduling state. Manual commits, remote feeds, speaker verification and the encoder window keep their existing behavior.
+
+Both clients retain Streaming Turn, the optional listener. After five seconds, consider a sustained 200 ms prediction with mean cue score ≥0.25. A frame below 0.92 future speech revokes any earlier opportunity within that packet. Existing freshness, cooldown, speaker and endpoint checks still apply. No wait for the listener and no new talker or synthesis request. See [matched traces](DUPLEX_BENCH.md#p52s-and-p52t).
 
 ## Freefall
 

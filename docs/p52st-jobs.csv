@@ -1,0 +1,11 @@
+revision,event,job,model,calls,chars,seconds
+base,result,1,gpt-6.2-sol,1,19855,88.21
+base,result,2,gpt-6.2-sol,1,19888,88.08
+base,result,3,gpt-6.2-sol,1,19063,82.48
+candidate,result,1,gpt-6.2-sol,1,19519,87.38
+candidate,result,2,gpt-6.2-sol,1,20160,85.23
+candidate,result,3,gpt-6.2-sol,1,18674,83.65
+release,result,1,gpt-6.2-sol,1,19510,85.21
+release,result,2,gpt-6.2-sol,1,20230,87.61
+aligned,result,1,gpt-6.2-sol,1,20730,88.85
+aligned,result,2,gpt-6.2-sol,1,21049,95.79

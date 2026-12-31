@@ -659,3 +659,113 @@ class PersonalVocabularyTests(unittest.TestCase):
         self.assertEqual(speech.terms[0], 'Hermes')
         self.assertEqual(len(speech.terms), 12)
         self.assertNotIn('Version0', speech.terms)
+
+
+class CadenceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_verified_first_caption_uses_half_feed_then_rejoins_clock(self):
+        from unittest.mock import AsyncMock
+        engine = Fixture()
+        session = provider.Session(None, engine)
+        session.emit = AsyncMock()
+        session.convert = lambda b: b
+        chunks = []
+
+        async def feed(pcm, end, playback):
+            chunks.append(pcm)
+            return dict(verified=True, quiet=0, partial="Hi" if len(chunks) >= 2 else "")
+
+        engine.feed = feed
+        audio = bytes(range(256)) * 90
+        for i in range(0, len(audio), 1920):
+            await session.append(audio[i:i+1920])
+        self.assertEqual([len(b) for b in chunks], [7680, 3840, 3840, 7680])
+        self.assertEqual(b''.join(chunks), audio)
+        self.assertEqual(session.clock, len(audio)//2)
+        self.assertEqual(session.preview, 'Hi')
+        await session.clear()
+        await session.append(bytes(3840))
+        self.assertEqual(len(chunks), 4)
+
+    async def test_no_split_for_manual_remote_backlogged_and_unverified_input(self):
+        from unittest.mock import AsyncMock
+        for case in ('manual', 'remote', 'backlog', 'unverified', 'quiet'):
+            engine = Fixture()
+            engine.asr = 'titan-eou' if case == 'remote' else 'nemotron'
+            session = provider.Session(None, engine)
+            session.auto = case != 'manual'
+            session.emit = AsyncMock()
+            engine.feed = AsyncMock(return_value=dict(verified=case != 'unverified',
+                                                       quiet=int(case == 'quiet')))
+            await session.append(bytes(7680))
+            if case == 'backlog':
+                await session.append(bytes(7680))
+            else:
+                await session.append(bytes(3840))
+                self.assertEqual(engine.feed.await_count, 1)
+                await session.append(bytes(3840))
+            self.assertEqual(engine.feed.await_count, 2)
+
+    async def test_empty_partials_cannot_keep_requesting_small_feeds(self):
+        from unittest.mock import AsyncMock
+        engine = Fixture()
+        engine.feed = AsyncMock(return_value=dict(verified=True, quiet=0))
+        session = provider.Session(None, engine)
+        session.emit = AsyncMock()
+        session.convert = lambda b: b
+        for _ in range(10):
+            await session.append(bytes(3840))
+        self.assertEqual([len(args[0][0]) for args in engine.feed.await_args_list],
+                         [7680, 3840, 3840, 3840, 3840, 7680, 7680])
+        self.assertEqual(session.clock, 19200)
+        self.assertFalse(session.buffer)
+
+    async def test_known_pause_rechecks_only_remaining_frames_and_allows_resumption(self):
+        from unittest.mock import AsyncMock
+        for resumed in (True, False):
+            session = provider.Session(None, Fixture())
+            session.emit = AsyncMock()
+            session.convert = lambda b: b
+            session.commit = AsyncMock()
+            session.engine.feed = AsyncMock(side_effect=[
+                dict(verified=True, quiet=12, complete=True, partial='Hi'),
+                dict(verified=True, quiet=0 if resumed else 14, complete=None if resumed else True),
+            ])
+            await session.append(bytes(7680))
+            await session.append(bytes(3840))
+            self.assertEqual(session.engine.feed.await_count, 2)
+            self.assertEqual(session.commit.await_count, int(not resumed))
+            self.assertEqual(session.clock, 3840 + 1920)
+
+    async def test_half_feeds_preserve_continuous_resampling_across_uneven_appends(self):
+        from unittest.mock import AsyncMock
+        engine = Fixture()
+        engine.feed = AsyncMock(return_value=dict(verified=True, quiet=0))
+        session = provider.Session(None, engine)
+        session.emit = AsyncMock()
+        audio = bytes(range(256)) * 120
+        for offset in range(0, len(audio), 1060):
+            await session.append(audio[offset:offset+1060])
+        actual = b''.join(call.args[0] for call in engine.feed.await_args_list)
+        reference = provider.Session(None, Fixture())
+        self.assertEqual(actual + session.convert(None),
+                         reference.convert(audio) + reference.convert(None))
+        self.assertFalse(session.buffer)
+
+    async def test_pause_probe_requires_verified_verdict_and_keeps_long_pause_limit(self):
+        from unittest.mock import AsyncMock
+        for verified, complete, quiet, expected in [
+            (True, None, 38, False), (False, True, 12, False),
+            (True, False, 12, False), (True, False, 38, True),
+        ]:
+            session = provider.Session(None, Fixture())
+            session.emit = AsyncMock()
+            session.commit = AsyncMock()
+            session.engine.feed = AsyncMock(side_effect=[
+                dict(verified=True, quiet=0, partial='Hi'),
+                dict(verified=verified, quiet=quiet, complete=complete),
+                dict(verified=True, quiet=40, complete=False),
+            ])
+            await session.append(bytes(15360))
+            await session.append(bytes(3840))
+            self.assertEqual(session.engine.feed.await_count, 2 + expected)
+            self.assertEqual(session.commit.await_count, int(expected))

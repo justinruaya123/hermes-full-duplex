@@ -183,6 +183,7 @@ class Session:
         self.start = self.clock
         self.resampler = None
         self.preview = ""
+        self.halves_left = 0
         self.cued = False
         self.listener_error = False
 
@@ -253,17 +254,29 @@ class Session:
         if not raw or len(raw) % 2 or self.pending:
             raise ValueError
         self.buffer.extend(raw)
-        # One 160 ms decoder feed. Clients can send much smaller audio frames.
-        while len(self.buffer) >= 7680:
-            data = bytes(self.buffer[:7680])
-            del self.buffer[:7680]
-            self.clock += 3840
+        # Keep the initial speaker check and the steady decoder cadence at 160 ms.
+        # Split at most two verified feeds before first text. Always finish a
+        # half-started feed, but never split a full packet already on hand.
+        while self.buffer:
+            half = self.halves_left % 2 or (self.halves_left and len(self.buffer) < 7680)
+            size = 3840 if half else 7680
+            if len(self.buffer) < size:
+                break
+            data = bytes(self.buffer[:size])
+            del self.buffer[:size]
+            self.clock += size // 2
+            self.halves_left = max(0, self.halves_left - size // 3840)
             if self.response and not self.cue:
                 self.cued = True  # Never backchannel over a barge-in.
             result = await self.engine.feed(self.convert(data), False, bool(self.response and not self.cue))
             if self.cue and (result.get("quiet") or not result.get("verified")):
                 await self.cancel()
             words = result.get("partial", "").strip()
+            if (not self.item and self.auto and self.asr == "nemotron" and not self.response
+                    and result.get("verified") and result.get("quiet") == 0 and not words):
+                self.halves_left = 4
+            if words or result.get("quiet") or not result.get("verified"):
+                self.halves_left %= 2
             if result.get("verified"):
                 await self.started()
                 if self.auto and not self.cue and words and not CUE.fullmatch(words):
@@ -274,12 +287,19 @@ class Session:
                                     item_id=self.item, content_index=0, delta=words[len(self.preview):])
                     self.preview = words
                 await self.handle_listener(result)
+            # If an already scored pause needs only one or two more 32 ms
+            # frames, check again on the same 80 ms grid. Resumed speech wins.
+            remaining = (14 if result.get("complete") else 40) - result.get("quiet", 0)
+            if (self.auto and self.asr == "nemotron" and self.item and not self.response
+                    and result.get("verified") and result.get("complete") is not None
+                    and 0 < remaining <= 2):
+                self.halves_left = 2
             limit = self.clock - self.start >= 31 * 24000
             if limit and not self.auto:
                 await self.clear()
                 raise ValueError
             if self.auto and (limit or result.get("duck") or
-                    (self.item and result.get("quiet", 0) >= (14 if result.get("complete") else 40))):
+                    (self.item and remaining <= 0)):
                 tail = self.buffer
                 self.buffer = bytearray()
                 # Short speaker match: hold queued packets while checking "Stop".

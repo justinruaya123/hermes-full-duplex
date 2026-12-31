@@ -631,6 +631,9 @@ class ListenerCue:
         age = None
         for i in range(0, end, 1280):
             cue, future = self.step(audio[i:i+1280])
+            # A later prediction in this very packet can withdraw the invitation.
+            if future < .92:
+                age = None
             high = cue >= .45 and future >= .92
             # Permit a softer, sustained prediction only after three seconds
             # of continuous model context. Keep the same future-speech gate.
@@ -639,7 +642,7 @@ class ListenerCue:
             # Smooth brief score fluctuations without bridging a pause.
             self.soft = (*self.soft[-4:], cue) if cue >= .20 and future >= .92 else ()
             if ((high and self.high) or (self.steps >= 75 and self.sustained >= 3)
-                    or (self.steps >= 125 and len(self.soft) == 5 and sum(self.soft) >= 1.4)):
+                    or (self.steps >= 125 and len(self.soft) == 5 and sum(self.soft) >= 5 * .25)):
                 age = (len(audio) - i - 1280) / 32000
             self.high = high
         return age

@@ -74,6 +74,19 @@ def stored_terms(api):
         return api.chat_terms(api.TermRequest(profile='default', chat='probe'))
 
 
+def feed_timing(frames):
+    """All clocks in milliseconds from clip start. Keep timing off the event socket."""
+    feeds = [f for f in frames if not f[4]]
+    partial = next((f for f in feeds if f[3]), None)
+    return dict(first_feed=feeds[0][0] if feeds else None,
+                verified=next((f[1] for f in feeds if f[2]), None),
+                partial_feed=partial[0] if partial else None,
+                partial_work=partial[1]-partial[0] if partial else None,
+                last_feed=feeds[-1][0] if feeds else None,
+                flush=next((f[1]-f[0] for f in frames if f[4]), None),
+                longest=max((f[1]-f[0] for f in feeds), default=None))
+
+
 async def external(path, names, asr, hints, wait, series, terms, history=False):
     from dashboard import realtime_provider as rt
     from websockets.asyncio.client import connect
@@ -90,6 +103,17 @@ async def external(path, names, asr, hints, wait, series, terms, history=False):
     async def no_reply(*args):
         await asyncio.Event().wait()
 
+    frames = []
+    feed = voice.feed
+
+    async def measured(pcm, end, playback):
+        entered = round((monotonic()-start)*1000)
+        result = await feed(pcm, end, playback)
+        frames.append((entered, round((monotonic()-start)*1000),
+                       bool(result.get('verified')), bool(result.get('partial')), end))
+        return result
+
+    voice.feed = measured
     voice.answer = no_reply
     if voice.remote:
         voice.remote.share_hints = hints
@@ -121,6 +145,7 @@ async def external(path, names, asr, hints, wait, series, terms, history=False):
                                           value=value)), flush=True)
 
                 b = to_wire((path / (name+'.pcm')).read_bytes()) + bytes(96000)
+                frames.clear()
                 start = monotonic()
 
                 async def play():
@@ -159,6 +184,7 @@ async def external(path, names, asr, hints, wait, series, terms, history=False):
                 finally:
                     feeder.cancel()
                     await asyncio.gather(feeder, return_exceptions=True)
+                log("timing", feed_timing(frames))
 
 
 async def main():

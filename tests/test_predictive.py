@@ -141,3 +141,22 @@ class PredictiveTests(unittest.IsolatedAsyncioTestCase):
             scores = [(.1, .96)]*120 + [(.30, .95)]*2 + [dip] + [(.31, .95)]*2
             with patch.object(cue, "step", side_effect=scores):
                 self.assertEqual(cue.feed(bytes(1280 * 125)), expected)
+
+    def test_long_opportunity_keeps_the_probability_floor_and_future_gate(self):
+        for value, future, expected in [(.26, .95, 0), (.24, .95, None), (.26, .91, None)]:
+            cue = api.ListenerCue()
+            with patch.object(cue, 'step', return_value=(value, future)):
+                self.assertIsNone(cue.feed(bytes(1280 * 124)))
+                self.assertEqual(cue.feed(bytes(1280)), expected)
+
+    def test_prediction_is_revoked_when_future_speech_falls_before_packet_end(self):
+        cue = api.ListenerCue()
+        with patch.object(cue, 'step', side_effect=[(.49, .95), (.51, .96), (.49, .5)]):
+            self.assertIsNone(cue.feed(bytes(1280 * 3)))
+
+    def test_fresh_listener_passages_do_not_reuse_calibration_lines(self):
+        from experiments import cue_replay as probe
+
+        self.assertEqual(len(set(probe.FRESH)), 6)
+        self.assertTrue(set(probe.FRESH).isdisjoint(probe.HELD + probe.LONG))
+        self.assertTrue(set(probe.CONTROLS).isdisjoint(probe.SHORT))
