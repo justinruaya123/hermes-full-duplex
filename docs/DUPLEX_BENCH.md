@@ -278,6 +278,22 @@ Both returned to listening and the next transcripts contained no “Stop”. The
 
 One additional Nova replay after the fix cut the Moon answer at 1,669 ms, produced the first replacement WAV 4,142 ms after the correction was final, answered “Seven days” and rejected Daniel. It again misheard “ripe” as “white” on the banana question. The boundary repair does not address this recognition error.
 
+### P5.2a local Realtime provider
+
+**December 31, 2026 · MacBook Air.** In an isolated process the OpenAI Python SDK 2.54.0 connected to a temporary loopback port using a generated bearer token. Samantha speech from the P5.1p replay was resampled to 24 kHz and sent at 40 ms intervals. An isolated synthetic voice reference was held in memory. The renderer consumed PCM silently. Used real local Nemotron, Smart Turn, the configured Qwen4-35B-A3B talker and Heart. No Desktop connection, hardware capture, paid OpenAI voice session, native job, screen or action.
+
+| SDK trial | Clip start to ASR final | ASR final to first PCM | Observed |
+| --- | ---: | ---: | --- |
+| First question | 4,420 ms | 4,177 ms | Yellow |
+| Follow-up | 3,920 ms | 498 ms | Seven days |
+| Moon explanation | 4,518 ms | 1,825 ms | Spoken Stop cancelled output |
+
+The correction began with the first Moon audio. The cancelled response ended 1,578 ms later, including the clip's 320 ms lead-in. This is a socket event, with no measurement of physical silence. Timing includes client scheduling. The voice worker started cold on the first question. These three observations cannot establish parity with the Desktop path.
+
+The optional client adapter opened its own authenticated socket with Freefall source at `fa158a33`. Its standard parser returned a final question, “Seven days.”, 47,692 bytes of speech and a completed turn. Tested with an empty system instruction and tool list. Stock app discovery and computer use were outside this trial.
+
+**Encoding and dispatch only.** The [microbenchmark](../experiments/realtime_overhead.py) alternated 1,000 pairs after 50 warm-ups. Per 160 ms of silence, the existing binary header and sink measured 0.0008 ms median and 0.0010 ms p95. Four 40 ms Realtime input messages including JSON, Base64, parsing, session dispatch and stateful PyAV conversion took 0.0789 ms median and 0.0934 ms p95. The test excludes sockets, capture, queue waits, playback, model work and speaker verification. It does not measure end-to-end overhead. A stalled decoder test independently checks that an explicit cancel can pass a queued packet.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

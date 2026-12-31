@@ -14,6 +14,7 @@ from contextlib import suppress
 from importlib import import_module
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
@@ -143,11 +144,18 @@ async def phrase_reply(question, voice, resolve, preview=None):
     """Prepare one clause privately while the provider finishes its JSON."""
     loop = asyncio.get_running_loop()
     audio = lead = None
+    # Cancelling to_thread cannot stop a provider already streaming on its
+    # worker thread. Seal the callback before the voice can be released.
+    guard = Lock()
+    closed = False
 
     def prepare(text):
         nonlocal audio, lead
-        lead = text
-        audio = asyncio.run_coroutine_threadsafe(voice.render(text), loop)
+        with guard:
+            if closed:
+                return
+            lead = text
+            audio = asyncio.run_coroutine_threadsafe(voice.render(text), loop)
 
     try:
         reply = await asyncio.to_thread(api.talk, question, prepare, resolve)
@@ -158,6 +166,8 @@ async def phrase_reply(question, voice, resolve, preview=None):
             reply["lead"] = {"text": lead, "audio": await asyncio.wrap_future(audio)}
         return reply
     finally:
+        with guard:
+            closed = True
         if audio and not audio.done():
             audio.cancel()
 

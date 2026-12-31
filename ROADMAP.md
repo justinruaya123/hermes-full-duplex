@@ -4,6 +4,19 @@
 
 [Project #8](https://github.com/users/justinruaya123/projects/8) tracks scheduling and status for collaborators. The public issues below define each release check. Dates are estimates. Advance on evidence from the [acceptance trials](docs/ARCHITECTURE.md#acceptance).
 
+## P5.2 · Offer Full Duplex to other agents
+
+**P5.2a · Local developer preview.** [D11 and R45](docs/ARCHITECTURE.md#d11--full-duplex-as-a-voice-model) expose the existing speech stack through a [voice-only Realtime endpoint](docs/REALTIME_PROVIDER.md). The OpenAI Python SDK and an isolated Freefall backend client received real speech on the Mac. [Measurements](docs/DUPLEX_BENCH.md#p52a-local-realtime-provider) separate codec overhead from cold start and playback. Keep the Desktop binary path and Nemotron default. No Freefall installation or paid GPT-Live session is required.
+
+| Next | Scope | Exit check |
+| --- | --- | --- |
+| P5.2b | Match reliability and latency, including the P5.1r stop target | Replay the same audio on both paths under equivalent load. Measure first useful audio, verified stop to silence, false cutoffs and dropped turns. Check cold starts and 100 warm trials per condition before reporting p95. |
+| P5.2c | Let the calling agent handle a delegated request | One final request ID, one result, one spoken update. Prove cancellation, duplicate suppression, approval, project changes and disconnects with inert tools before enabling actions. |
+| P5.2d | Share only proven policies | Compare project spelling and listener behavior. Move logic into a common implementation only when parity tests justify it. Guard against simultaneous calls from different hosts. |
+| P7a | Make Freefall a native client after P6 and voice acceptance | Seek a small upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
+
+The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.
+
 ## Review · 31 December 2026
 
 **P5.1 · Installed for trial.** The [same-Mac rerun](docs/DUPLEX_BENCH.md) reduced warm short-answer playback from 1,987 to 787 ms median on three WAV replays. The natural conversation clip still took 2.01 s. First captions were 96 ms slower on the three warm repeats. A separate load spike raised warm latency to 3.52 s median. Verify the default speech output and an enrolled speaker under sustained load. Resolve the failed long-answer and native handoff controls before qualifying P5.1. P3.1 remains on hold.

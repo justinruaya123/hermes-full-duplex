@@ -399,6 +399,26 @@ P5 in the local build. The same talker remains the baseline. Clear build, review
 
 **Proposed.** Use an authenticated local connection carrying only the current session, playback revision, state, caption and control acknowledgments. Clear captions on lock, disconnect or session change. [Freefall’s client](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallClient/ClientSession.swift#L2058-L2063) can couple display with speech. Prove a display-only path with working controls first. If unavailable, show a compact Hermes overlay alongside Freefall. Never replay the text through a second speech engine.
 
+### D11 · Full Duplex as a voice model
+
+**R45 · P5.2a developer preview.** The requesting agent owns the conversation. The voice model owns one interruptible stream. Choose one path per call. For Desktop, keep D8–D10 and the binary socket. For external clients, opt into the separate [Realtime provider](REALTIME_PROVIDER.md). Both use the same Python implementations for recognition, voice verification, pause detection, talker validation and phrase synthesis. No additional bridge runs in Desktop.
+
+```mermaid
+flowchart LR
+    A["Hermes Desktop · D8"] <-->|Existing binary Live socket| B["Desktop helper"]
+    F["Freefall voice-only client"] <--> E["Optional Freefall adapter"]
+    E <--> R["Local Realtime WebSocket"]
+    C["Other Realtime client"] <--> R
+    R <--> V["One external voice session"]
+    B --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
+    V --> S
+    V -.->|Needs work · no execution| H["Calling agent decides and authorizes"]
+```
+
+**Ownership.** The two entry points share code and use separate processes. Keep one active during testing. An external call cannot read Hermes chats or operate the device. The client owns the only microphone and speaker. A verified interruption or explicit cancel stops that response only. The selected agent retains jobs. Acknowledgments, delivered audio and completed tasks remain different events. Connect a fresh session when the owning project changes.
+
+**Proposed next steps.** Keep OpenAI event translation at the edge. Do not rename the internal binary protocol or keep parallel talkers. Compare matched inputs before moving more Desktop policies into the shared engine. When a caller requests tools, require an explicit host-owned delegation contract. Screen and device authorization stay independent of model selection.
+
 ## Freefall
 
 ### Optional device control

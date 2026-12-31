@@ -135,6 +135,10 @@ With the Mac helper and Homebrew eSpeak NG installed, Live compares English pron
 
 The optional Mac helper receives audio over an authenticated loopback socket. Other configurations use the Desktop plugin routes. The plugin saves committed exchanges in the owning Hermes chat. It does not archive raw microphone audio. Hermes and providers have their own retention settings. The macOS voice uses a local English system voice through Desktop when available. Otherwise the system speech utility generates a temporary WAV. Both use the same playback scheduler. The host's internal audio, client and subagent interfaces can change between releases. Check compatibility before upgrading.
 
+## Use Full Duplex from another agent
+
+The [local Realtime provider preview](docs/REALTIME_PROVIDER.md) lets a client send speech and receive transcripts and interruptible audio through the OpenAI Python SDK. The optional Freefall client uses the same endpoint. The preview runs only when explicitly launched from this checkout. No Desktop change is required.
+
 ## Verification
 
 Run the Python checks with the Hermes environment and the JavaScript checks with Node 22 or later.
