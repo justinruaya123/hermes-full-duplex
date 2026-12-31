@@ -70,6 +70,8 @@ If the waveform is missing, open **Hermes Market → Plugins → Plugin options 
 
 Download [Smart Turn v3.2 CPU](https://huggingface.co/pipecat-ai/smart-turn-v3/blob/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx) and verify SHA-256 `2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f` before placing it at `~/.hermes/voice/smart-turn-v3.2-cpu.onnx`. Restart Live. Nemotron already requires ONNX Runtime and faster-whisper. The detector runs on the CPU with up to eight seconds of audio in memory. It adds no network request or second speech recognizer. The Listening meter waits for accepted speech. A rejected sound alone cannot show a Voice ID mismatch.
 
+With Voice ID on, local Nemotron can decode words while the echo check is still pending. During listening, Smart Turn uses shorter waits for confident endings and leaves more time for unfinished phrases. You can still see provisional words change. Hermes acts only on the verified final transcript. See the [pause and caption measurements](docs/DUPLEX_BENCH.md#p52z-and-p53a).
+
 #### Optional local Live service on macOS
 
 For the default local profile, select a specific conversation model, **Nemotron** and either **Kokoro Heart · MLX** or **macOS system voice**. Use the Hermes Python environment with Python 3.11+ and websockets 15. Set `HERMES_PYTHON` to the absolute path of the Python executable in the active Hermes environment. Run the following after installing this build and setting up Nemotron.

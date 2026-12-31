@@ -53,6 +53,27 @@ ANSWERS = {
     'season': 'Which season comes after spring?',
 }
 
+# Gap in milliseconds between the last and first active 10 ms frames.
+PAUSES = {
+    'pause0': ('I wanted to ask you about the', 'weather in Tokyo.', 640),
+    'pause1': ('Can you look up the weather in', 'New York tomorrow?', 640),
+    'pause2': ('I would like to change the color because', 'it looks too dark.', 720),
+    'pause3': ('Before we get started, I just want to', 'check the dates.', 640),
+    'pause4': ('Can you tell me, um,', 'how much time we have?', 560),
+    'pause5': ('If the weather is good tomorrow, then', 'we can walk to school.', 640),
+    'pause6': ('Please compare the two options and', 'tell me which costs less.', 560),
+    'pause7': ('What time is it', 'in Tokyo right now?', 320),
+}
+
+
+def pause_audio(first, second, gap):
+    from experiments.score_history import speech_bounds
+    end = speech_bounds(first)[1]
+    start = speech_bounds(second)[0]
+    # Preserve 50 ms on both sides, including quiet consonants.
+    return first[:(end+50)*32] + bytes((gap-100)*32) + second[(start-50)*32:]
+
+
 PROJECT_TERMS = ['Parakeet' if word == 'Deepgram' else word for word in TERMS]
 PROJECT_LINES = {
     'colleague': 'Can we use Parakeet with Hermes?',
@@ -234,7 +255,7 @@ async def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--history', action='store_true', help='Use only completed synthetic exchanges')
     group.add_argument('--project', action='store_true', help='Swap Deepgram for Parakeet in the project vocabulary')
-    parser.add_argument('--cases', choices=LINES | PROJECT_LINES | ANSWERS, nargs='+', default=list(LINES))
+    parser.add_argument('--cases', choices=LINES | PROJECT_LINES | ANSWERS | PAUSES, nargs='+', default=list(LINES))
     parser.add_argument('--hints', action='store_true')
     parser.add_argument('--wait-for-load', action='store_true')
     parser.add_argument('--series', action='store_true')
@@ -255,6 +276,9 @@ async def main():
         from experiments.realtime_bench import generate
         path.mkdir(parents=True, exist_ok=False)
         generate(path)
+        for name, (left, right, gap) in PAUSES.items():
+            clip = pause_audio(synth('Samantha', left), synth('Samantha', right), gap)
+            (path / (name+'.pcm')).write_bytes(clip)
         for label, words in (LINES | PROJECT_LINES | ANSWERS).items():
             if not (path / (label+'.pcm')).exists():
                 (path / (label+'.pcm')).write_bytes(synth('Samantha', words))

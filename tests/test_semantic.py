@@ -56,3 +56,75 @@ class SemanticTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(detector.feed(bytes(32))['quiet'], 5)
             self.assertEqual(detector.feed(bytes(16))['quiet'], 5)
             detector.score.assert_called_once_with(bytes(3072))
+
+    def test_early_deadline_needs_a_finished_phrase_and_no_returning_voice(self):
+        detector = api.TurnDetector(Mock())
+        detector.complete = True
+        detector.confidence = .95
+        detector.quiet = 8
+        self.assertEqual(detector.deadline("Please use metric units"), 10)
+        self.assertEqual(detector.deadline("What time is it"), 13)
+        for fragment in ["Please use the", "I wanted to, um,", "Compare blue and",
+                         "Change it because", "I'd like to know if", "Maybe we could",
+                         "Please wait lang kasi", "The paper is about…"]:
+            self.assertEqual(detector.deadline(fragment), 40, fragment)
+        detector.resuming = True
+        self.assertEqual(detector.deadline("Please use metric units"), 40)
+        detector.quiet = 40
+        self.assertGreater(detector.deadline("Please use metric units"), 40)
+        detector.complete = None
+        self.assertIsNone(detector.deadline("Please use metric units"))
+
+    def test_uncertain_release_can_hide_a_connector_until_flush(self):
+        detector = api.TurnDetector(Mock(return_value=.64))
+        with patch.object(api, "speech_scores", return_value=[1]*5 + [0]*9):
+            detector.feed(bytes(14*1024))
+        self.assertTrue(detector.complete)
+        self.assertGreater(detector.deadline("Compare the two options"), 18)
+        self.assertEqual(detector.deadline("Compare the two options and"), 40)
+
+    def test_unfinished_question_only_rechecks_once_on_real_clean_silence(self):
+        score = Mock(return_value=True)
+        detector = api.TurnDetector(score)
+        detector.complete = False
+        detector.quiet = 15
+        detector.audio = bytearray(b'\0\x10' * 8000 + bytes(15*1024))
+        self.assertEqual(detector.deadline('What should I do with the'), 40)
+        score.assert_not_called()
+        for _ in range(2):
+            self.assertEqual(detector.deadline('How cold is the water'), 14)
+        score.assert_called_once_with(detector.audio[:-5120])
+        detector.audio[-1] = 30
+        detector.complete = False
+        detector.rechecked = False
+        self.assertEqual(detector.deadline('How cold is the water'), 40)
+        score.assert_called_once()
+
+    async def test_deadline_only_applies_to_verified_local_listening(self):
+        for enrolled, playback, text in [(True, False, 'Compare two options'),
+                                         (False, False, 'Compare two options'),
+                                         (True, True, 'Compare two options'),
+                                         (True, False, '')]:
+            stream = api.Nemotron()
+            stream.started = True
+            stream.reference = [1] if enrolled else None
+            stream.playback = playback
+            stream.decode = AsyncMock(return_value=text)
+            stream.detector = Mock(complete=True)
+            stream.detector.feed.return_value = {'quiet': 12, 'complete': False}
+            stream.detector.deadline.return_value = 14
+            await stream.feed(bytes(1024), False)
+            if enrolled and not playback and text:
+                self.assertEqual(stream.pause, {'quiet': 12, 'complete': True, 'target': 14})
+            else:
+                stream.detector.deadline.assert_not_called()
+                self.assertNotIn('target', stream.pause)
+
+    def test_new_voice_clears_a_previous_pause_recheck(self):
+        detector = api.TurnDetector(Mock(return_value=.95))
+        detector.rechecked = detector.complete = True
+        detector.quiet = 15
+        with patch.object(api, 'speech_scores', return_value=[1]*4):
+            detector.feed(bytes(4096))
+        self.assertFalse(detector.rechecked)
+        self.assertIsNone(detector.deadline('Finish that thought'))

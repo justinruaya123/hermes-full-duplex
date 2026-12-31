@@ -780,7 +780,7 @@ class Voice {
       // Silero decision before we commit the previous pause.
       const settled = !this.detector.resume && this.detector.quiet >= pending + 3
       if (settled && pause.complete != null && pending <= STREAM_FRAMES &&
-          quiet >= (pause.complete ? 14 : 40)) event = this.detector.end()
+          quiet >= (pause.target ?? (pause.complete ? 14 : 40))) event = this.detector.end()
     } else if (this.detector.loud && !this.detector.quiet) this.lastVoiced=performance.now()
     if (this.phase === 'Listening' && this.meterTick++ % 3 === 0) {
       if (!this.turn && !this.detector.loud && this.desk) this.notice()
@@ -841,7 +841,7 @@ class Voice {
         this.turn = null
         if (!turn.candidate) this.show({state:'Transcribing…',caption:turn.caption})
       }
-      if (!turn.sending && (end || turn.frames.length - turn.offset >= STREAM_FRAMES)) {
+      if (!turn.sending && (end || turn.frames.length - turn.offset >= this.packetFrames(turn))) {
         turn.sending = true
         this.enqueue(turn, () => this.drain(turn))
       }
@@ -858,12 +858,19 @@ class Voice {
     }
     this.enqueue(turn,()=>this.send(turn,frames,end))
   }
+  packetFrames(turn) {
+    // Check the verified prefix one frame earlier. If empty, finish the
+    // packet on the original grid. Never split the speaker check.
+    if (this.prefs.asr !== 'nemotron' || !turn.pause?.verified || this.player ||
+        turn.caption || turn.offset >= 40 || turn.pause.quiet) return STREAM_FRAMES
+    return turn.offset % STREAM_FRAMES === 4 ? 1 : 4
+  }
   async drain(turn) {
     // One drain per utterance. Keep PCM only until finalization (at most 32s).
     // Earlier verified speech may have advanced the revision while this waited.
     if (turn.candidate && !turn.sequence) turn.rev = this.revision
     try {
-      while (this.current(turn.rev) && (turn.ended || turn.frames.length - turn.offset >= STREAM_FRAMES)) {
+      while (this.current(turn.rev) && (turn.ended || turn.frames.length - turn.offset >= this.packetFrames(turn))) {
         // Keep verification windows small. Catch up in larger blocks once accepted.
         const next = Math.min(turn.frames.length, turn.offset + (turn.candidate ? 20 : 40))
         const final = turn.ended && next === turn.frames.length
@@ -969,7 +976,8 @@ class Voice {
         allow ? turn.selected : undefined)
     }
     if (!end && this.turn === turn && this.prefs.semantic && Number.isInteger(data.quiet)) {
-      turn.pause = {at:turn.offset+frames.length,quiet:data.quiet,complete:data.complete}
+      turn.pause = {at:turn.offset+frames.length,quiet:data.quiet,complete:data.complete,
+        target:data.target,verified:data.verified}
     }
     if (this.idle && !end) return
     if (turn.candidate) {

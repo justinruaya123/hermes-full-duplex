@@ -58,7 +58,7 @@ def evaluate(root, predict):
                 at = pause[0] if pause else meta["turn_end"]
                 prefix = pcm[:round(at * 16000) * 2]
                 # Match the 96 ms release passed by TurnDetector.
-                complete = api.turn_model()(prefix + bytes(3072))
+                complete = api.complete_pause(prefix + bytes(3072), api.turn_model())
                 row["complete"] += int(complete)
                 if pause:
                     hold_ms = 448 if complete else 1280

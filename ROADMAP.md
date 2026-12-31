@@ -38,6 +38,8 @@
 | P5.2w | [First answer audio on both clients](docs/DUPLEX_BENCH.md#p52v1-through-p52w) with real Qwen and Kokoro Heart. Exclude listening sounds. | Measure physical speaker onset and listen for repetitive cues in English and Taglish. |
 | P5.2x | [Bound unused Heart buffers](docs/DUPLEX_BENCH.md#p52x-and-p52y) and measure MLX memory and system swap during real Hermes work. | Repeat on longer calls and other Mac memory sizes. |
 | P5.2y | [Prepare short Qwen answers early](docs/DUPLEX_BENCH.md#p52x-and-p52y) and reuse the validated Heart audio once on both transports. | Check conversational prosody and physical speaker onset. Investigate the remaining slow endpoints. |
+| P5.2z | [Earlier captions](docs/DUPLEX_BENCH.md#p52z-and-p53a) with decoder prefix alignment and an earlier verified Desktop packet. | Check natural room tone and different microphone routes. |
+| P5.3a | [Semantic endpoint timing](docs/DUPLEX_BENCH.md#p52z-and-p53a) with a shared silence budget, a clean-release check and eight continuation probes. | Validate real English and Taglish pauses, echo and long hesitations before shortening more waits. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

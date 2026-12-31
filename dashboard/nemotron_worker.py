@@ -23,17 +23,21 @@ def align_onset(pcm):
     """Handle surplus digital silence or align a quiet onset, once at decoder start."""
     import numpy as np
 
-    # A previous Realtime flush can leave up to three extra 40 ms packets.
-    # Only discard digital silence, never a real sample. Allow 1 ms of
-    # resampler filter history before the first active packet.
-    if len(pcm) >= 15360 and not any(pcm[:10240]):
-        samples = np.frombuffer(pcm, dtype="<i2", count=7680)
-        active = np.flatnonzero(np.abs(samples.astype(np.int32)) >= 64)
-        if active.size:
-            packets = (int(active[0]) + 16) // 640
-            if 9 <= packets <= 11:
-                # Keep four whole packets (160 ms). Never align the onset twice.
-                return pcm[(packets - 4) * 1280:]
+    # Native and resampled streams can start at different packet offsets.
+    # Normalize long digital silence on their common 8 ms grid. The small
+    # rounding allowance absorbs resampler ringing without cutting any sound.
+    if len(pcm) >= 7168 and not any(pcm[:4096]):
+        nonzero = np.flatnonzero(np.frombuffer(pcm, dtype="<i2"))
+        if nonzero.size:
+            onset = (int(nonzero[0]) + 64) // 128 * 128
+            if onset >= 2560:
+                # Put the first 960 ms of features within reach of the
+                # early packet. The Voice ID and VAD inputs stay untouched.
+                # Short pre-roll uses the 32 ms capture grid. A full
+                # 320 ms prefix can carry additional 40 ms wire packets.
+                lead_ms = 260 if onset >= 5120 else 263
+                shift = (onset - lead_ms * 16) * 2
+                return pcm[shift:] if shift >= 0 else bytes(-shift) + pcm
     # Keep all acoustic evidence. A noisy room or ambiguous onset gets no edit.
     count = min(12, len(pcm) // 1024)
     if count < 7:

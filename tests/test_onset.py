@@ -10,7 +10,10 @@ class OnsetTests(unittest.TestCase):
         speech = b'\0\x12' * 8192
         for blocks in (5, 6, 7, 8, 9, 10):
             self.assertEqual(worker.align_onset(bytes(blocks * 1024) + speech),
-                             bytes(8 * 1024) + speech)
+                             bytes((263 if blocks < 10 else 260) * 32) + speech)
+            # Nonzero room tone stays on the original alignment path.
+            room = b'\1\0' * (blocks * 512) + speech
+            self.assertTrue(worker.align_onset(room).endswith(room))
         for raw in (speech, bytes(20480), bytes(1024) + speech,
                     b'\x35\0' * 5120 + speech, bytes(2048)):
             self.assertEqual(worker.align_onset(raw), raw)
@@ -46,7 +49,7 @@ class OnsetTests(unittest.TestCase):
 
     def test_decoder_normalizes_only_surplus_digital_silence_on_packet_grid(self):
         speech = b'\0\x12' * 8192
-        canonical = bytes(5120) + speech  # Four 40 ms packets, no second trim.
+        canonical = bytes(260 * 32) + speech  # 260 ms, no second trim.
         for extra in (1280, 2560, 3840):
             raw = bytes(10240 + extra) + speech
             self.assertEqual(worker.align_onset(raw), canonical)

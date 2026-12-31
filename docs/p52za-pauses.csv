@@ -1,0 +1,33 @@
+revision,mode,trial,clip,job,bucket,gap_ms,reference,transcript,exact,edits,suffix,matched
+base,native,2,pause0,1,short,640,I wanted to ask you about the weather in Tokyo.,I wanted to ask you about the weather in Tokyo,1,0,1,1
+base,native,3,pause1,1,short,640,Can you look up the weather in New York tomorrow?,Can you look up the weather in New York tomorrow?,1,0,1,1
+base,native,4,pause2,1,short,720,I would like to change the color because it looks too dark.,I would like to change the color because it looks too dark.,1,0,1,1
+base,native,5,pause3,1,short,640,"Before we get started, I just want to check the dates.","Before we get started, I just want to check the dates.",1,0,1,1
+base,native,6,pause4,1,short,560,"Can you tell me, um, how much time we have?",Can you tell me how much time we have?,0,1,1,1
+base,native,7,pause5,1,short,640,"If the weather is good tomorrow, then we can walk to school.","If the weather is good tomorrow, then we can walk to school.",1,0,1,1
+base,native,8,pause6,1,short,560,Please compare the two options and tell me which costs less.,Please compare the two options and,0,5,0,1
+base,native,9,pause7,1,short,320,What time is it in Tokyo right now?,Tell what time is it in Tokyo right now?,0,1,1,1
+base,realtime,2,pause0,1,short,640,I wanted to ask you about the weather in Tokyo.,I wanted to ask you about the weather in Tokyo,1,0,1,1
+base,realtime,3,pause1,1,short,640,Can you look up the weather in New York tomorrow?,Can you look up the weather in New York tomorrow?,1,0,1,1
+base,realtime,4,pause2,1,short,720,I would like to change the color because it looks too dark.,I would like to change the color because it looks too dark.,1,0,1,1
+base,realtime,5,pause3,1,short,640,"Before we get started, I just want to check the dates.","Before we get started, I just want to check the dates",1,0,1,1
+base,realtime,6,pause4,1,short,560,"Can you tell me, um, how much time we have?",Can you tell me how much time we have?,0,1,1,1
+base,realtime,7,pause5,1,short,640,"If the weather is good tomorrow, then we can walk to school.","If the weather is good tomorrow, then we can walk to school.",1,0,1,1
+base,realtime,8,pause6,1,short,560,Please compare the two options and tell me which costs less.,Please compare the two options and tell me which costs less.,1,0,1,1
+base,realtime,9,pause7,1,short,320,What time is it in Tokyo right now?,What time is it in Tokyo right now?,1,0,1,0
+candidate,native,2,pause0,1,short,640,I wanted to ask you about the weather in Tokyo.,I wanted to ask you about the weather in Tokyo.,1,0,1,1
+candidate,native,3,pause1,1,short,640,Can you look up the weather in New York tomorrow?,Can you look up the weather in New York tomorrow?,1,0,1,1
+candidate,native,4,pause2,1,short,720,I would like to change the color because it looks too dark.,I would like to change the color because it looks too dark.,1,0,1,1
+candidate,native,5,pause3,1,short,640,"Before we get started, I just want to check the dates.","Before we get started, I just want to check the dates.",1,0,1,1
+candidate,native,6,pause4,1,short,560,"Can you tell me, um, how much time we have?",Can you tell me how much time we have?,0,1,1,1
+candidate,native,7,pause5,1,short,640,"If the weather is good tomorrow, then we can walk to school.","If the weather is good tomorrow, then we can walk to school.",1,0,1,1
+candidate,native,8,pause6,1,short,560,Please compare the two options and tell me which costs less.,Please compare the two options Ann tell me which costs less.,0,1,1,1
+candidate,native,9,pause7,1,short,320,What time is it in Tokyo right now?,What time is it in Tokyo right now?,1,0,1,1
+candidate,realtime,2,pause0,1,short,640,I wanted to ask you about the weather in Tokyo.,I wanted to ask you about the weather in Tokyo.,1,0,1,1
+candidate,realtime,3,pause1,1,short,640,Can you look up the weather in New York tomorrow?,Can you look up the weather in New York tomorrow?,1,0,1,1
+candidate,realtime,4,pause2,1,short,720,I would like to change the color because it looks too dark.,I would like to change the color because it looks too dark.,1,0,1,1
+candidate,realtime,5,pause3,1,short,640,"Before we get started, I just want to check the dates.","Before we get started, I just want to check the dates.",1,0,1,1
+candidate,realtime,6,pause4,1,short,560,"Can you tell me, um, how much time we have?",Can you tell me how much time we have?,0,1,1,1
+candidate,realtime,7,pause5,1,short,640,"If the weather is good tomorrow, then we can walk to school.","If the weather is good tomorrow, then we can walk to school.",1,0,1,1
+candidate,realtime,8,pause6,1,short,560,Please compare the two options and tell me which costs less.,Please compare the two options and tell me which costs less.,1,0,1,1
+candidate,realtime,9,pause7,1,transition,320,What time is it in Tokyo right now?,What time is it in Tokyo right now?,1,0,1,0

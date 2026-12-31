@@ -833,6 +833,41 @@ HEART="$HOME/.hermes/voice/kokoro-heart/env/bin/python"
 
 All ten outputs had the same length across cache settings. Three WAVs had identical hashes. Median render time across the eight answers was 218 ms with default caching and 200 ms with bounded caching. For a [sample-level check](p52xy-pcm.csv), repeat the commands with separate fresh `--wav-dir` paths and run the bounded version twice. Read the mono 24 kHz signed 16-bit WAV samples and compare at identical indices. In this second run 13 of 349,103 samples differed between cache settings and nine differed between the two bounded runs. Every difference was one integer step. This checks synthesis on the fixed text independently of variations in Qwen's output.
 
+### P5.2z and P5.3a
+
+**What changed.** The first token can sit just beyond a packet boundary. R59 aligns digital lead-in for the local Nemotron decoder. Desktop can request the next partial one 32 ms frame earlier once Voice ID passes, even if the echo guard still needs text. The echo guard continues to own the interruption decision. An earlier experiment with a 104 ms prefix changed “beats” to “beads” with vocabulary enabled. A 268 ms capture prefix changed “ripe” to “right.” Neither setting shipped.
+
+A separate problem showed up in “Please compare the two options and … tell me which costs less.” In a diagnostic replay, Smart Turn scored the first pause at 0.644 while the caption still ended with “options.” The final flush supplied “and” too late. R59 uses the acoustic score to wait longer for uncertain releases, even when no linking word is visible. For a held sentence, one check on a longer clean release can avoid the full 1,280 ms wait. No extra language model call is involved.
+
+**Measured on the 16 GiB M2 MacBook Air.** Compare `9b14381` and the revision here using the same paced Samantha recordings, temporary synthetic speaker enrollment, local Nemotron INT8, Smart Turn, Streaming Turn, Qwen4-35B-A3B and Kokoro Heart. A real tool-free Hermes GPT-6.2 Sol child generated a 100-case test plan in the background. Check the [job receipts](p52za-jobs.csv) and [answer rows](p52za-answers.csv). Run and job number identify each child. The Realtime run used the same provider code as the final revision. The subsequent Desktop-only fix separated verified decoding from echo clearance, so the native rows come from a fresh native run. A child from a previous replay can still be finishing while another starts.
+
+The [P5.2w schedule](#reproducing-p52v1-through-p52w) includes a warm-up. Compare only prompts covered by a running job on both paths and both builds through the end of playback. The first caption starts at speech onset. The final transcript and first substantive answer audio start at speech end. The reference boundaries use 10 ms frames with RMS ≥100. Desktop measures receipt of the first WAV and Realtime measures first PCM. Neither includes speaker playback latency.
+
+All 11 scored prompts per client matched the expected words on both builds, ignoring punctuation and case. Times are milliseconds. The paired change is the median of the differences for individual prompts.
+
+| Client and event | Baseline median | Revised median | Paired change | Baseline max | Revised max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop first caption | 764 | 726 | −34 | 775 | 734 |
+| Desktop final transcript | 519 | 459 | −80 | 1,320 | 765 |
+| Desktop first content token | 803 | 754 | −50 | 1,618 | 1,009 |
+| Desktop first answer audio | 1,269 | 1,192 | −40 | 2,147 | 1,440 |
+| Realtime first caption | 868 | 725 | −120 | 964 | 780 |
+| Realtime final transcript | 575 | 509 | −123 | 1,390 | 1,403 |
+| Realtime first content token | 843 | 828 | −104 | 1,642 | 1,626 |
+| Realtime first answer audio | 1,303 | 1,280 | −123 | 1,967 | 1,857 |
+
+**Where time still goes.** The Realtime arithmetic question scored 0.356 on the initial release. It stayed on the 40-frame hold, with the final transcript arriving after 1,403 ms (baseline 1,390 ms). On the water-boiling question, the longer clean release cleared the hold. Realtime went from 1,361 to 617 ms. Some marginal positive scores now take longer to protect a continuation. With this sample size p95 is the maximum. Synthetic silence favors reproducible packet alignment. These measurements do not establish an improvement in room noise or a reliable upper bound.
+
+**Mid-sentence pauses.** The eight English prompts on each client have gaps of 320–720 ms. Both clients retained the full continuation in all 16 trials, up from 15/16. Exact transcripts improved from 12/16 to 13/16. Both omitted “um” and Desktop transcribed “and” as “Ann” on the comparison request. 15 of the 16 before/after pairs had continuous worker coverage on both builds. The [continuation rows](p52za-pauses.csv) show both exact normalized words and whether the complete second phrase survived. Include worker transitions in this safety check. The baseline guard replay overlapped decoder probes, so this comparison scores words only. “Um” is part of the reference. A real speaker can pause longer than these tests, especially when switching languages.
+
+To reproduce the pause test, generate the PCM once with this revision. Use the same replay harness on each build, with the baseline speech code unchanged. Keep the same three enrollment clips and the fourth speaker check. This series suppresses replies to isolate turn boundaries.
+
+```sh
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" \
+  --asr nemotron --series --cases banana pause0 pause1 pause2 pause3 pause4 pause5 pause6 pause7 > "$BUILD-pauses.jsonl"
+"$HERMES_PYTHON" -m experiments.score_history base-pauses.jsonl candidate-pauses.jsonl pauses.csv --pcm "$PCM"
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

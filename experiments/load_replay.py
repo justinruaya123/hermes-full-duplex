@@ -104,8 +104,9 @@ def run(args):
                 print(json.dumps(row), flush=True)
             if proc.wait() or not handle:
                 raise RuntimeError("Replay failed")
-            # Paired answer scoring excludes a handoff on either side, even on the last trial.
-            if not (extended or interruptions or "--answers" in args) and not covered(states):
+            # Paced series report coverage per trial. A handoff on the last
+            # prompt is still a transition, and we need the worker receipt.
+            if not (interruptions or "--series" in args or "--answers" in args) and not covered(states):
                 raise RuntimeError("Replay extended outside the worker interval")
         service.wait(handle, timeout_seconds=150)
         result()

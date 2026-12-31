@@ -1,0 +1,8 @@
+run,event,job,model,calls,chars,seconds
+base,result,1,gpt-6.2-sol,1,21094,94.4
+base,result,2,gpt-6.2-sol,1,18798,84.32
+old-hold,result,1,gpt-6.2-sol,1,21629,100.67
+next,result,1,gpt-6.2-sol,1,20505,86.59
+next,result,2,gpt-6.2-sol,1,19193,84.46
+scored-hold,result,1,gpt-6.2-sol,1,20081,89.18
+echo,result,1,gpt-6.2-sol,1,20740,89.35

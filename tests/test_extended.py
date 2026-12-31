@@ -177,3 +177,37 @@ class ExtendedTests(unittest.TestCase):
             rows[load.series().index('other')]['commit_ms'] = 999
             with self.assertRaises(ValueError):
                 report(rows, modes=('realtime',))
+
+
+class ContinuationTests(unittest.TestCase):
+    def test_synthetic_gap_and_reference_include_the_second_phrase(self):
+        from experiments.context_replay import PAUSES, pause_audio
+        from experiments.score_extended import REFERENCE, words
+        from experiments.score_history import speech_bounds
+
+        voice = b'\0\x10' * 1600
+        for name, (prefix, continuation, gap) in PAUSES.items():
+            phrase = bytes(3200) + voice + bytes(3200)
+            start, end = speech_bounds(pause_audio(phrase, phrase, gap))
+            self.assertEqual(end - start, 200 + gap)
+            self.assertEqual(words(REFERENCE[name]), words(prefix) + words(continuation))
+
+    def test_last_paused_utterance_with_a_job_transition_is_kept_but_unpaired(self):
+        from experiments.score_extended import REFERENCE
+        from experiments.score_history import compare
+
+        def events(state):
+            rows = []
+            for trial, label in enumerate(('banana', 'pause6'), 1):
+                row = dict(mode='native', trial=trial, label=label, job=1, worker='RUNNING')
+                rows.append(dict(row, event='trial'))
+                rows.append(dict(row, event='partial', ms=900))
+                if trial == 2:
+                    row['worker'] = state
+                rows.append(dict(row, event='committed', ms=4900, value=REFERENCE[label]))
+            return rows + [dict(event='result', job=1, calls=1, chars=100)]
+
+        rows = compare(events('RUNNING'), events('SUCCEEDED'))
+        self.assertEqual(rows[-1]['bucket'], 'transition')
+        self.assertTrue(rows[-1]['exact'])
+        self.assertFalse(any(row['matched'] for row in rows))

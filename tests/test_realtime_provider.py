@@ -779,6 +779,21 @@ class CadenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.clock, 19200)
         self.assertFalse(session.buffer)
 
+    async def test_semantic_deadline_uses_fresh_audio_and_honors_holds(self):
+        from unittest.mock import AsyncMock
+        for resumed, target in [(False, 10), (True, 10), (False, 40)]:
+            session = provider.Session(None, Fixture())
+            session.emit = AsyncMock()
+            session.convert = lambda b: b
+            session.commit = AsyncMock()
+            session.engine.feed = AsyncMock(side_effect=[
+                dict(verified=True, quiet=9, complete=True, target=target, partial="The answer is five"),
+                dict(verified=True, quiet=0 if resumed else 10, complete=None if resumed else True, target=target),
+            ])
+            await session.append(bytes(7680))
+            await session.append(bytes(1920))
+            self.assertEqual(session.commit.await_count, int(not resumed and target == 10))
+
     async def test_known_pause_rechecks_only_remaining_frames_and_allows_resumption(self):
         from unittest.mock import AsyncMock
         for resumed in (True, False):

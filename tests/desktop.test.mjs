@@ -1043,3 +1043,39 @@ test('a verified short playback interruption gets a shorter release unless speec
     if(!resume)assert.equal(v.player.volume,1)
   }
 })
+
+test('a shorter semantic deadline respects a new syllable and an explicit hold',()=>{
+  for(const [target,level,end] of [[10,0,true],[10,2400,false],[40,0,false]]){
+    const v=new Voice({},snapshot(),{asr:'nemotron',semantic:true},null,()=>{})
+    v.enqueue=()=>{}
+    frames(v,10)
+    frames(v,9,0)
+    v.turn.pause={at:19,quiet:9,complete:true,target}
+    frames(v,1,level)
+    assert.equal(v.turn===null,end)
+  }
+})
+
+test('only the verified Nemotron preview splits a packet before the first caption',()=>{
+  const v=new Voice({},snapshot(),{asr:'nemotron',semantic:true},null,()=>{})
+  const turn={offset:20,candidate:true}
+  assert.equal(v.packetFrames(turn),5)
+  turn.pause={quiet:0,verified:true}
+  // The echo guard can still be waiting for words from a verified speaker.
+  assert.equal(v.packetFrames(turn),4)
+  v.player={}
+  assert.equal(v.packetFrames(turn),5)
+  v.player=null
+  turn.candidate=false
+  assert.equal(v.packetFrames(turn),4)
+  turn.offset=24
+  assert.equal(v.packetFrames(turn),1)
+  turn.offset=25
+  turn.caption='Please'
+  assert.equal(v.packetFrames(turn),5)
+  turn.caption=''
+  turn.offset=40
+  assert.equal(v.packetFrames(turn),5)
+  const cloud=new Voice({},snapshot(),{asr:'deepgram'},null,()=>{})
+  assert.equal(cloud.packetFrames({offset:20}),5)
+})

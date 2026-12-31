@@ -112,7 +112,9 @@ flowchart TD
     Predict -.->|Fresh opportunity| Speech
     Verify -->|Verified streaming speech| Monitor["Listening meter and continuing Silero VAD"]
     Monitor -->|Quiet for 160 ms| Pause["Local Smart Turn scores one pause"]
-    Pause -->|448 ms complete or 1280 ms unfinished| Gate
+    Pause -->|Verified local Nemotron outside playback| Budget["R59 · confidence and unfinished phrase checks"]
+    Budget -->|Silence budget met| Gate
+    Pause -->|Other paths · 448 or 1280 ms| Gate
     Monitor -->|Speech resumes| Reset["Discard pending pause decision"]
     Reset --> Monitor
     Partial --> Gate{"Owner, addressee and complete turn?"}
@@ -159,7 +161,7 @@ flowchart TD
 
 Nemotron starts with its 320 ms window (56, 3). After a completed stream of at least 640 ms, including synthetic warm-up, compare decoder processing time with audio duration. Exclude time waiting for packets. When decoding takes at least as long as the input, the next stream uses the 1,120 ms window (56, 13). Return to 320 ms below a ratio of 0.25. This reduces repeated encoder work at the cost of potentially later first captions. The window stays fixed within each utterance. Both settings feed every sample to the same checkpoint.
 
-**D9 · Semantic endpoint.** The host stores independent input and output device choices per profile. The verified Nemotron stream supplies both captions and local endpoint data. Each pause is scored once using up to eight seconds of normalized audio. The client accounts for pending audio up to a single packet and vetoes a stale completion when sustained sound resumes. A 46-frame quiet timeout bounds a stalled classification after the first VAD response. A candidate without a response uses the standard pause. Only a final verified transcript can enter chat. The endpoint model has no authority to stop playback or cancel a job.
+**D9 · Semantic endpoint.** The host stores independent input and output device choices per profile. The verified Nemotron stream supplies both captions and local endpoint data. Smart Turn scores up to eight seconds of normalized audio. R59 defines when a clean release can receive one later check. The client accounts for pending audio up to a single packet and vetoes a stale completion when sustained sound resumes. A 46-frame quiet timeout bounds a stalled classification after the first VAD response. A candidate without a response uses the standard pause. Only a final verified transcript can enter chat. The endpoint model has no authority to stop playback or cancel a job.
 
 **P3 local trial.** Nemotron treats microphone energy as a candidate. Playback continues. With Voice ID enrolled, Silero first qualifies speech, then sherpa-onnx verifies a local 3D-Speaker CAM++ embedding from up to 960 ms of speech against a profile reference. A match can interrupt playback before recognition finishes. Unmatched audio ages out of the bounded buffer without starting the decoder. Without enrollment, the renderer waits for words and filters likely echoes against the reply. Other recognizers keep their previous behavior and are unavailable while enrolled. The addressee, idle resume and reliable mixed-speaker handling in the design remain open.
 
@@ -432,7 +434,9 @@ flowchart LR
     L --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
     S --> G["Local Voice ID and endpoint detection"]
     Settings["Optional pre-call check"] -.->|Availability only| T
-    G --> Align["Align the local decoder prefix separately"]
+    G --> Align["R59 · align only the local decoder prefix"]
+    B -.->|Verified early caption packet| Align
+    N -.->|Provisional words can extend a pause| G
     Align --> N["Default local Nemotron INT8 · render on new tokens or final"]
     G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
     N --> P["Local project spelling"]
@@ -508,6 +512,22 @@ flowchart LR
 ```
 
 A natural opening sentence may be as short as two words. Preserve abbreviation, number and short-comma checks. If the string closes first, prepare the full answer once. A private buffer is never proof of delivery. Only a successful stop with a validated matching answer may expose a preview or audio. A route, cancellation, invalid stream or changed text cannot publish that buffer. An exact match needs no continuation. A genuine prefix still uses the existing one-sentence lookahead. See the [memory and response traces](DUPLEX_BENCH.md#p52x-and-p52y).
+
+**R59 · P5.2z and P5.3a, D9 and D11.** Replace R57’s decoder prefix for clearly digital lead-in. Align at least 160 ms of leading zero samples to the shared 8 ms grid. Keep 263 ms for short capture prefixes and 260 ms when the stream already has at least 320 ms of silence. These are measured offsets for this Nemotron checkpoint. The short prefix lets 704 ms of speech reach 967 ms of decoder input, enough for the next block of features. Only the recognizer receives this adjustment. Nonzero room tone keeps the previous alignment behavior.
+
+In Desktop, a verified local turn with semantic detection on can send four 32 ms frames and then the fifth if the caption is still empty. Stop splitting at first text, a pause, playback or 40 input frames. An echo check may still be waiting for text. Verification allows earlier decoding while the echo check retains control of interruption. Realtime keeps R55’s input schedule.
+
+For an enrolled speaker using local Nemotron outside playback, the helper recommends a silence budget in 32 ms frames. A tentative caption can delay a decision. Only the verified final can trigger an action.
+
+| Pause evidence | Quiet frames |
+| --- | ---: |
+| Speech returning, unfinished connector, hesitation or unresolved hold | 40, with time to resolve an incoming syllable |
+| Strong finish, at least three words | 10 |
+| Strong finish, opening question without a question mark yet | 13 |
+| Strong short reply or successful later check | 14 |
+| Positive but less certain finish | 21 |
+
+A strong finish scores at least 0.8 on the first window. Keep R49’s marginal check. For a held phrase of three or more words, allow one later evaluation after 12 quiet frames. Require 320 ms of observed clean release near the Silero boundary and a score of at least 0.9. Never add silence to that window. Three consecutive speech frames reset the decision. Missing recommendations leave the original 14/40 policy in place. The optional target stays on the internal connection. Realtime clients still receive standard events.
 
 ## Freefall
 

@@ -293,7 +293,8 @@ class Session:
                 await self.handle_listener(result)
             # For 1–3 remaining 32 ms Silero frames, the next whole 40 ms
             # boundary is 40, 80 or 120 ms away. Always recheck for new speech.
-            remaining = (14 if result.get("complete") else 40) - result.get("quiet", 0)
+            target = result.get("target") or (14 if result.get("complete") else 40)
+            remaining = target - result.get("quiet", 0)
             if (self.auto and self.asr == "nemotron" and self.item and not self.response
                     and result.get("verified") and result.get("complete") is not None
                     and 0 < remaining <= 3):

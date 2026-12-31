@@ -550,11 +550,12 @@ def turn_model():
         features = extract(x, padding=0)[None]
         return model.run(None, {"input_features": features})[0].item()
 
-    return lambda pcm: complete_pause(pcm, probability)
+    return probability
 
 
-def complete_pause(pcm, score):
-    confidence = score(pcm)
+def complete_pause(pcm, score, confidence=None):
+    if confidence is None:
+        confidence = score(pcm)
     # Only a marginal hold on a clean release gets a second view. Use an
     # already buffered frame and require stronger evidence to override it.
     if 0.4 <= confidence <= 0.5 and len(pcm) > 4096:
@@ -720,26 +721,26 @@ class ListenerCue:
         self.last = 0
 
 
-def turn_window(audio, quiet):
+def turn_window(audio, quiet, *, recheck=False):
     """Stabilize the feature window without waiting for additional samples."""
     import numpy as np
 
     # Keep Silero's decision in noise. On a clean release snap within two
     # frames of that boundary, using only the silence already received.
     boundary = len(audio) - quiet * 1024
-    default = audio[:boundary + 3072]
+    release = 10240 if recheck else 4096
     start = max(0, boundary - 2048)
     tail = np.frombuffer(audio, dtype="<i2", offset=start)
     active = np.flatnonzero(np.abs(tail.astype(np.int32)) > 100)
     if active.size:
         end = start + 2 * (int(active[-1]) + 1)
-        if abs(end - boundary) <= 2048 and end + 4096 <= len(audio):
-            return audio[:end + 4096]
-    return default
+        if abs(end - boundary) <= 2048 and end + release <= len(audio):
+            return audio[:end + release]
+    return None if recheck else audio[:boundary + 3072]
 
 
 class TurnDetector:
-    """Track confirmed speech in 32 ms frames and classify each pause once."""
+    """Track speech in 32 ms frames. Only local verified turns opt into adaptive timing."""
 
     def __init__(self, score):
         self.audio = bytearray()
@@ -747,6 +748,41 @@ class TurnDetector:
         self.score = score
         self.quiet = 0
         self.complete = None
+        self.resuming = self.rechecked = False
+        self.confidence = 0.0
+
+    def deadline(self, text):
+        """Return a silence budget for this packet. Never dispatch a partial."""
+        if self.complete is None:
+            return None
+        if self.resuming:
+            return max(40, self.quiet + 3)
+        if re.search(
+                r"(?i)(?:\b(?:and|or|but|because|then|if|with|about|of|a|an|the|to|in|on|for|could|"
+                r"would|should|plus|uh|um|yung|kasi|pero)\b[,.… ]*|…|\.\.\.)$", text.strip()):
+            return 40
+        if len(text.split()) < 3:
+            return 14 if self.complete and self.confidence >= .8 else 40
+        # A longer clean release can rescue a false hold. Never pad with
+        # invented silence, never retry a noisy boundary or wait for the model twice.
+        if not self.complete and not self.rechecked and self.quiet >= 12:
+            self.rechecked = True
+            window = turn_window(self.audio, self.quiet, recheck=True)
+            if window is not None and self.score(window) >= .9:
+                self.complete = True
+                return 14
+        if not self.complete:
+            return 40
+        if self.rechecked:
+            return 14
+        # A marginal release can precede a connector that has not reached
+        # the caption yet. Give the decoder another full 320 ms chunk.
+        if self.confidence < .8:
+            return 21
+        # A question may be followed by a qualification after a short gap.
+        if re.match(r"(?i)^(?:what|when|where|why|who|which|how|is|are|can|do|does)\b", text) and "?" not in text:
+            return 13
+        return 10
 
     def feed(self, data):
         # A streaming resampler can withhold part of a frame. Padding it on
@@ -761,15 +797,19 @@ class TurnDetector:
         # Include context for Silero, but only count new frames. One isolated
         # high score during silence must not restart an unfinished thought.
         scores = speech_scores(self.audio[-40960:])
+        self.resuming = scores[-1] >= 0.5
         new = len(data) // 1024
         for i in range(max(0, len(scores) - new), len(scores)):
             if i >= 2 and min(scores[i-2:i+1]) >= 0.5:
                 self.quiet = 0
                 self.complete = None
+                self.rechecked = False
             else:
                 self.quiet += 1
         if self.quiet >= 5 and self.complete is None:
-            self.complete = self.score(turn_window(self.audio, self.quiet))
+            window = turn_window(self.audio, self.quiet)
+            self.confidence = self.score(window)
+            self.complete = complete_pause(window, self.score, self.confidence)
         return {"quiet": self.quiet, "complete": self.complete}
 
 
@@ -956,6 +996,10 @@ class Nemotron:
             text, self.pause = await asyncio.gather(
                 self.decode(data, end), asyncio.to_thread(self.detector.feed, data)
             )
+            if (type(self) is Nemotron and self.reference and not self.playback
+                    and text and self.pause.get("complete") is not None):
+                self.pause["target"] = await asyncio.to_thread(self.detector.deadline, text)
+                self.pause["complete"] = self.detector.complete
             if self.predictor:
                 self.predictor.read(self.pause)
             return text
