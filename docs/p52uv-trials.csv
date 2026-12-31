@@ -1,0 +1,205 @@
+revision,mode,trial,clip,job,bucket,first_ms,commit_ms,cue_ms,cues,transcript,exact,reference,edits,matched,matched_long,first_feed,verified,partial_feed,partial_work,last_feed,flush,longest,speech_start_ms,speech_end_ms,caption_ms,endpoint_ms
+base,native,1,banana,1,warmup,1336,3441,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0,0,,,,,,,,320,2930,1016,511
+base,native,2,name,1,short,1087,2898,,0,Use Freefall with Hermes and Parakeet,1,Use Freefall with Hermes and Parakeet.,0,1,0,,,,,,,,320,2470,767,428
+base,native,3,colleague,1,short,808,2774,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1,0,,,,,,,,320,2230,488,544
+base,native,4,project,1,short,814,2445,,0,Compare Hermes and Parakeet.,1,Compare Hermes and Parakeet.,0,1,0,,,,,,,,320,1940,494,505
+base,native,5,weather,1,long,836,8538,7189,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,0,1,,,,,,,,320,7980,516,558
+base,native,6,context,1,short,826,2773,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1,0,,,,,,,,320,2230,506,543
+base,native,7,pair,1,short,813,2773,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1,0,,,,,,,,320,2240,493,533
+base,native,8,money,1,short,1069,2448,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,,,,,,,,320,1960,749,488
+base,native,9,garden,1,short,817,2454,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,,,,,,,,320,1990,497,464
+base,native,10,negative,1,short,1067,2866,,0,Count the beats and check the cash price.,1,Count the beats and check the cash price.,0,1,0,,,,,,,,320,2350,747,516
+base,native,11,tech,1,long,825,10258,,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,0,1,,,,,,,,320,9740,505,518
+base,native,12,topic,1,short,1098,2482,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1,0,,,,,,,,330,1990,768,492
+base,native,13,letters,1,short,1074,2417,,0,What does MLX stand for?,1,What does MLX stand for?,0,1,0,,,,,,,,320,1950,754,467
+base,native,14,spoken,1,short,818,2576,,0,Compare MLX with ASR,1,Compare MLX with ASR.,0,1,0,,,,,,,,320,2110,498,466
+base,native,15,code,1,short,1095,2832,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1,0,,,,,,,,320,2330,775,502
+base,native,16,define,1,short,1072,2479,,0,What does ASR stand for?,1,What does ASR stand for?,0,1,0,,,,,,,,320,2020,752,459
+base,native,17,walk,1,long,822,9816,5585,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing.",0,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,1,0,1,,,,,,,,320,9310,502,506
+base,native,18,terms,1,short,807,3093,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1,0,,,,,,,,320,2590,487,503
+base,native,19,mixed,1,short,1075,2405,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1,0,,,,,,,,320,1860,755,545
+base,native,20,edit,1,short,1066,2161,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,,,,,,,,320,1680,746,481
+base,native,21,othercase,1,short,808,3155,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1,0,,,,,,,,320,2640,488,515
+base,native,22,banana,1,short,1067,3408,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1,0,,,,,,,,320,2930,747,478
+base,native,23,longer,1,transition,817,11370,7178,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.,0,0,0,,,,,,,,320,10880,497,490
+base,native,24,money,2,short,1068,2450,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,,,,,,,,320,1960,748,490
+base,native,25,garden,2,short,812,2446,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,,,,,,,,320,1990,492,456
+base,native,26,other,2,nonowner,,,,0,,,(reject),,0,0,,,,,,,,320,2240,,
+base,native,27,spoken,2,short,830,2582,,0,Compare MLX with ASR,1,Compare MLX with ASR.,0,1,0,,,,,,,,320,2110,510,472
+base,native,28,edit,2,short,1071,2159,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,,,,,,,,320,1680,751,479
+base,native,29,name,2,short,1081,2896,,0,Use Freefall with Hermes and Parakeet,1,Use Freefall with Hermes and Parakeet.,0,1,0,,,,,,,,320,2470,761,426
+base,native,30,negative,2,short,1068,2865,,0,Count the beats and check the cash price.,1,Count the beats and check the cash price.,0,1,0,,,,,,,,320,2350,748,515
+base,native,31,context,2,short,812,2734,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1,0,,,,,,,,320,2230,492,504
+base,native,32,tech,2,long,822,10256,,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,0,1,,,,,,,,320,9740,502,516
+base,native,33,pair,2,short,818,2767,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1,0,,,,,,,,320,2240,498,527
+base,native,34,banana,2,short,1064,3412,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1,0,,,,,,,,320,2930,744,482
+base,native,35,topic,2,short,1100,2484,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1,0,,,,,,,,330,1990,770,494
+base,native,36,mixed,2,short,1087,2413,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1,0,,,,,,,,320,1860,767,553
+base,native,37,letters,2,short,1072,2411,,0,What does MLX stand for?,1,What does MLX stand for?,0,1,0,,,,,,,,320,1950,752,461
+base,native,38,project,2,short,817,2418,,0,Compare Hermes and Parakeet.,1,Compare Hermes and Parakeet.,0,1,0,,,,,,,,320,1940,497,478
+base,native,39,othercase,2,short,814,3151,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1,0,,,,,,,,320,2640,494,511
+base,native,40,code,2,short,1100,2835,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1,0,,,,,,,,320,2330,780,505
+base,native,41,define,2,short,1070,2484,,0,What does ASR stand for?,1,What does ASR stand for?,0,1,0,,,,,,,,320,2020,750,464
+base,native,42,walk,2,long,817,9775,5567,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing.",0,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,1,0,1,,,,,,,,320,9310,497,465
+base,native,43,terms,2,short,823,3089,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1,0,,,,,,,,320,2590,503,499
+base,native,44,colleague,2,short,822,2768,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1,0,,,,,,,,320,2230,502,538
+base,native,45,money,2,short,1071,2446,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,,,,,,,,320,1960,751,486
+base,native,46,garden,2,short,807,2447,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,,,,,,,,320,1990,487,457
+base,native,47,weather,2,long,822,8495,7181,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,0,1,,,,,,,,320,7980,502,515
+base,native,48,banana,2,short,1067,3412,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0,0,,,,,,,,320,2930,747,482
+base,native,49,spoken,2,short,817,2573,,0,Compare MLX with ASR,1,Compare MLX with ASR.,0,1,0,,,,,,,,320,2110,497,463
+base,native,50,edit,2,short,1075,2164,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,,,,,,,,320,1680,755,484
+base,native,51,other,2,nonowner,,,,0,,,(reject),,0,0,,,,,,,,320,2240,,
+candidate,native,1,banana,1,warmup,1316,3441,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0,0,,,,,,,,320,2930,996,511
+candidate,native,2,name,1,short,1084,2900,,0,Use Freefall with Hermes and Parakeet,1,Use Freefall with Hermes and Parakeet.,0,1,0,,,,,,,,320,2470,764,430
+candidate,native,3,colleague,1,short,814,2774,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1,0,,,,,,,,320,2230,494,544
+candidate,native,4,project,1,short,824,2449,,0,Compare Hermes and Parakeet.,1,Compare Hermes and Parakeet.,0,1,0,,,,,,,,320,1940,504,509
+candidate,native,5,weather,1,long,828,8498,7184,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,0,1,,,,,,,,320,7980,508,518
+candidate,native,6,context,1,short,827,2770,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1,0,,,,,,,,320,2230,507,540
+candidate,native,7,pair,1,short,825,2737,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1,0,,,,,,,,320,2240,505,497
+candidate,native,8,money,1,short,1070,2448,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,,,,,,,,320,1960,750,488
+candidate,native,9,garden,1,short,814,2451,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,,,,,,,,320,1990,494,461
+candidate,native,10,negative,1,short,1069,2858,,0,Count the beats and check the cash price.,1,Count the beats and check the cash price.,0,1,0,,,,,,,,320,2350,749,508
+candidate,native,11,tech,1,long,809,10259,6219,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,0,1,,,,,,,,320,9740,489,519
+candidate,native,12,topic,1,short,1105,2482,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1,0,,,,,,,,330,1990,775,492
+candidate,native,13,letters,1,short,1069,2412,,0,What does MLX stand for?,1,What does MLX stand for?,0,1,0,,,,,,,,320,1950,749,462
+candidate,native,14,spoken,1,short,817,2593,,0,Compare MLX with ASR,1,Compare MLX with ASR.,0,1,0,,,,,,,,320,2110,497,483
+candidate,native,15,code,1,short,1099,2845,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1,0,,,,,,,,320,2330,779,515
+candidate,native,16,define,1,short,1072,2479,,0,What does ASR stand for?,1,What does ASR stand for?,0,1,0,,,,,,,,320,2020,752,459
+candidate,native,17,walk,1,long,825,9812,5579,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing.",0,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,1,0,1,,,,,,,,320,9310,505,502
+candidate,native,18,terms,1,short,819,3093,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1,0,,,,,,,,320,2590,499,503
+candidate,native,19,mixed,1,short,1080,2409,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1,0,,,,,,,,320,1860,760,549
+candidate,native,20,edit,1,short,1073,2167,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,,,,,,,,320,1680,753,487
+candidate,native,21,othercase,1,short,820,3159,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1,0,,,,,,,,320,2640,500,519
+candidate,native,22,banana,1,short,1066,3411,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1,0,,,,,,,,320,2930,746,481
+candidate,native,23,longer,1,transition,816,11402,7161,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.,0,0,0,,,,,,,,320,10880,496,522
+candidate,native,24,money,2,short,1074,2451,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,,,,,,,,320,1960,754,491
+candidate,native,25,garden,2,short,826,2448,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,,,,,,,,320,1990,506,458
+candidate,native,26,other,2,nonowner,,,,0,,,(reject),,0,0,,,,,,,,320,2240,,
+candidate,native,27,spoken,2,short,830,2575,,0,Compare MLX with ASR,1,Compare MLX with ASR.,0,1,0,,,,,,,,320,2110,510,465
+candidate,native,28,edit,2,short,1071,2158,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,,,,,,,,320,1680,751,478
+candidate,native,29,name,2,short,1097,2915,,0,Use Freefall with Hermes and Parakeet,1,Use Freefall with Hermes and Parakeet.,0,1,0,,,,,,,,320,2470,777,445
+candidate,native,30,negative,2,short,1069,2875,,0,Count the beats and check the cash price.,1,Count the beats and check the cash price.,0,1,0,,,,,,,,320,2350,749,525
+candidate,native,31,context,2,short,819,2736,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1,0,,,,,,,,320,2230,499,506
+candidate,native,32,tech,2,long,826,10262,6232,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,0,1,,,,,,,,320,9740,506,522
+candidate,native,33,pair,2,short,814,2737,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1,0,,,,,,,,320,2240,494,497
+candidate,native,34,banana,2,short,1069,3407,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1,0,,,,,,,,320,2930,749,477
+candidate,native,35,topic,2,short,1100,2485,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1,0,,,,,,,,330,1990,770,495
+candidate,native,36,mixed,2,short,1103,2410,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1,0,,,,,,,,320,1860,783,550
+candidate,native,37,letters,2,short,1068,2412,,0,What does MLX stand for?,1,What does MLX stand for?,0,1,0,,,,,,,,320,1950,748,462
+candidate,native,38,project,2,short,835,2449,,0,Compare Hermes and Parakeet.,1,Compare Hermes and Parakeet.,0,1,0,,,,,,,,320,1940,515,509
+candidate,native,39,othercase,2,short,828,3153,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1,0,,,,,,,,320,2640,508,513
+candidate,native,40,code,2,short,1100,2842,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1,0,,,,,,,,320,2330,780,512
+candidate,native,41,define,2,short,1068,2481,,0,What does ASR stand for?,1,What does ASR stand for?,0,1,0,,,,,,,,320,2020,748,461
+candidate,native,42,walk,2,long,819,9807,5570,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing.",0,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,1,0,1,,,,,,,,320,9310,499,497
+candidate,native,43,terms,2,short,819,3092,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1,0,,,,,,,,320,2590,499,502
+candidate,native,44,colleague,2,short,821,2774,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1,0,,,,,,,,320,2230,501,544
+candidate,native,45,money,2,short,1075,2452,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,,,,,,,,320,1960,755,492
+candidate,native,46,garden,2,short,822,2449,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,,,,,,,,320,1990,502,459
+candidate,native,47,weather,2,long,833,8539,7179,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,0,1,,,,,,,,320,7980,513,559
+candidate,native,48,banana,2,transition,1069,3408,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0,0,,,,,,,,320,2930,749,478
+candidate,native,49,spoken,3,short,827,2577,,0,Compare MLX with ASR,1,Compare MLX with ASR.,0,1,0,,,,,,,,320,2110,507,467
+candidate,native,50,edit,3,short,1069,2166,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,,,,,,,,320,1680,749,486
+candidate,native,51,other,3,nonowner,,,,0,,,(reject),,0,0,,,,,,,,320,2240,,
+base,realtime,1,banana,3,warmup,1048,3454,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0,0,122,901,1002,46,3401,45,139,320,2930,728,524
+base,realtime,2,name,3,short,1007,2988,,0,Use Freefall with Hermes and Parakeet.,1,Use Freefall with Hermes and Parakeet.,0,1,0,82,839,962,44,2882,48,117,320,2470,687,518
+base,realtime,3,colleague,3,short,1014,2859,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1,0,42,969,969,45,2762,88,126,320,2230,694,629
+base,realtime,4,project,3,short,1013,2410,,0,Compare Hermes and Parakeet,1,Compare Hermes and Parakeet.,0,1,0,42,970,971,42,2361,44,128,320,1940,693,470
+base,realtime,5,weather,3,long,1008,8537,6979,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,0,1,82,1008,883,125,8481,49,125,320,7980,688,557
+base,realtime,6,context,3,short,1031,2770,,0,Compare Redis Cache and Bok Choy,1,Compare Redis Cache and Bok Choy.,0,1,0,82,994,994,37,2721,41,112,320,2230,711,540
+base,realtime,7,pair,3,short,1039,2778,,0,Compare Bok Choy with Redis Cache,1,Compare Bok Choy with Redis Cache.,0,1,0,82,999,999,39,2721,50,117,320,2240,719,538
+base,realtime,8,money,3,short,1034,2570,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,82,995,995,39,2481,85,113,320,1960,714,610
+base,realtime,9,garden,3,short,798,2527,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,42,798,682,116,2441,79,116,320,1990,478,537
+base,realtime,10,negative,3,short,1012,2954,,0,Count the beads and check the cash price.,0,Count the beats and check the cash price.,1,1,0,42,966,966,46,2841,47,123,320,2350,692,604
+base,realtime,11,tech,3,long,1000,10397,,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,0,1,42,955,955,45,10282,50,113,320,9740,680,657
+base,realtime,12,topic,3,short,998,2622,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1,0,42,961,961,37,2621,114,118,330,1990,668,632
+base,realtime,13,letters,3,short,907,2535,,0,What does MLX stand for?,1,What does MLX stand for?,0,1,0,121,867,867,40,2442,44,105,320,1950,587,585
+base,realtime,14,spoken,3,short,994,2716,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1,0,42,956,956,38,2603,48,113,320,2110,674,606
+base,realtime,15,code,3,short,979,2938,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1,0,42,937,937,42,2841,50,96,320,2330,659,608
+base,realtime,16,define,3,short,966,2634,,0,What does ASR stand for?,1,What does ASR stand for?,0,1,0,42,786,922,44,2522,44,104,320,2020,646,614
+base,realtime,17,walk,3,long,1012,9889,5559,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,0,0,1,42,967,968,44,9801,84,125,320,9310,692,579
+base,realtime,18,terms,3,short,1002,3181,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1,0,42,959,959,43,3082,93,117,320,2590,682,591
+base,realtime,19,mixed,3,short,965,2411,,0,Use Freefall with Hermes,1,Use Freefall with Hermes.,0,1,0,41,808,923,42,2363,41,125,320,1860,645,551
+base,realtime,20,edit,3,short,1048,2266,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,84,1002,1002,46,2163,94,120,320,1680,728,586
+base,realtime,21,othercase,3,short,782,3282,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1,0,44,782,683,99,3162,46,99,320,2640,462,642
+base,realtime,22,banana,3,short,1360,3537,,0,What color is a ripe banana?  Just the color.,1,What color is a ripe banana? Just the color.,0,1,0,1,924,1283,77,3442,46,121,320,2930,1040,607
+base,realtime,23,longer,3,transition,984,11494,6929,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.,0,0,0,43,937,937,47,11402,88,95,320,10880,664,614
+base,realtime,24,money,4,short,995,2540,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,43,956,956,39,2443,87,114,320,1960,675,580
+base,realtime,25,garden,4,short,809,2528,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,44,808,682,126,2442,80,126,320,1990,489,538
+base,realtime,26,other,4,nonowner,,,,0,,,(reject),,0,0,43,,,,4683,,45,320,2240,,
+base,realtime,27,spoken,4,short,889,2699,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1,0,125,888,772,116,2603,48,116,320,2110,569,589
+base,realtime,28,edit,4,short,991,2309,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,43,952,952,39,2202,51,109,320,1680,671,629
+base,realtime,29,name,4,short,970,3039,,0,Use Freefall with Hermes and Parakeet.,1,Use Freefall with Hermes and Parakeet.,0,1,0,43,813,922,48,2923,51,130,320,2470,650,569
+base,realtime,30,negative,4,short,1003,2954,,0,Count the beads and check the cash price.,0,Count the beats and check the cash price.,1,1,0,43,957,957,46,2842,45,114,320,2350,683,604
+base,realtime,31,context,4,short,1006,2867,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1,0,43,963,964,41,2763,95,120,320,2230,686,637
+base,realtime,32,tech,4,long,1004,10412,,0,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,0,1,43,960,960,43,10283,55,118,320,9740,684,672
+base,realtime,33,pair,4,short,955,2819,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1,0,1,917,917,37,2722,91,114,320,2240,635,579
+base,realtime,34,banana,4,short,1388,3500,,0,What color is a ripe banana?  Just the color.,1,What color is a ripe banana? Just the color.,0,1,0,43,951,1322,66,3402,91,109,320,2930,1068,570
+base,realtime,35,topic,4,short,1007,2536,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1,0,43,963,964,42,2442,89,120,330,1990,677,546
+base,realtime,36,mixed,4,short,972,2410,,0,Use Freefall with Hermes,1,Use Freefall with Hermes.,0,1,0,43,792,922,50,2363,40,109,320,1860,652,550
+base,realtime,37,letters,4,short,1010,2574,,0,What does MLX stand for?,1,What does MLX stand for?,0,1,0,83,843,963,47,2483,88,120,320,1950,690,624
+base,realtime,38,project,4,short,986,2413,,0,Compare Hermes and Parakeet,1,Compare Hermes and Parakeet.,0,1,0,43,948,948,38,2361,47,105,320,1940,666,473
+base,realtime,39,othercase,4,short,848,3216,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1,0,83,848,724,124,3123,88,124,320,2640,528,576
+base,realtime,40,code,4,short,999,2949,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1,0,43,955,956,42,2842,47,111,320,2330,679,619
+base,realtime,41,define,4,short,967,2627,,0,What does ASR stand for?,1,What does ASR stand for?,0,1,0,43,799,923,44,2523,46,116,320,2020,647,607
+base,realtime,42,walk,4,long,1018,9908,5548,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,0,0,1,45,969,969,48,9803,94,126,320,9310,698,598
+base,realtime,43,terms,4,short,1000,3179,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1,0,43,962,962,37,3082,89,118,320,2590,680,589
+base,realtime,44,colleague,4,short,990,2868,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1,0,43,948,949,41,2763,95,105,320,2230,670,638
+base,realtime,45,money,4,short,988,2542,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,43,942,943,45,2444,86,100,320,1960,668,582
+base,realtime,46,garden,4,short,790,2526,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,42,789,684,105,2441,79,105,320,1990,470,536
+base,realtime,47,weather,4,long,985,8496,6930,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,0,1,43,945,946,39,8442,45,102,320,7980,665,516
+base,realtime,48,banana,4,transition,1005,3543,,0,What color is a right banana?  Just the color.,0,What color is a ripe banana? Just the color.,1,0,0,83,826,963,42,3443,89,104,320,2930,685,613
+base,realtime,49,spoken,5,short,994,2712,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1,0,43,957,957,37,2603,49,114,320,2110,674,602
+base,realtime,50,edit,5,short,997,2299,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,45,959,959,38,2203,50,115,320,1680,677,619
+base,realtime,51,other,5,nonowner,,,,0,,,(reject),,0,0,43,,,,4683,,31,320,2240,,
+candidate,realtime,1,banana,1,warmup,1326,3459,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0,0,123,1250,1259,67,3402,52,485,320,2930,1006,529
+candidate,realtime,2,name,1,short,1092,2990,,0,Use Freefall with Hermes and Parakeet.,1,Use Freefall with Hermes and Parakeet.,0,1,0,82,839,1042,50,2883,99,116,320,2470,772,520
+candidate,realtime,3,colleague,1,short,968,2984,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1,0,43,967,843,124,2984,42,178,320,2230,648,754
+candidate,realtime,4,project,1,short,1045,2461,,0,Compare Hermes and Parakeet.,1,Compare Hermes and Parakeet.,0,1,0,82,1044,883,161,2362,50,161,320,1940,725,521
+candidate,realtime,5,weather,1,long,968,8547,7012,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,0,1,43,968,844,124,8441,49,124,320,7980,648,567
+candidate,realtime,6,context,1,short,966,2849,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1,0,42,965,843,122,2723,50,122,320,2230,646,619
+candidate,realtime,7,pair,1,short,911,2828,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1,0,1,911,802,109,2723,45,109,320,2240,591,588
+candidate,realtime,8,money,1,short,1133,2564,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,43,966,1083,50,2444,50,123,320,1960,813,604
+candidate,realtime,9,garden,1,short,919,2515,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,1,919,802,117,2466,43,117,320,1990,599,525
+candidate,realtime,10,negative,1,short,1084,2895,,0,Count the beats and check the cash price,1,Count the beats and check the cash price.,0,1,0,83,1001,1042,42,2842,47,119,320,2350,764,545
+candidate,realtime,11,tech,1,long,829,10339,6243,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,0,1,83,829,722,107,10242,93,107,320,9740,509,599
+candidate,realtime,12,topic,1,short,1135,2552,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1,0,43,967,1083,51,2441,47,126,330,1990,805,562
+candidate,realtime,13,letters,1,short,1144,2573,,0,What does MLX stand for?,1,What does MLX stand for?,0,1,0,43,765,1083,61,2443,48,82,320,1950,824,623
+candidate,realtime,14,spoken,1,short,926,2658,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1,0,1,926,803,123,2562,89,123,320,2110,606,548
+candidate,realtime,15,code,1,short,1134,2878,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1,0,43,959,1083,51,2825,47,116,320,2330,814,548
+candidate,realtime,16,define,1,short,1099,2537,,0,What does ASR stand for?,1,What does ASR stand for?,0,1,0,83,840,1043,56,2482,48,117,320,2020,779,517
+candidate,realtime,17,walk,1,long,850,9868,5375,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,0,0,1,83,850,722,128,9803,56,128,320,9310,530,558
+candidate,realtime,18,terms,1,short,983,3186,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1,0,84,982,882,100,3122,54,100,320,2590,663,596
+candidate,realtime,19,mixed,1,short,1120,2431,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1,0,83,840,1045,75,2383,43,117,320,1860,800,571
+candidate,realtime,20,edit,1,short,1086,2227,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,83,985,1042,44,2163,54,102,320,1680,766,547
+candidate,realtime,21,othercase,1,short,828,3177,,0,The cash register is next to the bookshelf.,0,The cash register is next to the book shelf.,2,1,0,83,828,721,107,3122,51,107,320,2640,508,537
+candidate,realtime,22,banana,1,short,1087,3453,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1,0,83,842,1043,43,3403,44,118,320,2930,767,523
+candidate,realtime,23,longer,1,transition,1002,11395,6979,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home and worked on the website and called my friend to talk about it.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.,0,0,0,83,1002,883,119,11282,51,119,320,10880,682,515
+candidate,realtime,24,money,2,short,1129,2564,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,43,963,1082,47,2443,50,119,320,1960,809,604
+candidate,realtime,25,garden,2,short,898,2514,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,1,898,802,96,2462,46,96,320,1990,578,524
+candidate,realtime,26,other,2,nonowner,,,,0,,,(reject),,0,0,83,,,,4563,,32,320,2240,,
+candidate,realtime,27,spoken,2,short,879,2667,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1,0,123,879,763,116,2563,97,116,320,2110,559,557
+candidate,realtime,28,edit,2,short,1128,2225,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,43,957,1083,45,2178,42,114,320,1680,808,545
+candidate,realtime,29,name,2,short,1106,2985,,0,Use Freefall with Hermes and Parakeet.,1,Use Freefall with Hermes and Parakeet.,0,1,0,83,827,1042,63,2882,95,105,320,2470,786,515
+candidate,realtime,30,negative,2,short,1130,2888,,0,Count the beats and check the cash price,1,Count the beats and check the cash price.,0,1,0,43,958,1083,46,2842,39,114,320,2350,810,538
+candidate,realtime,31,context,2,short,1001,2774,,0,Compare Redis Cache and Bok Choy.,1,Compare Redis Cache and Bok Choy.,0,1,0,82,1001,883,118,2714,53,118,320,2230,681,544
+candidate,realtime,32,tech,2,long,949,10339,6140,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,0,0,1,43,949,843,106,10243,86,106,320,9740,629,599
+candidate,realtime,33,pair,2,short,956,2828,,0,Compare Bok Choy with Redis Cache.,1,Compare Bok Choy with Redis Cache.,0,1,0,43,956,843,113,2721,48,113,320,2240,636,588
+candidate,realtime,34,banana,2,short,1128,3508,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,1,0,43,962,1083,44,3402,45,119,320,2930,808,578
+candidate,realtime,35,topic,2,short,1133,2554,,0,How do you use Redis Cache?,1,How do you use Redis Cache?,0,1,0,42,951,1084,49,2442,50,109,330,1990,803,564
+candidate,realtime,36,mixed,2,short,1139,2472,,0,Use Freefall with Hermes.,1,Use Freefall with Hermes.,0,1,0,43,769,1083,56,2362,45,90,320,1860,819,612
+candidate,realtime,37,letters,2,short,1134,2554,,0,What does MLX stand for?,1,What does MLX stand for?,0,1,0,43,852,1081,53,2443,52,162,320,1950,814,604
+candidate,realtime,38,project,2,short,947,2467,,0,Compare Hermes and Parakeet.,1,Compare Hermes and Parakeet.,0,1,0,43,947,842,105,2362,50,105,320,1940,627,527
+candidate,realtime,39,othercase,2,short,815,3211,,0,The cash register is next to the bookshelf,0,The cash register is next to the book shelf.,2,1,0,43,775,775,40,3162,42,92,320,2640,495,571
+candidate,realtime,40,code,2,short,1100,2854,,0,Please check ASR and MLX.,1,Please check ASR and MLX.,0,1,0,83,849,1043,57,2802,46,125,320,2330,780,524
+candidate,realtime,41,define,2,short,1097,2533,,0,What does ASR stand for?,1,What does ASR stand for?,0,1,0,83,840,1043,54,2482,44,117,320,2020,777,513
+candidate,realtime,42,walk,2,long,828,9863,5377,1,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1,When I woke up this morning I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.,0,0,1,83,828,723,105,9803,52,105,320,9310,508,553
+candidate,realtime,43,terms,2,short,989,3178,,0,Compare Kokoro with Nemotron and Hermes.,1,Compare Kokoro with Nemotron and Hermes.,0,1,0,84,989,883,106,3121,49,106,320,2590,669,588
+candidate,realtime,44,colleague,2,short,843,2773,,0,Can we use Parakeet with Hermes?,1,Can we use Parakeet with Hermes?,0,1,0,82,843,723,120,2722,46,120,320,2230,523,543
+candidate,realtime,45,money,2,short,1085,2493,,0,Check the cash price in the store.,1,Check the cash price in the store.,0,1,0,83,989,1042,43,2443,44,108,320,1960,765,533
+candidate,realtime,46,garden,2,short,835,2543,,0,The Parakeet flew out the window.,1,The parakeet flew out the window.,0,1,0,83,835,722,113,2483,52,113,320,1990,515,553
+candidate,realtime,47,weather,2,long,994,8525,6981,1,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home.",1,I was going to walk to the grocery store after lunch but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.,0,0,1,84,994,883,111,8468,51,111,320,7980,674,545
+candidate,realtime,48,banana,2,transition,1127,3527,,0,What color is a ripe banana just the color.,1,What color is a ripe banana? Just the color.,0,0,0,43,949,1083,44,3402,51,106,320,2930,807,597
+candidate,realtime,49,spoken,3,short,921,2658,,0,Compare MLX with ASR.,1,Compare MLX with ASR.,0,1,0,1,921,802,119,2563,89,119,320,2110,601,548
+candidate,realtime,50,edit,3,short,1127,2237,,0,Change that to a vegetable.,1,Change that to a vegetable.,0,1,0,41,974,1081,46,2187,44,129,320,1680,807,557
+candidate,realtime,51,other,3,nonowner,,,,0,,,(reject),,0,0,83,,,,4562,,32,320,2240,,

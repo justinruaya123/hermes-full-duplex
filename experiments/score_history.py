@@ -1,12 +1,37 @@
 """Compare paired history replays. Read baseline and candidate JSONL in that order."""
+import argparse
 import csv
 import json
-import sys
+import math
 from pathlib import Path
 from statistics import median
 
 from experiments.acoustic_bias import score
 from experiments.score_extended import REFERENCE, summarize
+
+
+def speech_bounds(pcm):
+    """Synthetic 16 kHz mono PCM16 only. Ignore the variable trailing silence."""
+    import numpy as np
+
+    samples = np.frombuffer(pcm, dtype="<i2")
+    frames = np.pad(samples, (0, -len(samples) % 160)).reshape(-1, 160)
+    active = np.flatnonzero(np.mean(frames.astype(np.float32) ** 2, axis=1) >= 100 ** 2)
+    if not len(active):
+        raise ValueError("Silent timing reference")
+    return int(active[0]) * 10, int(active[-1] + 1) * 10
+
+
+def time_from_speech(row, bounds):
+    start, end = bounds
+    row['speech_start_ms'], row['speech_end_ms'] = start, end
+    row['caption_ms'] = None if row['first_ms'] is None else row['first_ms'] - start
+    row['endpoint_ms'] = None if row['commit_ms'] is None else row['commit_ms'] - end
+
+
+def tails(values):
+    ordered = sorted(values)
+    return (median(ordered), *(ordered[math.ceil(len(ordered) * p) - 1] for p in (.95, .99)))
 
 
 def compare(before, after):
@@ -48,6 +73,10 @@ def report(rows):
                 raise ValueError('Missing caption or commit in matched trial')
             print(mode, group[0]['revision'], len(group), 'exact', sum(r['exact'] for r in group),
                   'edits', sum(r['edits'] for r in group))
+        if 'endpoint_ms' in before[0]:
+            for key in ('caption_ms', 'endpoint_ms'):
+                for group in (before, after):
+                    print(key, group[0]['revision'], 'median/p95/p99', tails(r[key] for r in group))
         for rev in ('base', 'candidate'):
             long = [r for r in rows if r['mode'] == mode and r['revision'] == rev and r['matched_long']]
             if long:
@@ -59,11 +88,20 @@ def report(rows):
 
 
 if __name__ == '__main__':
-    baseline, candidate, target = map(Path, sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('baseline', 'candidate', 'target'):
+        parser.add_argument(name, type=Path)
+    parser.add_argument('--pcm', type=Path, help='Measure latency against the original synthetic clips')
+    args = parser.parse_args()
     trials = compare(*(list(map(json.loads, path.read_text().splitlines()))
-                       for path in (baseline, candidate)))
+                       for path in (args.baseline, args.candidate)))
+    if args.pcm:
+        bounds = {name: speech_bounds((args.pcm / (name + '.pcm')).read_bytes())
+                  for name in {row['clip'] for row in trials}}
+        for row in trials:
+            time_from_speech(row, bounds[row['clip']])
     report(trials)
-    with target.open('w', newline='') as file:
+    with args.target.open('w', newline='') as file:
         writer = csv.DictWriter(file, fieldnames=trials[0], lineterminator='\n')
         writer.writeheader()
         writer.writerows(trials)

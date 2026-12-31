@@ -143,3 +143,17 @@ class ExtendedTests(unittest.TestCase):
         self.assertEqual((after['partial_feed'], after['flush']), (1000, 40))
         a, b = compare(run('SUCCEEDED'), run('RUNNING'))
         self.assertFalse(a['matched_long'] or b['matched_long'])
+
+    def test_tail_times_use_speech_bounds_and_retain_missing_controls(self):
+        from experiments.score_history import speech_bounds, time_from_speech, tails
+        pcm = bytes(640) + (b'\x80\0' * 160) + bytes(320) + b'\0\x01' * 65 + bytes(960)
+        self.assertEqual(speech_bounds(pcm), (20, 50))
+        with self.assertRaises(ValueError):
+            speech_bounds(bytes(640))
+        row = dict(first_ms=930, commit_ms=1600)
+        time_from_speech(row, (320, 1100))
+        self.assertEqual((row['caption_ms'], row['endpoint_ms']), (610, 500))
+        row = dict(first_ms=None, commit_ms=None)
+        time_from_speech(row, (320, 1100))
+        self.assertIsNone(row['endpoint_ms'])
+        self.assertEqual(tails(range(1, 41)), (20.5, 38, 40))

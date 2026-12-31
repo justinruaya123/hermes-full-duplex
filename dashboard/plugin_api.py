@@ -591,6 +591,29 @@ def listener_model():
     return ort.InferenceSession(graph, options, providers=["CPUExecutionProvider"])
 
 
+def listener_prefix(pcm):
+    """Normalize a clean verified onset to eight 40 ms listener frames."""
+    import numpy as np
+
+    # The native gate advances by 32 ms and Realtime clients often send 40 ms.
+    # Their shared 8 ms grid keeps the predictor independent of capture phase.
+    blocks = min(62, len(pcm) // 256)
+    if blocks < 26:
+        return pcm
+    frames = np.frombuffer(pcm, dtype="<i2", count=blocks * 128).reshape(blocks, 128)
+    power = np.mean(frames.astype(np.float32) ** 2, axis=1)
+    active = np.flatnonzero(power >= 64 ** 2)
+    if len(active) < 2 or active[1] != active[0] + 1:
+        return pcm
+    onset = int(active[0])
+    if onset < 24 or onset == 40 or np.max(power[:onset]) > 16 ** 2:
+        return pcm
+    offset = (onset - 40) * 256
+    if offset < 0:
+        return bytes(-offset) + pcm
+    return pcm[offset:] if not any(pcm[:offset]) else pcm
+
+
 class ListenerCue:
     """One verified, user-only turn. Never await this on the ASR path."""
 
@@ -598,6 +621,7 @@ class ListenerCue:
         self.tail = b""
         self.state = {}
         self.high = False
+        self.first_packet = True
         self.steps = self.sustained = 0
         self.soft = ()
         self.worker = None
@@ -626,6 +650,11 @@ class ListenerCue:
     def feed(self, data):
         # 512-sample capture frames do not line up with 640-sample model steps.
         audio = self.tail + data
+        if self.first_packet:
+            self.first_packet = False
+            audio = listener_prefix(audio)
+            # Synthetic silence cannot advance the three/five second gates.
+            self.steps = min(0, (len(data) - len(audio)) // 1280)
         end = len(audio) - len(audio) % 1280
         self.tail = audio[end:]
         age = None

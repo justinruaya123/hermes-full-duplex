@@ -675,6 +675,77 @@ Use the history setup above with the same instrumented experiments on both revis
 "$HERMES_PYTHON" -m experiments.realtime_overhead
 ```
 
+### P5.2u and P5.2v
+
+**Result.** Realtime made fewer transcription errors and the two largest first-caption stalls disappeared. Typical first captions were slower, and a separate commit outlier remains. Both clients acknowledged the technical explanation that they previously missed.
+
+**Method.** Replay the same synthetic 16 kHz recordings against `cefee1c` and this build on the same Mac. Each client kept its session open for 51 trials per revision. Each series contains one warm-up, 41 short commands and questions, seven long turns and two different-speaker controls. As in P5.2s, use the same six history exchanges, Nemotron INT8, temporary Samantha enrollment, Smart Turn and the predictive listener. The native probe uses the real Desktop controller and local helper with simulated audio devices. Realtime uses a loopback WebSocket with paced 40 ms appends. Suppress the talker answer and mute all playback.
+
+[Worker results](p52uv-jobs.csv) cover 16 successful, tool-free GPT-6.2 Sol children generating test plans. Match a trial by path, position and clip. Count it as loaded only when all recorded events on both sides observed a running child. Retain handoffs, warm-ups, controls, raw transcripts and timing stages in the [204 trial rows](p52uv-trials.csv).
+
+**Timing.** Start the caption clock at the first active 10 ms frame. Start the commit clock at the end of the last active frame. For this clean synthetic audio, activity means RMS of at least 100 in signed PCM16 units. These offline estimates are independent of the runtime detector. Earlier sections measured from the beginning of the file. Median, nearest-rank p95 and nearest-rank p99 are in milliseconds. At this sample size p99 is the maximum, and a single slow trial can change the ranking.
+
+| Path | Matched short | Exact | First caption p50 / p95 / p99 | Commit p50 / p95 / p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Native before | 40 | 38 | 746.5 / 770 / 780 | 489 / 544 / 553 |
+| Native after | 40 | 38 | 748 / 779 / 783 | 492 / 544 / 550 |
+| Realtime before | 40 | 36 | 674 / 728 / 1068 | 589 / 637 / 642 |
+| Realtime after | 40 | 38 | 765.5 / 814 / 824 | 548 / 619 / 754 |
+
+**Tradeoff.** Realtime’s slowest first caption improved by 244 ms, but the median and p95 rose by 91.5 and 86 ms. Median and p95 time from speech end to commit improved by 41 and 18 ms. The slowest commit increased by 112 ms. On that request the last feed moved from 2762 to 2984 ms, while the flush fell from 88 to 42 ms. Keep this outlier. The trace cannot identify the cause of all scheduling delays.
+
+Taking the median of within-clip changes instead, Realtime first captions moved 78.5 ms later and final transcripts moved 17 ms earlier. Native changes were +3 ms and +2 ms respectively. The maximum start time of the feed that produced the first Realtime caption moved from 1322 to 1084 ms. Its median moved from 956 to 1042 ms. The timing tradeoff starts before the final flush.
+
+**Accuracy.** Across all 48 owner clips after warm-up, including handoffs, native stayed at 44 exact with six word edits. Realtime rose from 43 to 46 exact, with word edits falling from seven to four. Both “count the beats” requests and one “ripe banana” improved. No correct baseline transcript lost a word match. “Bookshelf” for “book shelf” counts as two word edits. Retain the native “potting up” errors as known misses. This scoring ignores capitalization and punctuation.
+
+**Coverage.** Trial 23 crossed a handoff in both paths and both revisions. Trial 48 crossed one in the native candidate and both Realtime runs. The comparison uses the original native candidate and the last Realtime run. The last change affects long all-zero prefixes. Rebuilding the native ten-frame pre-roll yielded byte-identical decoder inputs for all 51 native trials. In the worker log, `base` covers both original paths, `double_trim` covers the native candidate and the first Realtime experiment, `lead320` covers the second Realtime experiment and `selected` covers the retained Realtime run. The four runs total 306 trials including the two rejected Realtime variants.
+
+**What caused the stalls.** In the baseline, two repeats of the banana question took 1040 and 1068 ms from speech onset to first caption. Their first text came from a later decoder input. The [decoder sweep](p52uv-phase.csv) holds the recording constant and adds zero through three silent 40 ms packets before conversion. It uses the same acoustic vocabulary and an initial 800 ms buffer followed by 80 ms feeds. Its clock is the amount of the original clip consumed when the decoder first emits text. This is an isolated local probe without pacing, speaker verification or post-processing.
+
+With zero to 120 ms of artificial carry, the identical question sometimes became “right banana” or needed 1280 ms of clip audio for first text. A first attempt to remove the queued silence and then apply the usual onset adjustment changed “putting up” to “potting up” on both long passages. Restoring 320 ms without a second trim fixed that word but changed “Bok Choy” and “cash.” See the [two rejected Realtime runs](p52uv-alternatives.csv). These rows are excluded from the selected comparison.
+
+**Lead selection.** For the [fixed-length sweep](p52uv-leads.csv), disable automatic onset adjustment in an isolated worker. Convert each original synthetic clip through the Realtime resampler and shorten only its leading zeros. Reuse the same acoustic hints and project spelling pass. Subtract the lead change from the feed position to express first text on the original clip clock. Across 22 distinct recordings, the best two lengths both missed only “book shelf” versus “bookshelf.” Select 240 ms for the shorter input requirement at both the median and maximum. These are calibration clips reused in the loaded replay, so the accuracy check measures regressions on this set.
+
+| Lead | Exact out of 22 | Median input to first text | Maximum input |
+| ---: | ---: | ---: | ---: |
+| 160 ms | 21 | 960 ms | 1200 ms |
+| 200 ms | 18 | 920 ms | 1160 ms |
+| 240 ms | 21 | 880 ms | 1120 ms |
+| 256 ms | 20 | 864 ms | 1104 ms |
+| 280 ms | 19 | 1080 ms | 1080 ms |
+| 320 ms | 19 | 1040 ms | 1040 ms |
+
+**Selected decoder.** When the verified buffer begins with at least 320 ms of digital zeros and the onset is nine to eleven 40 ms packets into the stream, keep six packets of lead-in and skip a second alignment. Retain the normal decoder path for shorter or noisy starts. The isolated six-clip sweep rose from 14 to 19 exact transcripts across 24 offsets with no lost match. The slowest first text required 1120 instead of 1280 ms of clip audio. This intentionally narrow check cannot establish how much a noisy microphone will benefit.
+
+**Listener.** With continuous worker coverage each client emitted acknowledgment audio on four of six long turns before and six of six after. Including handoffs, the count rose from five to seven of seven on both paths. The two newly covered turns repeat the same technical explanation. Neither client emitted on short requests or accepted a different speaker. See the [lead-in experiment](PREDICTIVE_BACKCHANNELS.md#p52u) for model scores versus actual cue decisions. These are synthetic regression checks. They cannot establish conversational timing on a built-in microphone, speaker echo performance, user preference, or latency to the first spoken answer.
+
+#### Reproducing P5.2u and P5.2v
+
+Generate `PCM` once as in P5.2q. Use this revision's experiments in both checkouts and keep the corresponding runtime sources. The load command runs real Hermes jobs and can incur provider costs. Use separate output files per revision. Replay three lead lengths with the same `--fresh` clips for the listener comparison.
+
+```sh
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" --asr nemotron --series --history --cases banana name colleague project weather context pair money garden negative tech topic letters spoken code define walk terms mixed edit othercase banana longer money garden other spoken edit name negative context tech pair banana topic mixed letters project othercase code define walk terms colleague money garden weather banana spoken edit other > "$RESULT"
+"$HERMES_PYTHON" -m experiments.score_history baseline.jsonl candidate.jsonl paired.csv --pcm "$PCM"
+"$HERMES_PYTHON" -m experiments.turn_alignment "$PCM" --decoder > "$With zero to 120 ms of artificial carry, the identical question sometimes became “right banana” or needed 1280 ms of clip audio for first text. A first attempt to remove the queued silence and then apply the usual onset adjustment changed “putting up” to “potting up” on both long passages. Restoring 320 ms without a second trim fixed that word but changed “Bok Choy” and “cash.” See the [two rejected Realtime runs](p52uv-alternatives.csv). These rows are excluded from the selected comparison.
+
+**Lead selection.** For the [fixed-length sweep](p52uv-leads.csv), disable automatic onset adjustment in an isolated worker. Convert each original synthetic clip through the Realtime resampler and shorten only its leading zeros. Reuse the same acoustic hints and project spelling pass. Subtract the lead change from the feed position to express first text on the original clip clock. Across 22 distinct recordings, the best two lengths both missed only “book shelf” versus “bookshelf.” Select 240 ms for the shorter input requirement at both the median and maximum. These are calibration clips reused in the loaded replay, so the accuracy check measures regressions on this set.
+
+| Lead | Exact out of 22 | Median input to first text | Maximum input |
+| ---: | ---: | ---: | ---: |
+| 160 ms | 21 | 960 ms | 1200 ms |
+| 200 ms | 18 | 920 ms | 1160 ms |
+| 240 ms | 21 | 880 ms | 1120 ms |
+| 256 ms | 20 | 864 ms | 1104 ms |
+| 280 ms | 19 | 1080 ms | 1080 ms |
+| 320 ms | 19 | 1040 ms | 1040 ms |
+
+RESULT_CSV"
+for lead in 224 320 440
+do
+  "$HERMES_PYTHON" -m experiments.cue_replay .review/new-listener --fresh --lead-ms "$lead" > ".review/lead-$lead.jsonl"
+done
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

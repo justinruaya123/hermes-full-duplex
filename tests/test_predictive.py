@@ -160,3 +160,65 @@ class PredictiveTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(set(probe.FRESH)), 6)
         self.assertTrue(set(probe.FRESH).isdisjoint(probe.HELD + probe.LONG))
         self.assertTrue(set(probe.CONTROLS).isdisjoint(probe.SHORT))
+
+    def test_verified_listener_aligns_only_the_first_clean_prefix(self):
+        speech = b'\x00\x10' * 5120
+        for ms in (192, 224, 256, 320, 360, 440, 480):
+            cue = api.ListenerCue()
+            data = bytes(32 * ms) + speech
+            with patch.object(cue, 'step', return_value=(0., 0.)) as step:
+                cue.feed(data)
+                cue.feed(data)
+                rendered = b''.join(call.args[0] for call in step.call_args_list) + cue.tail
+            self.assertEqual(rendered, bytes(10240) + speech + data)
+
+    def test_listener_keeps_ambiguous_noise_and_real_prefix_samples(self):
+        speech = b'\x00\x10' * 5120
+        for data in (speech, bytes(10240), b'\x28\0' * 3584 + speech,
+                     b'\x01\0' + bytes(14078) + speech,
+                     bytes(7168) + speech[:256] + bytes(1024) + speech):
+            cue = api.ListenerCue()
+            with patch.object(cue, 'step', return_value=(0., 0.)) as step:
+                cue.feed(data)
+                rendered = b''.join(call.args[0] for call in step.call_args_list) + cue.tail
+            self.assertEqual(rendered, data)
+
+    def test_listener_padding_does_not_age_the_prediction(self):
+        cue = api.ListenerCue()
+        with patch.object(cue, 'step', return_value=(.26, .98)):
+            self.assertIsNone(cue.feed(bytes(7168) + b'\0\x10' * (79_600 - 3584)))
+            self.assertIsNotNone(cue.feed(bytes(1600)))
+
+    def test_listener_replay_preserves_audio_and_reports_real_time_after_lead_change(self):
+        from experiments.cue_replay import replay_packets
+        speech = b'\0\x10' * 16000
+        data = bytes(10240) + speech
+        for lead in (224, 320, 440):
+            packets = list(replay_packets(data, lead))
+            self.assertEqual(len(packets[0]), 25600)
+            self.assertEqual(b''.join(packets), bytes(lead * 32) + speech)
+            self.assertLessEqual(max(map(len, packets[1:])), 5120)
+        with self.assertRaises(ValueError):
+            list(replay_packets(speech, 224))
+        self.assertEqual(len(next(replay_packets(data, None))), 5120)
+
+    async def test_listener_alignment_is_private_to_verified_predictor(self):
+        engine = api.Nemotron()
+        engine.reference = [1]
+        engine.predictor = api.ListenerCue()
+        engine.detector = Mock()
+        engine.detector.feed.return_value = {"quiet": 0, "complete": None}
+        engine.decode = AsyncMock(return_value='hello')
+        data = bytes(7168) + b'\0\x10' * 9600
+        with patch.object(api, 'voiced_segment', return_value=data), \
+                patch.object(api, 'voice_vector', return_value=[1]), \
+                patch.object(api, 'matches', return_value=True), \
+                patch.object(engine.predictor, 'step', return_value=(0., 0.)) as step:
+            await engine.feed(data, False)
+            if engine.predictor.worker:
+                await engine.predictor.worker
+            engine.decode.assert_awaited_once_with(data, False)
+            engine.detector.feed.assert_called_once_with(data)
+            observed = b''.join(call.args[0] for call in step.call_args_list)
+            self.assertEqual(observed + engine.predictor.tail, bytes(3072) + data)
+        await engine.close()

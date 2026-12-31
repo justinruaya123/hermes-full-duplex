@@ -20,9 +20,20 @@ def next_context(current, samples, elapsed):
 
 
 def align_onset(pcm):
-    """Align a quiet prefix to eight 32 ms frames, only at decoder start."""
+    """Handle surplus digital silence or align a quiet onset, once at decoder start."""
     import numpy as np
 
+    # A previous Realtime flush can leave up to three extra 40 ms packets.
+    # Only discard digital silence, never a real sample. Allow 1 ms of
+    # resampler filter history before the first active packet.
+    if len(pcm) >= 15360 and not any(pcm[:10240]):
+        samples = np.frombuffer(pcm, dtype="<i2", count=7680)
+        active = np.flatnonzero(np.abs(samples.astype(np.int32)) >= 64)
+        if active.size:
+            packets = (int(active[0]) + 16) // 640
+            if 9 <= packets <= 11:
+                # Keep six whole packets (240 ms). Never align the onset twice.
+                return pcm[(packets - 6) * 1280:]
     # Keep all acoustic evidence. A noisy room or ambiguous onset gets no edit.
     count = min(12, len(pcm) // 1024)
     if count < 7:

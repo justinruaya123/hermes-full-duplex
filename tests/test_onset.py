@@ -43,3 +43,25 @@ class OnsetTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, 'partial'):
             list(compare(Session, bytes(5120), blocks=1))
+
+    def test_decoder_normalizes_only_surplus_digital_silence_on_packet_grid(self):
+        speech = b'\0\x12' * 8192
+        canonical = bytes(7680) + speech  # Six 40 ms packets, no second trim.
+        for extra in (1280, 2560, 3840):
+            raw = bytes(10240 + extra) + speech
+            self.assertEqual(worker.align_onset(raw), canonical)
+            noisy = b'\1\0' + raw[2:]
+            self.assertEqual(worker.align_onset(noisy), noisy)
+
+
+class ReplayTests(unittest.IsolatedAsyncioTestCase):
+    async def test_phase_replay_counts_received_audio_and_flushes_once(self):
+        from unittest.mock import AsyncMock
+        from experiments.turn_alignment import first_text
+        engine = SimpleNamespace(decode=AsyncMock(side_effect=['', 'hey', 'hey', 'hello']))
+        data = bytes(range(256)) * 111
+        # The first 40 ms were already queued before the clip began.
+        self.assertEqual(await first_text(engine, data, 40), (840, 'hello'))
+        calls = engine.decode.await_args_list
+        self.assertEqual(b''.join(c.args[0] for c in calls), data)
+        self.assertEqual([c.args[1] for c in calls], [False, False, False, True])

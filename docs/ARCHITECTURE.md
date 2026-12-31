@@ -107,7 +107,8 @@ flowchart TD
     Cloud -->|Confirmed final boundary| Park["Reuse only for the same chat and hints"]
     Cloud -->|No marker or cancelled| Retire["Retire socket and discard provisional text"]
     Partial -.-> Preview["Replace provisional text in the selected thread"]
-    Monitor -.->|Eligible verified speech| Predict["Local predictive listener with continuous speech gate"]
+    Monitor -.->|Eligible verified speech| Lead["Align a clean listener prefix once"]
+    Lead -.-> Predict["Local predictive listener with continuous speech gate"]
     Predict -.->|Fresh opportunity| Speech
     Verify -->|Verified streaming speech| Monitor["Listening meter and continuing Silero VAD"]
     Monitor -->|Quiet for 160 ms| Pause["Local Smart Turn scores one pause"]
@@ -424,14 +425,14 @@ flowchart LR
     R <--> V["One external voice session"]
     B --> L["One active local call"]
     V --> L
-    V -.->|Verified local speech before first text| Early["At most two feeds split into 80 ms halves"]
+    V -.->|Verified local speech before first text| Early["Up to three feeds split into 80 ms halves"]
     Early -.-> N
-    V -.->|Scored pause near threshold| Pause["Recheck after 80 ms"]
+    V -.->|Scored pause near threshold| Pause["Recheck after 40, 80 or 120 ms"]
     Pause -.-> G
     L --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
     S --> G["Local Voice ID and endpoint detection"]
     Settings["Optional pre-call check"] -.->|Availability only| T
-    G --> Align["Align only the local decoder prefix"]
+    G --> Align["Align the local decoder prefix separately"]
     Align --> N["Default local Nemotron INT8 · render on new tokens or final"]
     G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
     N --> P["Local project spelling"]
@@ -440,7 +441,7 @@ flowchart LR
     Words -.-> N
     Words -.->|Scoped pronunciation corrections| P
     T -->|Revisable text and one final| P
-    S -.-> Q["Optional listener · sustained opportunity and continuing speech"]
+    S -.-> Q["Verified listener · align once and check continuing speech"]
     V -->|Committed request and call ID| H["Calling agent decides and authorizes"]
     H -->|One public result| V
     H -->|Hard task or existing handle| J["Hermes lifecycle"]
@@ -482,6 +483,10 @@ An explicit user correction such as “I meant Parakeet, not Paragate” records
 **R55 · P5.2s and P5.2t, D9 and D11.** In Realtime automatic mode, keep 160 ms inputs until the first verified local Nemotron speech packet. With no caption yet, no response playing and no quiet frames, give the next two inputs an opportunity to run in 80 ms halves. A complete packet already available runs immediately. A caption, quiet or loss of verification ends early feeding at the next 160 ms boundary. When Smart Turn has scored a pause and only one or two 32 ms silence frames remain, the same scheduler can recheck after 80 ms. Only the new detector result can complete the turn. Resumed speech keeps the turn open. The same resampler and sample clock process each byte once. A new turn clears the scheduling state. Manual commits, remote feeds, speaker verification and the encoder window keep their existing behavior.
 
 Both clients retain Streaming Turn, the optional listener. After five seconds, consider a sustained 200 ms prediction with mean cue score ≥0.25. A frame below 0.92 future speech revokes any earlier opportunity within that packet. Existing freshness, cooldown, speaker and endpoint checks still apply. No wait for the listener and no new talker or synthesis request. See [matched traces](DUPLEX_BENCH.md#p52s-and-p52t).
+
+**R56 · P5.2u and P5.2v, D9 and D11.** Update the input schedules in R53 and R55. The first verified packet enters three independent paths. Voice ID and Smart Turn keep the original samples. The optional [predictor](PREDICTIVE_BACKCHANNELS.md#p52u) aligns its own clean prefix to eight 40 ms frames on its existing worker. It never waits for more audio or changes the ASR clock. The local Nemotron worker checks for at least 320 ms of digital zeros and an onset nine to eleven 40 ms packets into the verified input. In that case keep six full packets of lead-in (240 ms) and skip the normal alignment. Otherwise keep the existing eight-frame decoder alignment. Neither operation drops nonzero samples.
+
+While waiting for first text, Realtime can split up to three 160 ms feeds after verification. Once a verified pause has a Smart Turn verdict, recheck one, two or three remaining 32 ms frames on the next corresponding 40 ms boundary. The fresh detector result still decides. Preserve the 14/40 frame limits and process a full backlog immediately. Clear the schedule on turn reset. Manual commits, remote models and playback keep the existing gates. See [the timing and accuracy checks](DUPLEX_BENCH.md#p52u-and-p52v).
 
 ## Freefall
 

@@ -1,0 +1,133 @@
+clip,target_ms,first_ms,transcript,exact
+banana,240,1120,What color is a ripe banana just the color.,1
+context,240,880,Compare Redis Cache and Bok Choy.,1
+money,240,1120,Check the cash price in the store.,1
+negative,240,1120,Count the beats and check the cash price.,1
+walk,240,880,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1
+garden,240,880,The Parakeet flew out the window.,1
+spoken,240,880,Compare MLX with ASR.,1
+edit,240,1120,Change that to a vegetable.,1
+mixed,240,1120,Use Freefall with Hermes.,1
+name,240,1120,Use Freefall with Hermes and Parakeet.,1
+colleague,240,880,Can we use Parakeet with Hermes?,1
+project,240,880,Compare Hermes and Parakeet.,1
+pair,240,880,Compare Bok Choy with Redis Cache.,1
+topic,240,1120,How do you use Redis Cache?,1
+letters,240,1120,What does MLX stand for?,1
+code,240,1120,Please check ASR and MLX.,1
+terms,240,880,Compare Kokoro with Nemotron and Hermes.,1
+define,240,1120,What does ASR stand for?,1
+othercase,240,880,The cash register is next to the bookshelf.,0
+weather,240,880,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home.",1
+tech,240,880,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1
+longer,240,880,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home and worked on the website and called my friend to talk about it.",1
+banana,200,1160,What color is a right banana just the color.,0
+context,200,920,Compare Redis Cache and Bok Choy.,1
+money,200,920,Check the cash price in the store.,1
+negative,200,1160,Count the beads and check the cash price.,0
+walk,200,920,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1
+garden,200,920,The paraget flew out the window.,0
+spoken,200,920,Compare MLX with ASR.,1
+edit,200,1160,Change that to a vegetable.,1
+mixed,200,1160,Use Freefall with Hermes.,1
+name,200,1160,Use Freefall with Hermes and Parakeet.,1
+colleague,200,920,Can we use Parakeet with Hermes?,1
+project,200,920,Compare Hermes and Parakeet.,1
+pair,200,920,Compare Bok Choy with Redis Cache.,1
+topic,200,1160,How do you use Redis Cache?,1
+letters,200,1160,What does MLX stand for?,1
+code,200,920,Please check ASR and MLX.,1
+terms,200,920,Compare Kokoro with Nemotron and Hermes.,1
+define,200,1160,What does ASR stand for?,1
+othercase,200,920,The cash register is next to the bookshelf.,0
+weather,200,920,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home.",1
+tech,200,920,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1
+longer,200,920,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home and worked on the website and called my friend to talk about it.",1
+banana,280,1080,What color is a ripe banana just the color.,1
+context,280,1080,Compare Redis Cache and Bok Choy.,1
+money,280,1080,Check the Cache price in the store.,0
+negative,280,1080,Count the beats and check the cash price.,1
+walk,280,1080,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1
+garden,280,840,The paragete flew out the window.,0
+spoken,280,1080,Compare MLX with ASR.,1
+edit,280,1080,Change that to a vegetable.,1
+mixed,280,1080,Use Freefall with Hermes.,1
+name,280,1080,Use Freefall with Hermes and Parakeet.,1
+colleague,280,1080,Can we use Parakeet with Hermes?,1
+project,280,1080,Compare Hermes and Parakeet.,1
+pair,280,1080,Compare Bok Choy with Redis Cache.,1
+topic,280,1080,How do you use Redis Cache?,1
+letters,280,1080,What does MLX stand for?,1
+code,280,840,Please check ASR and MLX.,1
+terms,280,840,Compare Kokoro with Nemotron and Hermes.,1
+define,280,1080,What does ASR stand for?,1
+othercase,280,840,The cash register is next to the bookshelf,0
+weather,280,840,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1
+tech,280,840,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1
+longer,280,840,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.",1
+banana,160,1200,What color is a ripe banana just the color.,1
+context,160,960,Compare Redis Cache and Bok Choy.,1
+money,160,960,Check the cash price in the store.,1
+negative,160,1200,Count the beats and check the cash price.,1
+walk,160,960,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1
+garden,160,960,The Parakeet flew out the window.,1
+spoken,160,960,Compare MLX with ASR.,1
+edit,160,1200,Change that to a vegetable.,1
+mixed,160,960,Use Freefall with Hermes,1
+name,160,960,Use Freefall with Hermes and Parakeet.,1
+colleague,160,960,Can we use Parakeet with Hermes?,1
+project,160,960,Compare Hermes and Parakeet.,1
+pair,160,960,Compare Bok Choy with Redis Cache.,1
+topic,160,1200,How do you use Redis Cache?,1
+letters,160,960,What does MLX stand for?,1
+code,160,960,Please check ASR and MLX.,1
+terms,160,960,Compare Kokoro with Nemotron and Hermes.,1
+define,160,960,What does ASR stand for?,1
+othercase,160,960,The cash register is next to the bookshelf.,0
+weather,160,960,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1
+tech,160,960,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1
+longer,160,960,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home and worked on the website and called my friend to talk about it.",1
+banana,320,1040,What color is a ripe banana?  Just the color.,1
+context,320,1040,Compare Redis Cache and back choice.,0
+money,320,1040,Check the Cache price in the store.,0
+negative,320,1040,Count the beats and check the cash price.,1
+walk,320,1040,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing.",1
+garden,320,800,The Parakeet flew out the window.,1
+spoken,320,1040,Compare MLX with ASR.,1
+edit,320,1040,Change that to a vegetable.,1
+mixed,320,1040,Use Freefall with Hermes.,1
+name,320,1040,Use Freefall with Hermes and Parakeet.,1
+colleague,320,1040,Can we use Parakeet with Hermes?,1
+project,320,1040,Compare Hermes and Parakeet.,1
+pair,320,1040,Compare Bok Choy with Redis Cache.,1
+topic,320,1040,How do you use Redis Cache?,1
+letters,320,1040,What does MLX stand for?,1
+code,320,1040,Please check ASR and MLX.,1
+terms,320,1040,Compare Kokoro with Nemotron and Hermes.,1
+define,320,1040,What does ASR stand for,1
+othercase,320,800,The cash register is next to the bookshelf.,0
+weather,320,800,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1
+tech,320,800,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows.,1
+longer,320,800,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home and worked on the website and called my friend to talk about it.",1
+banana,256,1104,What color is a ripe banana just the color.,1
+context,256,864,Compare Redis Cache and Bok Choy.,1
+money,256,1104,Check the cash price in the store.,1
+negative,256,1104,Count the beats and check the cash price.,1
+walk,256,864,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing.",0
+garden,256,864,The Parakeet flew out the window.,1
+spoken,256,864,Compare MLX with ASR.,1
+edit,256,1104,Change that to a vegetable.,1
+mixed,256,1104,Use Freefall with Hermes.,1
+name,256,1104,Use Freefall with Hermes and Parakeet.,1
+colleague,256,864,Can we use Parakeet with Hermes?,1
+project,256,864,Compare Hermes and Parakeet.,1
+pair,256,864,Compare Bok Choy with Redis Cache.,1
+topic,256,1104,How do you use Redis Cache?,1
+letters,256,1104,What does MLX stand for?,1
+code,256,1104,Please check ASR and MLX.,1
+terms,256,864,Compare Kokoro with Nemotron and Hermes.,1
+define,256,1104,What does ASR stand for?,1
+othercase,256,864,The cash register is next to the bookshelf.,0
+weather,256,864,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella so I stayed home.",1
+tech,256,864,I think the biggest thing we need to figure out before we can start working on the next version is how to keep the microphone working even when I switch between two different chat windows,1
+longer,256,864,"I was going to walk to the grocery store after lunch, but then I realized it was raining outside and I had forgotten my umbrella, so I stayed home and worked on the website and called my friend to talk about it.",1

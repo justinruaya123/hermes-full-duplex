@@ -40,7 +40,20 @@ CONTROLS = ["Stop talking.", "No, just the first one.", "What color is it?",
             "Is the second version of the report ready for me to read yet?"]
 
 
-def main(folder, held, fresh=False):
+def replay_packets(data, lead_ms):
+    """Optional onset sweep replaces only the known 320 ms synthetic silence."""
+    if lead_ms is not None:
+        if data[:10240] != bytes(10240):
+            raise ValueError("Expected synthetic lead-in")
+        data = bytes(lead_ms * 32) + data[10240:]
+        # Approximate the verified buffer delivered when Voice ID first passes.
+        yield data[:25600]
+        data = data[25600:]
+    for i in range(0, len(data), 5120):
+        yield data[i:i+5120]
+
+
+def main(folder, held, fresh=False, lead_ms=None):
     folder.mkdir(parents=True, exist_ok=True)
     voices = ('Moira', 'Rishi', 'Tessa') if held else ('Samantha', 'Daniel', 'Karen')
     lines = HELD if held else LONG
@@ -62,19 +75,22 @@ def main(folder, held, fresh=False):
 
             cue.step = step
             hits = []
-            for i in range(0, len(data), 5120):
-                age = cue.feed(data[i:i+5120])
+            size = 0
+            for packet in replay_packets(data, lead_ms):
+                size += len(packet)
+                age = cue.feed(packet)
                 if age is not None:
-                    hits.append(round(min(i+5120, len(data))/32000-age, 2))
-            print(json.dumps(dict(voice=voice, idx=idx, control=idx >= len(lines), duration=len(data)/32000,
+                    hits.append(round(size/32000-age, 2))
+            print(json.dumps(dict(voice=voice, idx=idx, control=idx >= len(lines), duration=size/32000,
                                   hits=hits, scores=scores)), flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('folder', type=Path)
+    parser.add_argument('--lead-ms', type=int, choices=(224, 320, 440))
     split = parser.add_mutually_exclusive_group()
     split.add_argument('--held', action='store_true')
     split.add_argument('--fresh', action='store_true')
     args = parser.parse_args()
-    main(args.folder, args.held, args.fresh)
+    main(args.folder, args.held, args.fresh, args.lead_ms)

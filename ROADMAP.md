@@ -31,6 +31,8 @@
 | P5.2r | [Local pronunciation learning](docs/ARCHITECTURE.md#d11--full-duplex-as-a-voice-model) from explicit corrections. Require another topic clue and a unique sound match. | Test natural corrections, actual accents, unrelated vocabulary and Taglish on the built-in mic. |
 | P5.2s | [Realtime timing trace and first captions](docs/DUPLEX_BENCH.md#p52s-and-p52t). Split up to two local feeds after Voice ID and recheck near-complete pauses on the same 80 ms grid. | Investigate remaining endpoint and decoder variance across more device loads. |
 | P5.2t | [Predictive listener calibration](docs/PREDICTIVE_BACKCHANNELS.md#p52t) for sustained speech. Revoke the cue when the forecast drops within the packet. | Evaluate cue timing with a human speaker, echo, natural pauses and Taglish. |
+| P5.2u | [Align the predictive listener after verification](docs/PREDICTIVE_BACKCHANNELS.md#p52u). Keep speaker, silence and continuation checks active. | Listen for late cues in noisy rooms and Taglish. Check packet-dependent withdrawals. |
+| P5.2v | [Realtime timing under load](docs/DUPLEX_BENCH.md#p52u-and-p52v). Check scored pauses on 40 ms boundaries and handle surplus digital silence. | Validate longer calls on physical devices and measure time to the first spoken answer. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

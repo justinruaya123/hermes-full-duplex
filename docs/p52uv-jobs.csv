@@ -1,0 +1,17 @@
+revision,event,job,model,calls,chars,seconds
+base,result,1,gpt-6.2-sol,1,20312,88.32
+base,result,2,gpt-6.2-sol,1,20952,97.49
+base,result,3,gpt-6.2-sol,1,20835,90.0
+base,result,4,gpt-6.2-sol,1,20579,89.35
+base,result,5,gpt-6.2-sol,1,20265,88.78
+double_trim,result,1,gpt-6.2-sol,1,19546,87.83
+double_trim,result,2,gpt-6.2-sol,1,19964,86.1
+double_trim,result,3,gpt-6.2-sol,1,19551,88.23
+double_trim,result,4,gpt-6.2-sol,1,21170,93.6
+double_trim,result,5,gpt-6.2-sol,1,19062,85.35
+lead320,result,1,gpt-6.2-sol,1,19455,84.74
+lead320,result,2,gpt-6.2-sol,1,20007,85.75
+lead320,result,3,gpt-6.2-sol,1,19478,86.49
+selected,result,1,gpt-6.2-sol,1,19521,88.32
+selected,result,2,gpt-6.2-sol,1,20947,88.33
+selected,result,3,gpt-6.2-sol,1,20405,89.31

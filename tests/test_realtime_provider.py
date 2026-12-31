@@ -715,7 +715,7 @@ class CadenceTests(unittest.IsolatedAsyncioTestCase):
         for _ in range(10):
             await session.append(bytes(3840))
         self.assertEqual([len(args[0][0]) for args in engine.feed.await_args_list],
-                         [7680, 3840, 3840, 3840, 3840, 7680, 7680])
+                         [7680, 3840, 3840, 3840, 3840, 3840, 3840, 7680])
         self.assertEqual(session.clock, 19200)
         self.assertFalse(session.buffer)
 
@@ -769,3 +769,41 @@ class CadenceTests(unittest.IsolatedAsyncioTestCase):
             await session.append(bytes(3840))
             self.assertEqual(session.engine.feed.await_count, 2 + expected)
             self.assertEqual(session.commit.await_count, int(expected))
+
+    async def test_scored_pause_uses_next_client_boundary_without_early_commit(self):
+        from unittest.mock import AsyncMock
+        for remaining in (1, 2, 3, 4):
+            for resumed in (False, True):
+                session = provider.Session(None, Fixture())
+                session.convert = lambda b: b
+                session.emit = AsyncMock()
+                session.commit = AsyncMock()
+                session.engine.feed = AsyncMock(side_effect=[
+                    dict(verified=True, quiet=14-remaining, complete=True, partial='Hi'),
+                    dict(verified=True, quiet=0 if resumed else 14, complete=None if resumed else True),
+                ])
+                await session.append(bytes(7680))
+                await session.append(bytes(1920 * remaining - 2))
+                self.assertEqual(session.engine.feed.await_count, 1)
+                await session.append(bytes(2))
+                self.assertEqual(session.engine.feed.await_count, 2)
+                self.assertEqual(session.commit.await_count, int(not resumed))
+                self.assertEqual(session.clock, 3840 + 960 * remaining)
+                self.assertFalse(session.buffer)
+
+    async def test_cleared_pause_cannot_shorten_next_turn_or_split_backlog(self):
+        from unittest.mock import AsyncMock
+        for clear in (False, True):
+            session = provider.Session(None, Fixture())
+            session.convert = lambda b: b
+            session.emit = AsyncMock()
+            session.engine.feed = AsyncMock(return_value=dict(verified=True, quiet=13, complete=True))
+            await session.append(bytes(7680))
+            if clear:
+                await session.clear()
+                await session.append(bytes(1920))
+                self.assertEqual(session.engine.feed.await_count, 1)
+                await session.append(bytes(5760))
+            else:
+                await session.append(bytes(7680))
+            self.assertEqual(len(session.engine.feed.await_args.args[0]), 7680)

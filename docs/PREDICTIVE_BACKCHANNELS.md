@@ -16,7 +16,8 @@
 flowchart LR
     Gate[Silero and enrolled speaker] --> ASR[Nemotron]
     Gate --> ST[Smart Turn]
-    Gate --> BC[Streaming Turn worker]
+    Gate --> Prefix[Align first verified listener packet]
+    Prefix --> BC[Streaming Turn worker]
     ST --> End[End of turn]
     ASR --> Text[Final transcript]
     End --> Talker[Existing talker]
@@ -65,3 +66,11 @@ Download only [the pinned CPU graph](https://huggingface.co/jptaylor/streaming-t
 To trial the branch, place the graph at `~/.hermes/voice/streaming-turn-v0.7.onnx` and load the matching plugin and local helper. Select Nemotron, Voice ID, Smart Turn, macOS speech or Kokoro Heart, and **Predictive listening**. Leave that option off to use the prior behavior.
 
 For a live comparison, explain a familiar project for 15–25 seconds. Vary the speed and add a pause without yielding the floor. Then ask a short follow-up. Repeat with a desk tap and the built-in speakers. Check for a cue at the wrong time, missing words, acoustic echo, early endpoints and whether the cue felt helpful. Evaluate Taglish separately. The checkpoint is English-only.
+
+## P5.2u
+
+Desktop retains ten 32 ms frames at onset, including the three that confirm speech. That can leave 224 ms of leading context. A continuous Realtime session can carry extra quiet audio from the preceding flush. Either shift changes which samples fall into a 40 ms prediction.
+
+On the listener worker, check only the first verified packet in 8 ms blocks. A clean onset requires two adjacent active blocks with RMS at least 64 in PCM16 units, preceded by quiet blocks with RMS at most 16. For onsets between 192 and 480 ms, target 320 ms. Pad at most 128 ms or remove up to 160 ms of digital zeros. Keep noisy or ambiguous prefixes. Charge added padding against the model age so it cannot open the softer gates early. A packet gap still discards stale state and does not start a second alignment.
+
+In the [offset replay](p52uv-listener.csv), 36 clips each had 224 and 440 ms of leading silence. Compare each score sequence to the same clip at 320 ms. Across 72 comparisons, exact sequence matches at four decimal places rose from 0 to 60. The 36 short controls stayed silent. Of 18 longer clips at each offset, agreement with the reference on whether a cue was proposed went from 14 to 12 at 224 ms and 16 to 17 at 440 ms. Identical model predictions can still produce different cues because a later frame in the same packet can withdraw an opportunity. Keep that safeguard. A synthetic reference offset does not establish when a person would welcome a cue.

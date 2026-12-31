@@ -184,6 +184,7 @@ class Session:
         self.resampler = None
         self.preview = ""
         self.halves_left = 0
+        self.pause_bytes = 0
         self.cued = False
         self.listener_error = False
 
@@ -255,13 +256,16 @@ class Session:
             raise ValueError
         self.buffer.extend(raw)
         # Keep the initial speaker check and the steady decoder cadence at 160 ms.
-        # Split at most two verified feeds before first text. Always finish a
+        # Split at most three verified feeds before first text. Always finish a
         # half-started feed, but never split a full packet already on hand.
         while self.buffer:
             half = self.halves_left % 2 or (self.halves_left and len(self.buffer) < 7680)
             size = 3840 if half else 7680
+            if self.pause_bytes and len(self.buffer) < 7680:
+                size = self.pause_bytes
             if len(self.buffer) < size:
                 break
+            self.pause_bytes = 0
             data = bytes(self.buffer[:size])
             del self.buffer[:size]
             self.clock += size // 2
@@ -274,7 +278,7 @@ class Session:
             words = result.get("partial", "").strip()
             if (not self.item and self.auto and self.asr == "nemotron" and not self.response
                     and result.get("verified") and result.get("quiet") == 0 and not words):
-                self.halves_left = 4
+                self.halves_left = 6
             if words or result.get("quiet") or not result.get("verified"):
                 self.halves_left %= 2
             if result.get("verified"):
@@ -287,13 +291,14 @@ class Session:
                                     item_id=self.item, content_index=0, delta=words[len(self.preview):])
                     self.preview = words
                 await self.handle_listener(result)
-            # If an already scored pause needs only one or two more 32 ms
-            # frames, check again on the same 80 ms grid. Resumed speech wins.
+            # For 1–3 remaining 32 ms Silero frames, the next whole 40 ms
+            # boundary is 40, 80 or 120 ms away. Always recheck for new speech.
             remaining = (14 if result.get("complete") else 40) - result.get("quiet", 0)
             if (self.auto and self.asr == "nemotron" and self.item and not self.response
                     and result.get("verified") and result.get("complete") is not None
-                    and 0 < remaining <= 2):
-                self.halves_left = 2
+                    and 0 < remaining <= 3):
+                self.halves_left = 0
+                self.pause_bytes = remaining * 1920
             limit = self.clock - self.start >= 31 * 24000
             if limit and not self.auto:
                 await self.clear()

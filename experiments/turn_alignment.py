@@ -1,5 +1,8 @@
 """Replay clean offsets and incomplete phrases through the real local turn detector."""
 import argparse
+import asyncio
+import csv
+import sys
 from pathlib import Path
 
 from dashboard import plugin_api as api
@@ -30,10 +33,58 @@ def verdict(raw, offset):
     raise RuntimeError("No endpoint")
 
 
+async def first_text(engine, pcm, offset):
+    """Input duration to first text, independent of wall time and worker load."""
+    first = None
+    # Match the first verified packet. Tiny first feeds bypass prefix handling.
+    i = 0
+    while i < len(pcm):
+        chunk = pcm[i:i+(25600 if not i else 2560)]
+        text = await engine.decode(chunk, False)
+        i += len(chunk)
+        if first is None and text:
+            first = i // 32 - offset
+    return first, await engine.decode(b'', True)
+
+
+async def decoder_sweep(folder):
+    from dashboard.realtime_provider import Speech
+    from experiments.context_replay import HISTORY
+
+    voice = Speech('test', 'unused')
+    for exchange in HISTORY:
+        voice.learn(*exchange)
+    names = api.acoustic_names(voice.terms, voice.spelled) + api.acoustic_phrases(voice.terms, voice.phrases)
+    bias = api.bias_packet(names)
+    writer = csv.writer(sys.stdout, lineterminator='\n')
+    writer.writerow(['clip', 'carry_ms', 'input_ms', 'raw_transcript'])
+    try:
+        for name in ('banana', 'negative', 'walk', 'spoken', 'garden', 'othercase'):
+            wire = to_wire((folder / (name + '.pcm')).read_bytes())
+            for offset in (0, 40, 80, 120):
+                session = Session(None, voice)
+                pcm = session.convert(bytes(offset * 48) + wire) + session.convert(None)
+                engine = api.Nemotron()
+                engine.bias = bias
+                try:
+                    writer.writerow([name, offset, *await first_text(engine, pcm, offset)])
+                finally:
+                    await engine.close()
+    finally:
+        proc = api.Nemotron.idle
+        if proc and proc.returncode is None:
+            proc.terminate()
+            await proc.wait()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
+    parser.add_argument('--decoder', action='store_true', help='Probe isolated local ASR with synthetic PCM')
     args = parser.parse_args()
+    if args.decoder:
+        asyncio.run(decoder_sweep(args.folder))
+        sys.exit(0)
     for label in ("weather", "spoken", "banana", "context", "riddles", "letters",
                   "longer", "mixed", "edit", "tech"):
         clip = (args.folder / (label + ".pcm")).read_bytes()

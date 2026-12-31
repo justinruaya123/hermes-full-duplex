@@ -1,0 +1,97 @@
+revision,clip,carry_ms,input_ms,raw_transcript
+base,banana,0,1040,What color is a ripe banana just the color.
+base,banana,40,1000,What color is a right banana?  Just the color
+base,banana,80,1280,What color is a ripe banana?  Just the color.
+base,banana,120,1240,What color is a ripe banana?  Just the color.
+base,negative,0,1040,Count the beats and check the cash price.
+base,negative,40,1000,Count the beads and check the cash price.
+base,negative,80,960,Count the beads and check the cash price.
+base,negative,120,920,Count the beads and check the cash price.
+base,walk,0,800,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing."
+base,walk,40,1000,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+base,walk,80,960,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+base,walk,120,920,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+base,spoken,0,800,Compare MLX with ASR.
+base,spoken,40,1000,Compare MLX with ASR.
+base,spoken,80,960,Compare MLX with ASR.
+base,spoken,120,920,Compare MLX with ASR.
+base,garden,0,800,The parakeet flew out the window.
+base,garden,40,760,The parakeet flew out the window.
+base,garden,80,720,The parakeet flew out the window.
+base,garden,120,680,The paragete flew out the window.
+base,othercase,0,800,The cash register is next to the bookshelf.
+base,othercase,40,760,The cash register is next to the bookshelf.
+base,othercase,80,720,The cash register is next to the bookshelf.
+base,othercase,120,680,The cash register is next to the bookshelf.
+double_trim,banana,0,1040,What color is a ripe banana just the color.
+double_trim,banana,40,1080,What color is a ripe banana just the color.
+double_trim,banana,80,1040,What color is a ripe banana just the color.
+double_trim,banana,120,1080,What color is a ripe banana just the color.
+double_trim,negative,0,1040,Count the beats and check the cash price.
+double_trim,negative,40,1080,Count the beats and check the cash price.
+double_trim,negative,80,1040,Count the beats and check the cash price.
+double_trim,negative,120,1080,Count the beats and check the cash price.
+double_trim,walk,0,800,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing."
+double_trim,walk,40,760,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing."
+double_trim,walk,80,720,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing."
+double_trim,walk,120,760,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing."
+double_trim,spoken,0,800,Compare MLX with ASR.
+double_trim,spoken,40,760,Compare MLX with ASR.
+double_trim,spoken,80,720,Compare MLX with ASR.
+double_trim,spoken,120,760,Compare MLX with ASR.
+double_trim,garden,0,800,The parakeet flew out the window.
+double_trim,garden,40,760,The parakeet flew out the window.
+double_trim,garden,80,720,The parakeet flew out the window.
+double_trim,garden,120,760,The parakeet flew out the window.
+double_trim,othercase,0,800,The cash register is next to the bookshelf.
+double_trim,othercase,40,760,The cash register is next to the bookshelf.
+double_trim,othercase,80,720,The cash register is next to the bookshelf.
+double_trim,othercase,120,760,The cash register is next to the bookshelf.
+lead320,banana,0,1040,What color is a ripe banana just the color.
+lead320,banana,40,1000,What color is a ripe banana?  Just the color.
+lead320,banana,80,1040,What color is a ripe banana?  Just the color.
+lead320,banana,120,1000,What color is a ripe banana?  Just the color.
+lead320,negative,0,1040,Count the beats and check the cash price.
+lead320,negative,40,1000,Count the beats and check the cash price.
+lead320,negative,80,1040,Count the beats and check the cash price.
+lead320,negative,120,1000,Count the beats and check the cash price.
+lead320,walk,0,800,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing."
+lead320,walk,40,1000,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+lead320,walk,80,1040,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+lead320,walk,120,1000,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+lead320,spoken,0,800,Compare MLX with ASR.
+lead320,spoken,40,1000,Compare MLX with ASR.
+lead320,spoken,80,1040,Compare MLX with ASR.
+lead320,spoken,120,1000,Compare MLX with ASR.
+lead320,garden,0,800,The parakeet flew out the window.
+lead320,garden,40,760,The parakeet flew out the window.
+lead320,garden,80,720,The parakeet flew out the window.
+lead320,garden,120,680,The parakeet flew out the window.
+lead320,othercase,0,800,The cash register is next to the bookshelf.
+lead320,othercase,40,760,The cash register is next to the bookshelf.
+lead320,othercase,80,720,The cash register is next to the bookshelf.
+lead320,othercase,120,680,The cash register is next to the bookshelf.
+candidate,banana,0,1040,What color is a ripe banana just the color.
+candidate,banana,40,1080,What color is a ripe banana just the color.
+candidate,banana,80,1120,What color is a ripe banana just the color.
+candidate,banana,120,1080,What color is a ripe banana just the color.
+candidate,negative,0,1040,Count the beats and check the cash price.
+candidate,negative,40,1080,Count the beats and check the cash price.
+candidate,negative,80,1120,Count the beats and check the cash price.
+candidate,negative,120,1080,Count the beats and check the cash price.
+candidate,walk,0,800,"When I woke up this morning, I looked outside and noticed that the people across the street had already started potting up their holiday decorations and the neighborhood looked pretty amazing."
+candidate,walk,40,760,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+candidate,walk,80,800,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+candidate,walk,120,760,"When I woke up this morning, I looked outside and noticed that the people across the street had already started putting up their holiday decorations and the neighborhood looked pretty amazing."
+candidate,spoken,0,800,Compare MLX with ASR.
+candidate,spoken,40,760,Compare MLX with ASR.
+candidate,spoken,80,800,Compare MLX with ASR.
+candidate,spoken,120,760,Compare MLX with ASR.
+candidate,garden,0,800,The parakeet flew out the window.
+candidate,garden,40,760,The parakeet flew out the window.
+candidate,garden,80,800,The parakeet flew out the window.
+candidate,garden,120,760,The parakeet flew out the window.
+candidate,othercase,0,800,The cash register is next to the bookshelf.
+candidate,othercase,40,760,The cash register is next to the bookshelf.
+candidate,othercase,80,800,The cash register is next to the bookshelf.
+candidate,othercase,120,760,The cash register is next to the bookshelf.
