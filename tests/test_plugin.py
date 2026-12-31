@@ -18,7 +18,11 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args["keyterm"], ["Hermes", "Live voice"])
         self.assertEqual(args["language_hint"], ["en", "tl"])
         self.assertEqual(args["language"], ["multi"])
-        self.assertNotIn("keyterm", api.deepgram_url([]))
+        self.assertEqual(args["redact_usage"], ["true"])
+
+        without_hints = parse_qs(urlparse(api.deepgram_url([])).query)
+        self.assertNotIn("keyterm", without_hints)
+        self.assertEqual(without_hints["redact_usage"], ["true"])
 
     def test_partial_is_never_committed(self):
         stream = api.Deepgram([])

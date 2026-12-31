@@ -204,6 +204,7 @@ def deepgram_url(terms):
         channels=1,
         punctuate="true",
         keyterm=terms,
+        redact_usage="true",
         endpointing=250,
         interim_results="true",
     )
