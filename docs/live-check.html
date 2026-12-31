@@ -24,33 +24,35 @@ summary{cursor:pointer;margin:18px 0}
 <header>
 <output id="progress"></output><small>Hermes / Live voice</small>
 <h1>One conversation, one job</h1>
-<p>Use a local test chat and the built-in speakers. Choose <b>Full Duplex</b> under Voice → Call Type. Click the round <b>Talk to Hermes</b> button once. On a stock build use the separate Live button. Read the large lines aloud. Skip a step if the task finishes too early. This sheet never uses your microphone. Notes stay on this page until you close or reload it.</p>
+<p>Open two local test chats in the same profile. Start in chat A. Choose <b>Full Duplex</b> under Voice → Call Type and select the built-in mic and speakers. Check Voice ID and Kokoro Heart in Full Duplex settings. Start with Nemotron.</p>
+<p>Click <b>Talk to Hermes</b> once. At Listening, tap twice before speaking. Read the large lines in order. During the job, save ratings until after switching chats. If it finishes early, mark any missed overlap checks as skipped.</p>
+<label>Recognizer tested <select id="provider"><option>Nemotron</option><option>Deepgram Nova-3</option></select></label>
+<p>This label only identifies your notes. This page never accesses the microphone or changes Hermes settings. Copy feedback before reloading.</p>
 </header>
 <main></main>
 <footer>
 <p>End Live with the square. In the same window open Settings → Plugins → Full Duplex → Voice timings. First words measures a streaming caption from detected speech. Endpoint measures the quiet wait. ASR tail measures the remaining recognition time. To speech includes the wait for a quick spoken answer.</p>
 <textarea id="notes" rows="3" aria-label="Session notes" placeholder="First words, endpoint, ASR tail, to speech. What sounded awkward? What would you have preferred?"></textarea>
 <details><summary>Optional second pass</summary>
-<p>Try “Adjust pause length to the sentence” in Full Duplex settings. Say “I’m trying to decide if I should go with…” Pause for just under a second, then add “the train or the bus.” Watch for a single answer. The longer pause depends on an early caption ending in “with”.</p>
-<p>With Voice ID and a 30-second idle pause, wait until Paused appears. Say “I was talking to Sam.” It should stay quiet. Then say “Hey Hermes, how many days are in a week?” Expect seven. The mic is still active locally while paused.</p>
-<p>Compare the same questions with your usual Live setup. Judge who spoke at the right time, whether you repeated yourself and whether the answer was useful. The installed Nemotron worker is English only. Save Taglish for a supported recognizer.</p>
+<p>Copy feedback first. For a cloud comparison, select Deepgram Nova-3 in Full Duplex settings and start a fresh call. Deepgram receives gated speech and may charge for use. Leave cloud project terms off to match the synthetic run. Select Deepgram above to label the new notes. Restore Nemotron in Hermes after the comparison.</p>
+<p>For a quick comparison, skip the background task and repeat the banana, Moon, stop and vocabulary prompts. For the full test, use two fresh chats. Keep the same speaking distance and speaker volume.</p>
 </details>
 <button id="copy">Copy feedback</button>
 <textarea id="fallback" aria-label="Feedback to copy" hidden style="display:none" readonly></textarea>
 </footer>
 <script>
 const cases=[
- ['Check the microphone','You hear me?','Tap the desk twice before speaking. Expect a direct answer. Flag any description of how Hermes plans to answer.'],
- ['First words','What color is a ripe banana? Just the color.','Look for words while you speak, then a short answer. Repeat once to compare startup with a warm turn.'],
- ['Keep talking while Hermes works','In the background, use one subagent to draft a seven-day Tokyo food itinerary with three stops a day. Keep it in this chat. No files or external tools.','Check the native task in chat. A quick answer should replace filler. For a longer wait, listen for one brief acknowledgment.'],
- ['Steer the same task','Update the task. Make day three vegetarian. Keep the other days as they are.','Say this while the job is active. Check the same task and its actual result. Acknowledging a change does not prove it landed.'],
- ['Give a listening cue','Why does the Moon look different each night? Give me two detailed sentences.','During the answer, tap once and say “Mm-hmm.” The reply should continue.'],
- ['Cut in during the answer','Wait, make it shorter.','Listen for a short replacement without a fresh introduction. Only the spoken reply should stop. Check the interruption marker.'],
- ['Follow the thread','So what would I see tonight if the whole sunlit side faced me?','Expect a full moon. A follow-up should use the conversation without starting another task.'],
- ['Check on the job','How’s the itinerary coming along?','Expect only confirmed progress. Check that the result stays in its original chat and a useful update comes once at a pause.'],
- ['Switch to another chat in this profile','What is twelve times eight?','Expect ninety-six. If the first chat finishes, look for its glow and listen for a discreet notice without bringing its details into this chat.'],
- ['Explain a technical result','What does it mean if the median is under a second but the ninety-fifth percentile is three seconds?','Listen for the implication in everyday words. A few people still wait much longer.'],
- ['Leave room for a pause','Explain how tides work in two sentences.','While Hermes speaks, say “Hold on.” Wait two seconds. Then say “Go on, just the main idea.” Listen for silence followed by one useful thought.']
+ ['First words','What color is a ripe banana? Just the color.','Taps alone should produce no text. Watch for “ripe” and listen for “yellow.” Repeat once to compare the first reply with a warm one.'],
+ ['Start one job in chat A','In the background, use one subagent to write sixty three-line riddles about different fruits. Include the answers. Keep it in this chat. No files or external tools.','Look for a clickable native task in chat A. Listen for a brief acknowledgment. Continue as soon as the job starts.'],
+ ['Steer the same job','Change that to a vegetable. Make every answer a different vegetable instead of a fruit.','Check the first sentence in the transcript. Look for steering on the existing task. When it finishes, verify the answers actually changed.'],
+ ['Check noise and backchannels','Explain why the Moon changes shape in three detailed sentences.','Tap once, then say “Mm-hmm” during the reply. Speech should continue. Use the next line before the reply ends.'],
+ ['Interrupt the reply','Wait, make it shorter.','Expect one shorter explanation, with no old audio resuming. The job should keep running.'],
+ ['Start another answer','Explain how tides work in three detailed sentences.','Use the next line as soon as you hear the first sentence.'],
+ ['Stop only speech','Stop.','Listen for the drop in volume and then silence. The call should stay open and the task should continue.'],
+ ['Check the very next transcript','Can you try Kokoro with Hermes?','Check the saved words for a stray “Stop” or “Kikora.” Do not repeat the command before checking.'],
+ ['Check follow-up audio','How many days are in a week? Answer in two words.','Expect “Seven days” without restarting voice.'],
+ ['Switch to chat B while the job runs','What is twelve times eight?','Expect ninety-six. Stay here until chat A finishes. Check for one useful spoken update at a pause, a subtle glow in A and no copied task history in B.'],
+ ['Return to chat A','What did we change the riddles to?','Expect vegetables. Open the original task and check the output. Record any mismatch between the spoken update and the saved result.']
 ]
 const root=document.querySelector('main'),progress=document.querySelector('#progress')
 const choices=cases.map(([title,line,expect],i)=>{
@@ -60,7 +62,7 @@ const choices=cases.map(([title,line,expect],i)=>{
   quote.textContent='“'+line+'”'
   hint.textContent=expect
   pick.setAttribute('aria-label',title)
-  for(const label of ['Rate this turn','Natural','Too slow','Cut me off','Missed speech','Wrong task or context','Awkward wording','Skipped']) pick.add(new Option(label))
+  for(const label of ['Rate this turn','Natural','Too slow','Cut me off','Missed speech','Wrong transcript','Wrong task or context','Awkward wording','Skipped']) pick.add(new Option(label))
   pick.onchange=refresh
   article.append(heading,quote,hint,pick)
   root.append(article)
@@ -70,7 +72,7 @@ function refresh(){progress.textContent=choices.filter(c=>c.selectedIndex).lengt
 refresh()
 document.querySelector('#copy').onclick=async function(){
  const rows=choices.flatMap((c,i)=>c.selectedIndex?[cases[i][0]+' — '+c.value]:[])
- const text=['Hermes Live voice',...rows,document.querySelector('#notes').value].join('\n')
+ const text=['Hermes Live voice — '+document.querySelector('#provider').value,...rows,document.querySelector('#notes').value].join('\n')
  try{await navigator.clipboard.writeText(text);this.textContent='Copied'}
  catch{const box=document.querySelector('#fallback');box.hidden=false;box.style.display='block';box.value=text;box.select()}
 }

@@ -43,7 +43,7 @@ The plugin uses the addressed Desktop composer. Hermes can steer or queue a mess
 
 ### Corrections and timing
 
-[Try the ten spoken prompts and rate each turn](docs/live-check.html). The sheet runs locally in a browser.
+[Test a live call during background work and rate each turn](docs/live-check.html). The sheet runs locally in a browser.
 
 Nemotron processes a packet every 160 ms during steady speech and decodes the verified opening immediately. Provisional words can change. Only a final turn can reach Hermes. In **Settings → Plugins → Full Duplex**, two optional controls leave the composer unchanged.
 
