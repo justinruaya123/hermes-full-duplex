@@ -670,17 +670,25 @@ class TurnDetector:
 
     def __init__(self, score):
         self.audio = bytearray()
+        self.tail = b""
         self.score = score
         self.quiet = 0
         self.complete = None
 
     def feed(self, data):
+        # A streaming resampler can withhold part of a frame. Padding it on
+        # every feed would count that silence twice and shift the pause sample.
+        data = self.tail + data
+        boundary = len(data) // 1024 * 1024
+        data, self.tail = data[:boundary], data[boundary:]
+        if not data:
+            return {"quiet": self.quiet, "complete": self.complete}
         self.audio.extend(data)
         del self.audio[:-256000]
         # Include context for Silero, but only count new frames. One isolated
         # high score during silence must not restart an unfinished thought.
         scores = speech_scores(self.audio[-40960:])
-        new = (len(data) + 1023) // 1024
+        new = len(data) // 1024
         for i in range(max(0, len(scores) - new), len(scores)):
             if i >= 2 and min(scores[i-2:i+1]) >= 0.5:
                 self.quiet = 0
@@ -1327,7 +1335,9 @@ def talk(question, prepare=None, resolve=None):
                     "For intelligible actions, edits, deliverables, investigation, missing "
                     "project context or uncertain facts return exactly [[CHAT]]. Never "
                     "ask for files or instructions to do the work. The chat handles that. "
-                    "Answer reliable quick questions directly, even without punctuation. "
+                    "Answer the latest reliable quick question directly, even during a task. "
+                    "A requested answer length or language changes how you speak. "
+                    "Only steer work when the user refers to the work. "
                     "Use recent turns for follow-ups and status. Acknowledge a preference "
                     "specifically. Skip waiting phrases. Speech may be misheard. Use "
                     "context to resolve names. Preserve negations and numbers. For garbled "
@@ -1705,7 +1715,10 @@ def launch(request: Work):
                 "goal": request.goal,
                 "context": (
                     "Reason from the supplied task alone. Do not invoke tools. "
-                    "Start with one short factual line 'Finding: ...' followed by a newline. "
+                    "Start with 'Finding: ' and one spoken sentence under 90 characters. "
+                    "Give the concrete answer or decisive detail in that line. Skip process "
+                    "notes, references to text below and generic completion announcements. "
+                    "Follow it with a newline. "
                     "Then provide the full answer. Never include private reasoning."
                 ),
                 "role": "leaf",

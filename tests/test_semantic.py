@@ -47,3 +47,12 @@ class SemanticTests(unittest.IsolatedAsyncioTestCase):
                 detector.feed(bytes(40960))
         self.assertEqual(len(detector.audio), 8 * 16000 * 2)
         detector.score.assert_not_called()
+
+    def test_resampler_fragment_does_not_count_as_a_whole_silence_frame(self):
+        detector = api.TurnDetector(Mock(return_value=True))
+        with patch.object(api, 'speech_scores', side_effect=lambda data: [0] * ((len(data)+1023)//1024)):
+            self.assertEqual(detector.feed(bytes(5120-32))['quiet'], 4)
+            self.assertIsNone(detector.complete)
+            self.assertEqual(detector.feed(bytes(32))['quiet'], 5)
+            self.assertEqual(detector.feed(bytes(16))['quiet'], 5)
+            detector.score.assert_called_once_with(bytes(3072))

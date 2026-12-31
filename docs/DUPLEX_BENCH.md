@@ -294,6 +294,41 @@ The optional client adapter opened its own authenticated socket with Freefall so
 
 **Encoding and dispatch only.** The [microbenchmark](../experiments/realtime_overhead.py) alternated 1,000 pairs after 50 warm-ups. Per 160 ms of silence, the existing binary header and sink measured 0.0008 ms median and 0.0010 ms p95. Four 40 ms Realtime input messages including JSON, Base64, parsing, session dispatch and stateful PyAV conversion took 0.0789 ms median and 0.0934 ms p95. The test excludes sockets, capture, queue waits, playback, model work and speaker verification. It does not measure end-to-end overhead. A stalled decoder test independently checks that an explicit cancel can pass a queued packet.
 
+### P5.2b and P5.2c matched replay
+
+**December 31, 2026 · MacBook Air, worktree based on e43666c.** The [paired harness](../experiments/realtime_bench.py) generated one set of 16 kHz Samantha clips and a Daniel negative control. The native path exercised [Desktop's controller](../experiments/realtime_native.mjs) over its binary helper with a simulated player and host. The OpenAI Python SDK sent the same clips through the local Realtime server after band-limited conversion to 24 kHz. Both used Nemotron Streaming MLX, Smart Turn, an in-memory synthetic speaker reference, Qwen4-35B-A3B and Kokoro Heart. The Mac microphone and speakers stayed out of the test. Each fresh helper rendered “Hmm” before the first question. Native helper readiness took 3,402 ms, Realtime took 4,179 ms. Startup paths differ and this is one sample each.
+
+**Last paired run.** Milliseconds from the start of each clip including 320 ms of lead-in. Native first audio means a validated WAV reached the simulated player. Realtime means the SDK received its first PCM. Neither measures acoustic onset. One observation per scenario, native first, separate worker and provider calls. Compare timing direction cautiously.
+
+| Input | Native first partial / final / first audio | Realtime first partial / final / first audio |
+| --- | ---: | ---: |
+| Banana, just the color | 1,253 / 3,454 / 3,909 | 1,150 / 3,610 / 4,097 |
+| Moon explanation | 1,244 / 4,468 / 5,278 | 1,042 / 4,451 / 5,281 |
+| Stop over the first sentence | Cut 1,656 | Cancelled 1,205 |
+| Days in a week after Stop | 1,276 / 3,824 / 4,513 | 1,254 / 3,873 / 4,509 |
+| Other speaker | Rejected | Rejected |
+| Update the task. Use vegetables instead of fruit. | 1,236 / 3,884 / submitted 3,884 | 1,142 / 4,078 / submitted 4,079 |
+| Result available to first update audio | 534 | 635 |
+
+The quick answers were “Yellow” and “Seven days”. The real Hermes lifecycle launched one GPT-6.2 Sol child per path. Its only fixture was a read-only in-memory brief that held a tool boundary open until steering. The harness connected native submission or the completed SDK function call to the same child handle. Both returned **Vegetables: carrots, broccoli, spinach** and each path rendered one result. Native also rendered a receipt. This establishes live steering under controlled overlap. It does not measure a continuously decoding worker, Desktop gateway delivery or UI rendering. The other-speaker check ran between answers, so it cannot measure false cutoffs during playback.
+
+**Failures found and corrected.** In the first run the native path tried to delegate the week question, and Realtime answered the previous Moon question. An explicit speech stop now removes the open request from the talker's transient history. The first Realtime banana final was 4,459 ms. A resampler fragment was scored as a whole silence frame. Keeping incomplete Silero frames across feeds changed the isolated endpoint from 4,320 to 3,520 ms without changing pause thresholds. The final full run measured 3,610 ms. The task correction still needed one extra decoder packet on Realtime. The initial pilot also caught an unexpected Hermes tool-search wrapper. The benchmark now checks the underlying allowlist before starting inference.
+
+**Repeated stop only.** Each path played a cached Heart clip and received identical paced “Stop!” audio through the real speaker verifier and Nemotron decoder. After one warm-up per path, both recognized and cancelled all 100 attempts. Native ran first. [Raw timings](p52b-stops.csv) are milliseconds, sequential within each condition. The p95 uses nearest rank. A task and talker were absent from these repeats.
+
+| Measured event | Native median / p95 | Realtime median / p95 |
+| --- | ---: | ---: |
+| Clip start to provisional reduction or hold | 923 / 928 | 1,071 / 1,074 |
+| Clip start to confirmed cut | 1,658 / 1,673 | 1,272.5 / 1,286 |
+| Provisional reduction or hold to cut | 736 / 754 | 203 / 214 |
+| Final transcript to cut | 0 / 1 | 0 / 1 |
+
+Native lowered the simulated volume to 6% earlier. Realtime held outgoing packets during the final decode and confirmed the cut earlier. The client must still flush buffered PCM when cancelled. The 320 ms lead-in is included. These values do not establish time to silence at the ear, full-turn p95, speaker rejection rates or GPT-Live parity.
+
+**External companion.** The stock Freefall Live event parser, streaming speech stack and real tool-free Hermes worker completed a separate synthetic three-riddle task. Nemotron transcribed “write” as “Raide” in the initial run. Hermes inferred the requested task and the single synthesized summary named pineapple, strawberry and grape. This is a successful handoff with an ASR error. One repeat failed with a generic voice provider error after handoff. A diagnostic rerun succeeded, so the underlying cause remains unconfirmed. The companion now reports failures by stage, passes the full result to a host callback first, and uses a designated short finding directly when available. On the subsequent run the host received all three riddles and Heart returned 143,488 PCM bytes for “The answers are banana, pineapple, and watermelon.” The ASR error persisted.
+
+**Verification.** 164 Python and 198 Node tests passed with no skips. The 11 companion tests ran against `97f98bf4` and `fa158a33`. The stdio test used Freefall's MCP server and parser with an inert device bridge. No real click, scroll, screen, stock GUI, app update or acoustic capture was tested.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

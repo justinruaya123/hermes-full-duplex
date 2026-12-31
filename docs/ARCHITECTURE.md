@@ -412,12 +412,17 @@ flowchart LR
     R <--> V["One external voice session"]
     B --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
     V --> S
-    V -.->|Needs work · no execution| H["Calling agent decides and authorizes"]
+    V -->|Committed request and call ID| H["Calling agent decides and authorizes"]
+    H -->|One public result| V
+    H -->|Hard task or existing handle| J["Hermes lifecycle"]
+    H -->|Approved scroll only| M["Stock Freefall MCP server"]
 ```
 
 **Ownership.** The two entry points share code and use separate processes. Keep one active during testing. An external call cannot read Hermes chats or operate the device. The client owns the only microphone and speaker. A verified interruption or explicit cancel stops that response only. The selected agent retains jobs. Acknowledgments, delivered audio and completed tasks remain different events. Connect a fresh session when the owning project changes.
 
-**Proposed next steps.** Keep OpenAI event translation at the edge. Do not rename the internal binary protocol or keep parallel talkers. Compare matched inputs before moving more Desktop policies into the shared engine. When a caller requests tools, require an explicit host-owned delegation contract. Screen and device authorization stay independent of model selection.
+**R46 · P5.2b and P5.2c.** Keep the two transports. [Matched replays](DUPLEX_BENCH.md#p52b-and-p52c-matched-replay) exposed a shared pause alignment issue and a stale prompt after an explicit stop. D10 keeps the native composer. D11 offers an optional single function for handing verified speech to the host. The host binds it to a project and chooses whether to steer a specific existing worker or create one. One outstanding request per connection. Keep microphone traffic flowing during the job. The host returns public text. A short completed answer can go straight to Heart. Otherwise the same talker prepares a spoken update. Keep the report out of conversational history. An approval request grants nothing.
+
+**R47 · External Freefall companion.** Run the [adapter](REALTIME_PROVIDER.md#freefall) in the client, with Freefall Live as a library. Freefall retains its own installation and update channel. A separate stock MCP process carries only an approved action. Host grants bind profile, chat, window, frame and dimensions. A lost receipt disables that capability. No automatic retries, capture, mode changes, account changes or edits to Freefall. The app picker and Hermes Desktop remain separate. P6 device qualification and P7 app lifecycle testing remain open.
 
 ## Freefall
 

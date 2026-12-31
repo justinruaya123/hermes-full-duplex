@@ -1584,3 +1584,12 @@ test('newly confirmed spellings displace earlier guesses and stay private to the
   assert.ok(!JSON.stringify(calls).includes('PrivateProjectWord'))
   assert.ok(voice.speechTerms().includes('Nemotron'))
 })
+
+test('explicit Stop removes an unanswered voice request from the next quick turn',async t=>{
+  const {voice,send}=stopTrial(t)
+  voice.history=[{role:'assistant',content:'Yellow.'},{role:'user',content:'Explain the Moon.'}]
+  voice.draft='The moon orbits Earth.'
+  await send({text:'Stop.'})
+  assert.deepEqual(voice.history,[{role:'assistant',content:'Yellow.'}])
+  assert.equal(voice.interrupted,null)
+})

@@ -18,6 +18,13 @@ from . import realtime as live
 
 api = live.api
 MODEL = "hermes-duplex"
+HANDOFF = {
+    "type": "function", "name": "delegate_to_agent",
+    "parameters": {"type": "object", "properties": {"text": {"type": "string"}},
+                   "required": ["text"], "additionalProperties": False},
+}
+SCROLL = re.compile(r"(?:please )?(scroll (?:up|down))[.!]?", re.I)
+TASK_CHANGE = re.compile(r"(?:please )?update (?:the )?task[,:. -]+\S", re.I)
 FORMAT = {"type": "audio/pcm", "rate": 24000}
 STOP = re.compile(r"(?:please[, ]+)?stop(?: (?:talking|speaking))?[.!?]*", re.I)
 CUE = re.compile(r"(?:mm+|m+h+m+|mm?[- ]hmm?|uh[- ]?huh|hmm+|okay|ok|i see|got it)[.!…]*", re.I)
@@ -65,6 +72,17 @@ class Speech:
                          messages=messages, interrupted=interrupted)
         return await live.phrase_reply(q, self.voice, self.resolve)
 
+    async def update(self, state, text):
+        await asyncio.to_thread(api.require_enabled)
+        # Match the native plainSpeech fast path for public, finished answers.
+        if state == "completed" and len(text) <= 100 and not re.search(
+                r"[<>{}\[\]#*_`$\\^=|\n]|\b(?:ERROR|WARN|Exception|Traceback|[Ss]ubagent|[Dd]elegate)\b", text):
+            return {"text": api.validate_spoken(text, "")}
+        q = api.Question(native=True, provider=self.provider, model=self.model,
+                         brief="reply" if state == "completed" else "failed",
+                         messages=[dict(role="user", content=f"{state}: {text}")])
+        return await live.phrase_reply(q, self.voice, self.resolve)
+
     async def render(self, text):
         return await self.voice.render(text)
 
@@ -89,6 +107,11 @@ class Session:
         self.history = []
         self.interrupted = None
         self.pending = self.task = self.response = self.audio_ids = None
+        self.tools = []
+        self.call = self.report = None
+        self.update_requested = False
+        self.playable = asyncio.Event()
+        self.playable.set()
         self.clock = 0
         self.fresh()
 
@@ -121,17 +144,18 @@ class Session:
     async def describe(self, event):
         vad = {"type": "server_vad", "create_response": True, "interrupt_response": True} if self.auto else None
         await self.emit(event, session=dict(
-            id=self.id, type="realtime", model=MODEL, output_modalities=["audio"], tools=[],
+            id=self.id, type="realtime", model=MODEL, output_modalities=["audio"], tools=self.tools,
             audio={"input": {"format": FORMAT, "turn_detection": vad, "transcription": {"model": "nemotron"}},
                    "output": {"format": FORMAT, "voice": "heart"}}))
 
     async def update(self, s):
-        if self.buffer or self.start != self.clock or self.response or self.pending:
+        if self.buffer or self.start != self.clock or self.response or self.pending or self.call:
             raise ValueError
         if (s.keys() - {"type", "model", "audio", "output_modalities", "tools", "tool_choice"}
                 or s.get("type", "realtime") != "realtime" or s.get("model", MODEL) != MODEL
                 or s.get("output_modalities", ["audio"]) != ["audio"]
-                or s.get("tools") or s.get("tool_choice", "none") not in ("auto", "none")):
+                or s.get("tools", []) not in ([], [HANDOFF])
+                or s.get("tool_choice", "auto") not in ("auto", "none")):
             raise ValueError
         audio = s.get("audio", {})
         inp, out = audio.get("input", {}), audio.get("output", {})
@@ -147,6 +171,7 @@ class Session:
                     any(vad.get(k, True) is not True for k in ("create_response", "interrupt_response"))):
                 raise ValueError
             self.auto = vad is not None
+        self.tools = [] if s.get("tool_choice") == "none" else s.get("tools", self.tools)
         await self.describe("session.updated")
 
     async def started(self):
@@ -184,7 +209,14 @@ class Session:
                     (self.item and result.get("quiet", 0) >= (14 if result.get("complete") else 40))):
                 tail = self.buffer
                 self.buffer = bytearray()
-                await self.commit()
+                # Short speaker match: hold queued packets while checking "Stop".
+                # An empty verdict releases this same response without a restart.
+                if result.get("duck"):
+                    self.playable.clear()
+                try:
+                    await self.commit()
+                finally:
+                    self.playable.set()
                 self.buffer = tail
 
     async def clear(self):
@@ -211,27 +243,75 @@ class Session:
         if not text:
             await self.emit("conversation.item.input_audio_transcription.failed", item_id=item, content_index=0,
                             error={"type": "transcription_error", "message": "No verified speech"})
-            return
+            return await self.deliver()
         await self.emit("input_audio_buffer.committed", item_id=item, previous_item_id=None)
         await self.emit("conversation.item.input_audio_transcription.completed",
                         item_id=item, content_index=0, transcript=text)
         if STOP.fullmatch(text):
             await self.cancel()
+            # Explicit stop closes the unanswered request. A spoken revision
+            # still needs the draft when the user asks to change it.
+            if self.history and self.history[-1]["role"] == "user":
+                self.history.pop()
+            self.interrupted = None
         elif not CUE.fullmatch(text):
             self.pending = text
             if self.auto:
                 await self.cancel()
                 await self.create()
+        else:
+            await self.deliver()
+
+    async def delegate(self, rid, text):
+        if not self.tools or self.call:
+            code = "handoff_busy" if self.call else "agent_delegation_required"
+            return await self.finish("failed", [], code)
+        item = dict(id=uid("item"), type="function_call", call_id=uid("call"),
+                    name=HANDOFF["name"], status="in_progress", arguments="")
+        ids = dict(response_id=rid, output_index=0)
+        await self.emit("response.output_item.added", **ids, item=item)
+        item.update(arguments=json.dumps({"text": text}), status="completed")
+        await self.emit("response.function_call_arguments.done", **ids, item_id=item["id"],
+                        name=item["name"], arguments=item["arguments"], call_id=item["call_id"])
+        # Only the completed output is a request. The caller owns the job.
+        self.call = item["call_id"]
+        await self.emit("response.output_item.done", **ids, item=item)
+        await self.finish("completed", [item])
+
+    async def receive_result(self, item):
+        if (not self.call or self.report or item.get("call_id") != self.call
+                or item.get("type") != "function_call_output"
+                or item.keys() - {"type", "call_id", "output"}):
+            raise ValueError
+        report = json.loads(item["output"])
+        state, text = report["state"], report["text"]
+        if (set(report) != {"state", "text"} or not isinstance(text, str) or len(text) > 1500
+                or state not in ("completed", "failed", "approval_required", "cancelled")
+                or (state != "cancelled" and not text.strip())):
+            raise ValueError
+        if state == "cancelled":
+            self.call = None
+        else:
+            self.report = (state, text)
+        await self.emit("conversation.item.done", item=dict(item, id=uid("item"), status="completed"))
+
+    async def deliver(self):
+        if self.update_requested and not (self.item or self.response or self.pending):
+            await self.create()
 
     async def create(self):
-        if not self.pending or self.response:
+        if self.response or not (self.pending or self.report) or self.item:
             raise ValueError
         text, self.pending = self.pending, None
+        report = None
+        if not text:
+            report, self.report, self.call = self.report, None, None
+            self.update_requested = False
         rid = uid("resp")
         await self.emit("response.created", response=dict(id=rid, object="realtime.response",
                                                          status="in_progress", output=[]))
         self.response = rid
-        self.task = asyncio.create_task(self.reply(rid, text))
+        self.task = asyncio.create_task(self.reply(rid, text, report))
 
     async def finish(self, status, output, code=None):
         response = dict(id=self.response, object="realtime.response", status=status, output=output)
@@ -242,6 +322,8 @@ class Session:
             await self.emit("error", error=error)
         self.response = self.audio_ids = None
         await self.emit("response.done", response=response)
+        if status != "cancelled":
+            await self.deliver()
 
     async def cancel(self):
         rid = self.response
@@ -253,16 +335,23 @@ class Session:
                     await self.emit("response.output_audio.done", **self.audio_ids)
                 await self.finish("cancelled", [])
 
-    async def reply(self, rid, text):
+    async def reply(self, rid, text, report):
         item = dict(id=uid("item"), type="message", role="assistant", content=[], status="in_progress")
         ids = dict(response_id=rid, item_id=item["id"], output_index=0, content_index=0)
         user = dict(role="user", content=text)
         ahead = answer = None
+        failure = "spoken_update_failed" if report else "talker_failed"
         try:
-            reply = await self.engine.answer([*self.history, user], self.interrupted)
+            if report:
+                reply = await self.engine.update(*report)
+            elif self.tools and (TASK_CHANGE.match(text) or SCROLL.fullmatch(text)):
+                return await self.delegate(rid, text)
+            else:
+                reply = await self.engine.answer([*self.history, user], self.interrupted)
             if reply.get("route"):
-                return await self.finish("failed", [], "agent_delegation_required")
+                return await self.delegate(rid, text)
             answer = reply["text"]
+            failure = "speech_synthesis_failed"
             lead = reply.get("lead")
             rest = answer[len(lead["text"]):] if lead else answer
             parts = ([lead["text"]] if lead else []) + re.split(r"(?<=[.!?])(?=\s+)", rest)
@@ -279,6 +368,7 @@ class Session:
                 pcm = pcm24(wav)
                 await self.emit("response.output_audio_transcript.delta", **ids, delta=part)
                 for offset in range(0, len(pcm), 1920):
+                    await self.playable.wait()
                     chunk = pcm[offset:offset+1920]
                     await self.emit("response.output_audio.delta", **ids, delta=base64.b64encode(chunk).decode())
                     await asyncio.sleep(len(chunk)/48000)
@@ -289,18 +379,20 @@ class Session:
             await self.emit("response.output_audio_transcript.done", **ids, transcript=answer)
             await self.emit("response.content_part.done", **ids, part=content)
             await self.emit("response.output_item.done", response_id=rid, output_index=0, item=item)
-            self.history = [*self.history, user, dict(role="assistant", content=answer)][-6:]
+            if not report:
+                self.history = [*self.history, user, dict(role="assistant", content=answer)][-6:]
             self.interrupted = None
             await self.finish("completed", [item])
         except asyncio.CancelledError:
-            self.history = [*self.history, user][-6:]
-            self.interrupted = answer
+            if not report:
+                self.history = [*self.history, user][-6:]
+                self.interrupted = answer
             raise
         except ConnectionClosed:
             return
         except Exception:
             if self.response == rid:
-                await self.finish("failed", [], "voice_provider_failed")
+                await self.finish("failed", [], failure)
         finally:
             if ahead:
                 ahead.cancel()
@@ -310,15 +402,24 @@ class Session:
         kind = event["type"]
         if kind == "session.update":
             await self.update(event["session"])
+        elif kind == "conversation.item.create":
+            await self.receive_result(event["item"])
         elif kind == "input_audio_buffer.append":
             await self.append(base64.b64decode(event["audio"], validate=True))
         elif kind == "input_audio_buffer.clear":
             await self.clear()
             await self.emit("input_audio_buffer.cleared")
+            await self.deliver()
         elif kind == "input_audio_buffer.commit" and not self.auto:
             await self.commit()
         elif kind == "response.create" and not event.get("response"):
-            await self.create()
+            if self.report and self.auto:
+                if self.update_requested:
+                    raise ValueError
+                self.update_requested = True
+                await self.deliver()
+            else:
+                await self.create()
         elif kind == "response.cancel" and self.response and event.get("response_id", self.response) == self.response:
             await self.cancel()
         else:
@@ -327,7 +428,7 @@ class Session:
     async def dispatch(self, event):
         try:
             await self.handle(event)
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
             await self.error("invalid_or_unsupported_event")
         except api.HTTPException:
             await self.clear()

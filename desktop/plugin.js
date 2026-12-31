@@ -1002,6 +1002,8 @@ class Voice {
     const halt=this.desk && stopTurn.test(raw)
     if (halt || stopSpeech.test(raw) ||
         (interrupted && /^(?:wait|hold on|one second|hang on)[.!?]*$/i.test(text))) {
+      // Don't send an unanswered request back to the talker after an explicit stop.
+      if (stopSpeech.test(raw) && this.history.at(-1)?.role==='user') this.history.pop()
       this.holdNotices = !halt && !/^stop[.!?]*$/i.test(raw)
       this.silence()
       this.show({state:'Listening'})

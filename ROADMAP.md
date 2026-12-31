@@ -8,12 +8,14 @@
 
 **P5.2a · Local developer preview.** [D11 and R45](docs/ARCHITECTURE.md#d11--full-duplex-as-a-voice-model) expose the existing speech stack through a [voice-only Realtime endpoint](docs/REALTIME_PROVIDER.md). The OpenAI Python SDK and an isolated Freefall backend client received real speech on the Mac. [Measurements](docs/DUPLEX_BENCH.md#p52a-local-realtime-provider) separate codec overhead from cold start and playback. Keep the Desktop binary path and Nemotron default. No Freefall installation or paid GPT-Live session is required.
 
-| Next | Scope | Exit check |
+**P5.2b–c · Local implementation.** The [paired replay](docs/DUPLEX_BENCH.md#p52b-and-p52c-matched-replay) exercises the native controller and SDK with the same synthetic voice, a real worker per path, a spoken stop and a subsequent task correction. The [handoff contract](docs/REALTIME_PROVIDER.md#host-handoff) is opt-in. The external [Freefall companion](docs/REALTIME_PROVIDER.md#freefall) leaves the installed app untouched.
+
+| Phase | Evidence | Remaining exit check |
 | --- | --- | --- |
-| P5.2b | Match reliability and latency, including the P5.1r stop target | Replay the same audio on both paths under equivalent load. Measure first useful audio, verified stop to silence, false cutoffs and dropped turns. Check cold starts and 100 warm trials per condition before reporting p95. |
-| P5.2c | Let the calling agent handle a delegated request | One final request ID, one result, one spoken update. Prove cancellation, duplicate suppression, approval, project changes and disconnects with inert tools before enabling actions. |
+| P5.2b | Matched Mac runs and a separate repeated interruption probe | Measure acoustic stop, echo, false cutoffs and dropped turns. Collect at least 100 warm trials per condition before reporting full turn p95. |
+| P5.2c | Bound call ID, one spoken result, stale and duplicate rejection, host-owned steering | Qualify a live host with a changing project and an active approval prompt. Keep device execution gated through P6. |
 | P5.2d | Share only proven policies | Compare project spelling and listener behavior. Move logic into a common implementation only when parity tests justify it. Guard against simultaneous calls from different hosts. |
-| P7a | Make Freefall a native client after P6 and voice acceptance | Seek a small upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
+| P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.
 

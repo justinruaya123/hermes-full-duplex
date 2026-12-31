@@ -137,7 +137,7 @@ The optional Mac helper receives audio over an authenticated loopback socket. Ot
 
 ## Use Full Duplex from another agent
 
-The [local Realtime provider preview](docs/REALTIME_PROVIDER.md) lets a client send speech and receive transcripts and interruptible audio through the OpenAI Python SDK. The optional Freefall client uses the same endpoint. The preview runs only when explicitly launched from this checkout. No Desktop change is required.
+The [local Realtime provider preview](docs/REALTIME_PROVIDER.md) lets a client send speech and receive transcripts and interruptible audio through the OpenAI Python SDK. The optional [Freefall companion](docs/REALTIME_PROVIDER.md#companion-with-hermes) uses the same endpoint for hard-task handoff and supports a separately approved MCP scroll. The stock app remains unchanged. The preview runs only when explicitly launched from this checkout. No Desktop change is required.
 
 ## Verification
 

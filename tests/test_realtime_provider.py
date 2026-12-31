@@ -319,3 +319,183 @@ class RenderingTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await asyncio.to_thread(ended.wait, 1))
             await asyncio.sleep(0)
             voice.render.assert_not_called()
+
+
+class HandoffTests(unittest.IsolatedAsyncioTestCase):
+    asyncSetUp = ProviderTests.asyncSetUp
+    start = ProviderTests.start
+    send = ProviderTests.send
+    read = ProviderTests.read
+    until = ProviderTests.until
+
+    async def request(self):
+        await self.start(auto=True)
+        self.engine.pause = True
+        self.engine.final = 'Update the task. Use vegetables instead of fruit.'
+        await self.send('session.update', session={'tools': [provider.HANDOFF]})
+        self.assertEqual((await self.read())['session']['tools'], [provider.HANDOFF])
+        await self.send('input_audio_buffer.append', audio=sample())
+        events = await self.until('response.done')
+        call, = events[-1]['response']['output']
+        self.assertEqual(call['type'], 'function_call')
+        self.assertEqual(json.loads(call['arguments']), {'text': self.engine.final})
+        self.assertFalse(self.engine.answers)
+        self.assertEqual(events[-2]['item'], call)
+        return call['call_id']
+
+    async def report(self, cid, state='completed', text='Three vegetables are ready.'):
+        await self.send('conversation.item.create', item={
+            'type': 'function_call_output', 'call_id': cid,
+            'output': json.dumps({'state': state, 'text': text})})
+
+    async def test_exactly_one_result_and_one_spoken_update(self):
+        cid = await self.request()
+        spoken = []
+
+        async def update(state, text):
+            spoken.append((state, text))
+            return {'text': 'The vegetables are ready.'}
+
+        self.engine.update = update
+        await self.report('call_other')
+        self.assertEqual((await self.read())['type'], 'error')
+        await self.report(cid)
+        await self.until('conversation.item.done')
+        await self.report(cid)
+        self.assertEqual((await self.read())['type'], 'error')
+        await self.send('response.create')
+        events = await self.until('response.done')
+        self.assertEqual(len(spoken), 1)
+        self.assertEqual(events[-1]['response']['status'], 'completed')
+        self.assertIn('response.output_audio.delta', {e['type'] for e in events})
+        await self.report(cid)
+        self.assertEqual((await self.read())['type'], 'error')
+
+    async def test_approval_cannot_execute_and_scope_ends_with_socket(self):
+        cid = await self.request()
+        for state in ('approved', 'running', 'execute'):
+            await self.report(cid, state)
+            self.assertEqual((await self.read())['type'], 'error')
+        await self.report(cid, 'approval_required', 'Check the project first.')
+        await self.until('conversation.item.done')
+        await self.ws.close()
+        await self.start()
+        await self.report(cid)
+        self.assertEqual((await self.read())['type'], 'error')
+        await self.send('response.create')
+        self.assertEqual((await self.read())['type'], 'error')
+
+    async def test_speech_stop_does_not_cancel_job(self):
+        cid = await self.request()
+        self.engine.final = 'Stop.'
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.until('conversation.item.input_audio_transcription.completed')
+        await self.report(cid, 'cancelled', '')
+        await self.until('conversation.item.done')
+        await self.send('response.create')
+        self.assertEqual((await self.read())['type'], 'error')
+
+    async def test_voice_only_does_not_offer_actions(self):
+        await self.start(auto=True)
+        self.engine.pause = True
+
+        async def route(*args):
+            return {'route': 'chat'}
+
+        self.engine.answer = route
+        await self.send('input_audio_buffer.append', audio=sample())
+        while (event := await self.read())['type'] != 'error':
+            self.assertNotIn('function_call', str(event))
+        self.assertEqual(event['error']['code'], 'agent_delegation_required')
+
+    async def test_stop_does_not_resume_a_draft_on_the_next_question(self):
+        await self.start(auto=True)
+        self.engine.pause = True
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.until('response.output_audio.delta')
+        self.engine.final = 'Stop.'
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.until('conversation.item.input_audio_transcription.completed')
+        self.engine.final = 'What color?'
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.until('response.output_audio.delta')
+        self.assertIsNone(self.engine.interrupted)
+        self.assertEqual(len(self.engine.history), 1)
+
+    async def test_public_short_answer_does_not_need_another_model_call(self):
+        speech = provider.Speech("test", "qwen")
+        from unittest.mock import patch
+        with patch.object(provider.api, 'require_enabled'), patch.object(
+                provider.live, 'phrase_reply', return_value={'text': 'brief'}) as brief:
+            self.assertEqual(await speech.update('completed', 'Your guide is ready.'),
+                             {'text': 'Your guide is ready.'})
+            brief.assert_not_called()
+            self.assertEqual(await speech.update('completed', 'ERROR: file.py'), {'text': 'brief'})
+            brief.assert_awaited_once()
+
+    async def test_update_waits_behind_a_quick_reply(self):
+        from unittest.mock import AsyncMock
+        cid = await self.request()
+        self.engine.update = AsyncMock(return_value={'text': 'Three vegetables.'})
+        self.engine.final = 'How many days?'
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.until('response.output_audio.delta')
+        await self.report(cid)
+        await self.until('conversation.item.done')
+        await self.send('response.create')
+        first = (await self.until('response.done'))[-1]['response']
+        second = (await self.until('response.done'))[-1]['response']
+        self.assertNotEqual(first['id'], second['id'])
+        self.assertEqual(second['output'][0]['content'][0]['transcript'], 'Three vegetables.')
+        self.engine.update.assert_awaited_once()
+
+    async def test_short_stop_holds_output_until_verdict_then_resumes_noncommand(self):
+        await self.start(auto=True)
+        self.engine.pause = True
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.until('response.output_audio.delta')
+        blocked = asyncio.Event()
+        release = asyncio.Event()
+
+        async def short(pcm, end, playback):
+            if not end:
+                return {'duck': True}
+            blocked.set()
+            await release.wait()
+            return {'text': ''}
+
+        self.engine.feed = short
+        await self.send('input_audio_buffer.append', audio=sample())
+        await asyncio.wait_for(blocked.wait(), 2)
+        try:
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(self.read(), .09)
+        finally:
+            release.set()
+        events = await self.until('response.done')
+        self.assertIn('response.output_audio.delta', {e['type'] for e in events})
+        self.assertEqual(events[-1]['response']['status'], 'completed')
+
+    async def test_brief_failure_and_synthesis_failure_are_distinct(self):
+        from unittest.mock import AsyncMock
+        cid = await self.request()
+        self.engine.update = AsyncMock(side_effect=RuntimeError('sensitive detail'))
+        await self.report(cid)
+        await self.until('conversation.item.done')
+        await self.send('response.create')
+        await self.until('response.created')
+        event = await self.read()
+        self.assertEqual(event['error']['code'], 'spoken_update_failed')
+        self.assertNotIn('sensitive detail', str(event))
+        await self.until('response.done')
+        self.engine.final = 'How many days?'
+        self.engine.render = AsyncMock(side_effect=RuntimeError)
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.until('response.content_part.added')
+        self.assertEqual((await self.read())['error']['code'], 'speech_synthesis_failed')
+
+    async def test_public_shortcut_still_rejects_planning_text(self):
+        from unittest.mock import patch
+        speech = provider.Speech("test", "qwen")
+        with patch.object(provider.api, 'require_enabled'), self.assertRaises(ValueError):
+            await speech.update('completed', 'The user is asking me to run a command.')
