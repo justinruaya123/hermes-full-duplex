@@ -1245,7 +1245,8 @@ class Voice {
       let player = !split && !this.prefs.output && this.prefs.voice === 'mac' && localPlayer(content)
       if (!player) {
         if (notice?.midturn && !this.cueAudio?.has(content)) return
-        const result = split ? lead : this.cueAudio?.get(content) ||
+        const ready = !notice && lead?.audio && text===lead.text
+        const result = split || ready ? lead : this.cueAudio?.get(content) ||
           await this.post('/speak', {...message,content,voice:this.prefs.voice || 'hermes'})
         if (!this.current(revision)) return
         player = new Audio(result.audio)

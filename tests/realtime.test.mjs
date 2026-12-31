@@ -341,3 +341,23 @@ test('uninterrupted Heart advances one sentence at a time on the same player', a
   await player.onended()
   assert.equal(v.receipt.boundary,'First sentence. Second sentence.'.length)
 })
+
+test('a fully prepared Heart answer plays once without posting another synthesis',async t=>{
+  const {app}=setup()
+  t.after(()=>app.stop())
+  await app.check()
+  const v=app.voice, played=[], saved=[], old=globalThis.Audio
+  t.after(()=>globalThis.Audio=old)
+  globalThis.Audio=class {
+    constructor(src){this.src=src}
+    play(){played.push(this.src);this.onplaying?.()}
+    pause(){}
+    removeAttribute(){}
+  }
+  v.desk.save=(_,body)=>saved.push(body)
+  v.post=async()=>({audio:'duplicate'})
+  await v.speak('Yellow.',v.revision,null,'Color?',null,{text:'Yellow.',audio:'prepared'})
+  assert.deepEqual(played,['prepared'])
+  v.player.onended()
+  assert.deepEqual(saved.map(x=>x.answer),['Yellow.'])
+})

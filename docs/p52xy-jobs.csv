@@ -1,0 +1,5 @@
+build,event,job,model,calls,chars,seconds
+base,result,1,gpt-6.2-sol,1,20265,89.9
+base,result,2,gpt-6.2-sol,1,19212,86.1
+next,result,1,gpt-6.2-sol,1,19652,86.33
+next,result,2,gpt-6.2-sol,1,20124,88.49

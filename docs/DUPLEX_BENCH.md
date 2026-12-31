@@ -794,6 +794,45 @@ Use the installed Hermes environment. Generate the files once using a new direct
 "$HERMES_PYTHON" -m experiments.response_replay answers.jsonl "$PCM" responses.csv
 ```
 
+### P5.2x and P5.2y
+
+**Setup.** On the same 16 GiB M2 MacBook Air, run `cabfbd4` then the revised workers in separate copies, native first and Realtime second in each. Use the P5.2w command, prompts, saved PCM, score definitions and muted outputs above. No microphone, physical speaker or Freefall. Keep streaming Nemotron INT8, Voice ID, Smart Turn, Qwen4-35B-A3B and Kokoro MLX af_heart. Each client runs against a live Hermes GPT-6.2 Sol subagent writing a tool-free test plan. [Worker receipts](p52xy-jobs.csv) show calls, output lengths and terminal durations. The [answer data](p52xy-answers.csv) includes warm-ups and job transitions. The `paired` column requires the same prompt under uninterrupted load on both paths in both builds.
+
+**Memory.** In both isolated copies log `time.time_ns() // 1_000_000`, `mx.get_active_memory()`, `mx.get_cache_memory()` and `mx.get_peak_memory()` after each Heart WAV and Nemotron packet. Sample `vm_stat` every second. Take the highest observed free-cache value per worker and counter differences bracketing the first trial clock to the last completion on each path. These [measurements](p52xy-memory.csv) are private replay instrumentation only. MLX reports reusable allocator buffers separately from active tensors. The free-cache target is soft because reclamation happens on subsequent allocations. Swap counters cover the whole Mac, in 16 KiB pages.
+
+| Client | Heart free cache before → after | Heart peak active before → after | Nemotron free cache before → after | System pages swapped out before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 11,204 → 519 MiB | 1,553 → 1,502 MiB | 582 → 580 MiB | 321,740 → 0 |
+| Realtime | 11,205 → 520 MiB | 1,875 → 1,698 MiB | 620 → 620 MiB | 491,646 → 0 |
+
+Heart retained up to 10.94 GiB of reusable buffers on this 16 GiB Mac. Different phrase lengths created different allocation sizes. Limiting only Heart’s MLX free cache to 512 MiB reduced its sampled peak by about 95%. The system continued to swap pages in. No new swap-outs were observed during either updated client run. This is evidence of avoidable memory pressure. The previous 8.07 s stall did not recur in either build, so this experiment cannot establish its sole cause.
+
+**Streaming.** The existing Qwen stream can now prepare a two-word opening sentence or a complete short answer before the final stop event. Neither path can publish a speculative render until the entire answer validates. Exact text reuses the WAV once. A longer answer retains the same sentence lookahead. The talker prompt asks for a concise first answer. No extra model or inference round trip.
+
+**Timings in ms.** All 11 scored transcripts matched the requested words for every client and revision. Ignore punctuation and case as in P5.2w. Exclude the initial warm-up. All other prompts remained under continuous load. Caption time starts at speech onset. Commit, token and answer time start at speech end. First render duration measures Heart alone. Report medians and the maximum, which also equals nearest-rank p95 at this sample size.
+
+| Path | Caption | Commit | First content token | First render duration | First answer audio | Slowest answer |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native before | 766 | 527 | 761 | 442 | 1,326 | 2,129 |
+| Native after | 764 | 520 | 816 | 298 | 1,191 | 2,619 |
+| Realtime before | 907 | 587 | 871 | 616 | 1,794 | 2,572 |
+| Realtime after | 869 | 578 | 875 | 297 | 1,495 | 2,182 |
+
+The median within-prompt change was 203 ms earlier on native and 345 ms earlier on Realtime. Synthesis started before validation on 4/22 baseline and 21/22 updated requests. The median overlap in each new client was 15 ms. Most improvement came elsewhere in the pipeline. Wording, render length, system load and provider timing varied. Do not attribute the entire gain to earlier streaming or infer an adapter cost from these separate runs.
+
+Native’s longest answer wait increased by 490 ms. The water-boiling question took about 1.32 s to commit on both builds. The updated provider took another 576 ms to return its first content delta and gave a longer answer. The units and subsequent Fahrenheit correction were correct. Both builds included an inaccurate statement about displaced water in the ice explanation. Transcript accuracy and answer truthfulness are different measures. Physical speaker onset and human judgments of prosody remain untested.
+
+**Controlled synthesis.** Run the following in two fresh Heart processes. The [fixed-text comparison](p52xy-heart.csv) uses the same two cues and eight previously generated synthetic answers. Only this probe fixes the random seed per utterance to make waveforms comparable. The timer covers synthesis, trimming and WAV encoding after model loading. The hashes describe the complete WAV. The live benchmarks leave sampling unchanged.
+
+```sh
+export HF_HUB_OFFLINE=1 OMP_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
+HEART="$HOME/.hermes/voice/kokoro-heart/env/bin/python"
+"$HEART" -I -B experiments/heart_pressure.py --baseline > default.csv
+"$HEART" -I -B experiments/heart_pressure.py > bounded.csv
+```
+
+All ten outputs had the same length across cache settings. Three WAVs had identical hashes. Median render time across the eight answers was 218 ms with default caching and 200 ms with bounded caching. For a [sample-level check](p52xy-pcm.csv), repeat the commands with separate fresh `--wav-dir` paths and run the bounded version twice. Read the mono 24 kHz signed 16-bit WAV samples and compare at identical indices. In this second run 13 of 349,103 samples differed between cache settings and nine differed between the two bounded runs. Every difference was one integer step. This checks synthesis on the fixed text independently of variations in Qwen's output.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

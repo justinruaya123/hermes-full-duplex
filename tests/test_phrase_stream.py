@@ -35,6 +35,25 @@ class PhraseStreamTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 api.stream_spoken([event(value), event(reason="stop")], "", lambda _: None)
         with self.assertRaises(ValueError):
-            api.stream_spoken([event('{"say":"Hello."}'), event(reason="length")], "", self.fail)
+            api.stream_spoken([event('{"say":"Hello."}'), event(reason="length")], "", lambda _: None)
         self.assertEqual(api.stream_spoken([event('{"say":"[[CHAT]]"}'), event(reason="stop")],
                                            "", self.fail), "[[CHAT]]")
+
+    def test_short_answer_can_render_privately_before_the_stop_packet(self):
+        seen = []
+
+        def tokens():
+            yield event('{"say":"Seven')
+            self.assertEqual(seen, [])
+            yield event(' days."}')
+            self.assertEqual(seen, ["Seven days."])
+            yield event(reason="stop")
+
+        self.assertEqual(api.stream_spoken(tokens(), "", seen.append), "Seven days.")
+        self.assertEqual(seen, ["Seven days."])
+
+    def test_short_opening_sentence_is_ready_while_the_explanation_streams(self):
+        seen = []
+        events = [event('{"say":"It floats. The'), event(' ice is less dense."}'), event(reason="stop")]
+        self.assertEqual(api.stream_spoken(events, "", seen.append), "It floats. The ice is less dense.")
+        self.assertEqual(seen, ["It floats."])

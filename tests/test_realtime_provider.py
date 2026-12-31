@@ -97,6 +97,24 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
             async with connect(self.url, additional_headers=self.headers, proxy=None):
                 self.fail('second speaker')
 
+    async def test_prepared_whole_answer_never_renders_an_empty_tail(self):
+        from unittest.mock import AsyncMock
+
+        await self.start()
+        line = 'Seven days.'
+        wav = await self.engine.render(line)
+        self.engine.answer = AsyncMock(return_value={'text': line, 'lead': {'text': line, 'audio': wav}})
+        self.engine.render = AsyncMock(side_effect=AssertionError('duplicate render'))
+        await self.send('input_audio_buffer.append', audio=sample(320))
+        await self.send('input_audio_buffer.commit')
+        await self.until('conversation.item.input_audio_transcription.completed')
+        await self.send('response.create')
+        events = await self.until('response.done')
+        self.engine.render.assert_not_awaited()
+        self.assertEqual(events[-1]['response']['status'], 'completed')
+        self.assertEqual([e['delta'] for e in events if e['type'] == 'response.output_audio_transcript.delta'],
+                         [line])
+
     async def test_manual_requires_final_then_create_and_has_one_caption(self):
         await self.start()
         await self.send('input_audio_buffer.append', audio=sample(320))
@@ -295,6 +313,48 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RenderingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_truncated_stop_cannot_publish_even_an_already_rendered_answer(self):
+        from types import SimpleNamespace as NS
+        from threading import Event
+        from unittest.mock import AsyncMock, patch
+
+        rendered = Event()
+        preview = AsyncMock()
+        voice = AsyncMock()
+
+        async def render(text):
+            rendered.set()
+            return 'private audio'
+
+        voice.render.side_effect = render
+
+        def tokens():
+            yield NS(choices=[NS(delta=NS(content='{"say":"Seven days."}'), finish_reason=None)])
+            self.assertTrue(rendered.wait(1))
+            yield NS(choices=[NS(delta=NS(content=None), finish_reason="length")])
+
+        def talk(question, prepare, resolve):
+            return {'text': provider.api.stream_spoken(tokens(), "", prepare)}
+
+        with patch.object(provider.api, 'talk', talk), self.assertRaises(ValueError):
+            await provider.live.phrase_reply(None, voice, None, preview)
+        preview.assert_not_awaited()
+
+    async def test_prepared_audio_requires_validated_exact_text(self):
+        from unittest.mock import AsyncMock, patch
+
+        for answer in ('Yellow.', 'Yellowish.', '[[CHAT]]'):
+            voice = AsyncMock()
+            voice.render.return_value = 'audio'
+
+            def talk(question, prepare, resolve):
+                prepare('Yellow.')
+                return {'route': 'chat'} if answer == '[[CHAT]]' else {'text': answer}
+
+            with patch.object(provider.api, 'talk', talk):
+                reply = await provider.live.phrase_reply(None, voice, None)
+            self.assertEqual('lead' in reply, answer == 'Yellow.')
+
     async def test_cancelled_talker_cannot_start_a_late_renderer(self):
         from threading import Event
         from unittest.mock import AsyncMock, patch

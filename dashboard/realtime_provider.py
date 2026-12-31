@@ -506,7 +506,9 @@ class Session:
             failure = "speech_synthesis_failed"
             lead = reply.get("lead")
             rest = answer[len(lead["text"]):] if lead else answer
-            parts = ([lead["text"]] if lead else []) + re.split(r"(?<=[.!?])(?=\s+)", rest)
+            parts = [lead["text"]] if lead else []
+            if rest:
+                parts.extend(re.split(r"(?<=[.!?])(?=\s+)", rest))
             await self.emit("response.output_item.added", response_id=rid, output_index=0, item=item)
             await self.emit("response.content_part.added", **ids, part=dict(type="output_audio", transcript=""))
             self.audio_ids = ids

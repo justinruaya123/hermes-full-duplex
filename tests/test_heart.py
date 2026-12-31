@@ -31,3 +31,15 @@ class HeartTests(unittest.TestCase):
             model.generate.return_value = SimpleNamespace(audio=pcm, sample_rate=24000)
             with self.assertRaises(ValueError):
                 render(model, "Hmm.")
+
+    def test_worker_caps_unused_buffers_before_loading_weights(self):
+        import sys
+        from unittest.mock import patch
+        from dashboard import heart_voice
+
+        mlx, kokoro = Mock(), Mock()
+        kokoro.KokoroTTS.from_pretrained.side_effect = lambda path: mlx.core.set_cache_limit.assert_called_once()
+        with patch.dict(sys.modules, {'mlx': mlx, 'mlx.core': mlx.core, 'kokoro_mlx': kokoro}), \
+                patch.object(sys, 'stdin', SimpleNamespace(buffer=[])):
+            heart_voice.main()
+        mlx.core.set_cache_limit.assert_called_once_with(512 * 1024**2)

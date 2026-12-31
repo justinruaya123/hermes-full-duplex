@@ -492,6 +492,23 @@ While waiting for first text, Realtime can split up to three 160 ms feeds after 
 
 Use the [cached listener sounds](PREDICTIVE_BACKCHANNELS.md#signal-path) to acknowledge ongoing speech. After the speaker yields, the existing talker answers in context or routes work to Hermes. The native wait cue can use a ready clip while the answer is pending. Skip a repeat or a cache miss. Task receipts still require an accepted submission. The [muted replay](DUPLEX_BENCH.md#p52v1-through-p52w) records the first answer audio separately from cues. Its instrumentation runs only in the probe process.
 
+**R58 · P5.2x and P5.2y, D9 and D11.** Give the isolated Kokoro Heart worker a 512 MiB MLX free-buffer cache target before loading the model. MLX reclaims unused buffers on a subsequent allocation. Active tensors remain available. Keep Nemotron INT8, speaker checks and endpoint behavior unchanged. No periodic cache flush or global memory policy.
+
+```mermaid
+flowchart LR
+    Q[One Qwen stream] --> S[Public say field]
+    S --> L[First clause or closed short answer]
+    L --> H[One private Heart render]
+    Q --> F[Stop and validate full reply]
+    F --> G{Current and matching?}
+    H --> G
+    G -->|Yes| V[Native or Realtime playback]
+    G -->|No| X[Discard speculative audio]
+    V -->|If more words remain| R[Prepare one subsequent sentence]
+```
+
+A natural opening sentence may be as short as two words. Preserve abbreviation, number and short-comma checks. If the string closes first, prepare the full answer once. A private buffer is never proof of delivery. Only a successful stop with a validated matching answer may expose a preview or audio. A route, cancellation, invalid stream or changed text cannot publish that buffer. An exact match needs no continuation. A genuine prefix still uses the existing one-sentence lookahead. See the [memory and response traces](DUPLEX_BENCH.md#p52x-and-p52y).
+
 ## Freefall
 
 ### Optional device control

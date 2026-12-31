@@ -7,6 +7,8 @@ import sys
 import wave
 from pathlib import Path
 
+CACHE_LIMIT = 512 * 1024**2
+
 
 def render(model, text):
     import numpy as np
@@ -32,7 +34,12 @@ def render(model, text):
 
 
 def main():
+    import mlx.core as mx
     from kokoro_mlx import KokoroTTS
+
+    # Variable-length utterances otherwise retain gigabytes of unused Metal
+    # buffers. This bounds reuse in this worker, never model weights or audio.
+    mx.set_cache_limit(CACHE_LIMIT)
 
     model = KokoroTTS.from_pretrained(Path(sys.prefix) / "../model")
     for line in sys.stdin.buffer:

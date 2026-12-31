@@ -1365,9 +1365,9 @@ def stream_spoken(events, instruction, prepare):
             raise ValueError("Oversized voice stream")
         if prepared or reason:
             continue
-        # Decode only a single unfinished JSON string. Never consume reasoning
+        # Decode only the first say string, open or closed. Never consume reasoning
         # fields, tool deltas, incomplete escapes or a second property.
-        match = re.fullmatch(r'\s*\{\s*"say"\s*:\s*("(?:[^"\\]|\\.)*)', raw)
+        match = re.fullmatch(r'\s*\{\s*"say"\s*:\s*("(?:[^"\\]|\\.)*)("\s*\}?\s*)?', raw)
         if not match:
             continue
         try:
@@ -1376,7 +1376,7 @@ def stream_spoken(events, instruction, prepare):
             continue
         for split in re.finditer(r'[.!?;,:…][”’"]?\s+(?=\S)', line):
             lead = line[:split.start() + len(split[0].rstrip())]
-            if (len(lead) < 14 or (split[0][0] in ',;:' and len(lead.split()) < 7)
+            if ((len(lead) < 14 and len(lead.split()) < 2) or (split[0][0] in ',;:' and len(lead.split()) < 7)
                     or re.search(r'(?i)\b(?:mr|ms|mrs|dr|prof|e\.g|i\.e|[a-z])\.$', lead)):
                 continue
             if '[[' not in lead and not any(0xD800 <= ord(c) <= 0xDFFF for c in lead):
@@ -1384,6 +1384,11 @@ def stream_spoken(events, instruction, prepare):
                 prepare(lead)
                 prepared = True
             break
+        # A one-sentence answer may close before the provider sends its
+        # finish packet. Prepare it privately, with no second synthesis.
+        if not prepared and match[2] and "[[" not in line and not re.search(r"[\ud800-\udfff]", line):
+            prepare(validate_spoken(line.rstrip(), instruction))
+            prepared = True
     if reason != "stop":
         raise ValueError("Incomplete speech")
     return spoken_output(SimpleNamespace(finish_reason=reason,
@@ -1519,7 +1524,8 @@ def talk(question, prepare=None, resolve=None):
             system["content"] += (
                 ' Speak directly to the person. For a microphone check like "You hear me.", '
                 'say "Yes, I can hear you." Never describe what the person said or how to respond. '
-                'Default to one sentence under 25 words. For "make it shorter", use fewer words '
+                'Lead with a short, complete answer. Default to one sentence under 25 words. '
+                'For "make it shorter", use fewer words '
                 'than before, usually under six. Match their tone. Answer questions directly. '
                 'For a clarification, explain the unclear part. Apply corrections directly. '
                 'Acknowledge preferences in your own words, naming what changed. Skip filler.'

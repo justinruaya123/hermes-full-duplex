@@ -160,7 +160,8 @@ async def phrase_reply(question, voice, resolve, preview=None):
 
     try:
         reply = await asyncio.to_thread(api.talk, question, prepare, resolve)
-        if audio and reply.get("text", "").startswith(lead + " "):
+        text = reply.get("text", "")
+        if audio and (text == lead or text.startswith(lead + " ")):
             # Only publish after the entire public answer passed validation.
             if preview:
                 await preview(lead)
