@@ -246,9 +246,12 @@ class Spellings:
         return " ".join(p for p in parts if p is not None)
 
 
+LITERAL = re.compile(r'["“”`/@_]|\w\.\w|\b(?:literal|verbatim|spell|quote|filename|password|token|secret)\b', re.I)
+
+
 def taglish(text):
     """Conservative spelling and word boundaries in opted-in mixed speech."""
-    if re.search(r'["“”`/@_]|\w\.\w|\b(?:literal|verbatim|spell|quote|filename)\b', text, re.I):
+    if LITERAL.search(text):
         return text
 
     # Require a separate Filipino marker. Do not globally replace English
@@ -256,10 +259,67 @@ def taglish(text):
     if re.search(r'\bang\b', text, re.I):
         text = re.sub(r'^anno(?=\s+ang\b)', 'Ano', text, flags=re.I)
         text = re.sub(r'^elong(?=\s+\w+\s+ang\b)', 'Ilang', text, flags=re.I)
+        text = re.sub(r"(?i:^elong) ([a-z]+)'s (?=(?i:ang)\b)", r'Ilang \1s ', text)
+        text = re.sub(r'^(Ano ang \w+) en (?=\w)', r'\1 ng ', text, flags=re.I)
         text = re.sub(r'^pakier\b', 'Paki', text, flags=re.I)
         text = re.sub(r'\b(sinabi|gusto|subukan) nai ([a-z]+)\b', r'\1 na i-\2', text, flags=re.I)
     text = re.sub(r'^(paki[ -])(check|open|read|send|review|show|find|save|list|explain|copy)ang(?=\s)', r'\1\2 ang', text, flags=re.I)
     if re.match(r'^paki[ -]', text, re.I):
+        text = re.sub(r'\bsay (?=akin\b|atin\b|iyo\b|kanila\b)', 'sa ', text, flags=re.I)
         text = re.sub(r'\b(file|document|report|project|code|commit|notes) co(?=[.?!]?$)',
                       r'\1 ko', text, flags=re.I)
+    return text
+
+
+# Only ordinary Filipino vocabulary may replace an acoustically similar
+# span. The second decoder never supplies a complete turn, action or number.
+FILIPINO = frozenset("""
+ako akin amin atin natin namin kayo tayo nila siya iyong para lang muna
+paki paano bakit kailan saan anong kasama ngayon bukas kahapon mamaya
+salamat magandang umaga hapon gabi tungkol dito doon meron pwede
+sabihin sinabi mo ko ang yung kung dahil kasi tapos
+""".split())
+
+
+def confirm_taglish(text, evidence, protected=()):
+    """Join or repair a short span when both audio decoders support its sounds."""
+    from difflib import SequenceMatcher
+
+    if not evidence or LITERAL.search(text) or len(text) > 512 or len(evidence) > 512:
+        return text
+    spans = list(re.finditer(r"[\w']+", text))
+    source = [m[0].lower() for m in spans]
+    target = re.findall(r"[\w']+", evidence.lower())
+    if (not source or abs(len(source) - len(target)) > 3 or len(target) < 2
+            or len(target) > 48 or target[:len(target)//2] == target[len(target)//2:]):
+        return text
+    blocked = PROTECTED.union(word for term in protected for word in term.lower().split())
+    blocked = blocked.union({'no', 'never', 'hindi', 'wala', 'huwag', 'wag', 'ayaw'})
+    mixed = any(w in {'sa', 'paki', 'ano', 'ang', 'yung', 'kung', 'hindi', 'tapos'} for w in source)
+
+    def sounds(words):
+        flat = ''.join(words).translate(str.maketrans('cdv', 'ktb'))
+        return re.sub('[aeiou]', '', flat)
+
+    for kind, a, b, c, d in reversed(SequenceMatcher(None, source, target, autojunk=False).get_opcodes()):
+        if kind != 'replace' or max(b-a, d-c) > 2:
+            continue
+        old, new = source[a:b], target[c:d]
+        if not set(new) <= FILIPINO or blocked.intersection(old + new):
+            continue
+        if not ((a and c and source[a-1] == target[c-1]) or
+                (b < len(source) and d < len(target) and source[b] == target[d])):
+            continue
+        start, end = spans[a].start(), spans[b-1].end()
+        if not re.fullmatch('[a-zA-Z]+(?: [a-zA-Z]+)?', text[start:end]):
+            continue
+        # Short, capitalized homophones can be names even in a mixed
+        # sentence. Do not depend on a complete project vocabulary.
+        if len(old) == 1 and text[start].isupper() and len(old[0]) <= 4:
+            continue
+        key = sounds(old)
+        if len(key) < (2 if mixed else 4) or key != sounds(new):
+            continue
+        replacement = ' '.join(new)
+        text = text[:start] + (replacement.capitalize() if not start else replacement) + text[end:]
     return text

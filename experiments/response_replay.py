@@ -113,6 +113,10 @@ def response_rows(events, bounds):
                    answer=marks['finished']['value'])
         for kind in ('draft', 'validated', 'synthesis', 'rendered'):
             row[kind+'_ms'] = stamp(kind)-end if kind in marks else None
+        # A reused draft supplies the one committed answer. Older traces
+        # recorded reuse without counting private attempts.
+        row['discarded'] = max(0, row['attempts'] - int('draft' in marks))
+        row['requests'] = 1 + row['discarded']
         start_ms = row['draft_ms'] if 'draft' in marks else row['commit_ms']
         if (not row['answer'] or not 0 <= row['commit_ms'] <= row['answer_ms'] <= row['finished_ms']
                 or not 0 <= start_ms <= row['token_ms'] <= row['answer_ms']):
@@ -141,7 +145,8 @@ if __name__ == '__main__':
     for mode in ('native', 'realtime'):
         loaded = [r for r in rows if r['mode'] == mode and r['matched']]
         if loaded:
-            print(mode, len(loaded))
+            print(mode, len(loaded), 'requests', sum(r['requests'] for r in loaded),
+                  'discarded', sum(r['discarded'] for r in loaded))
             for key in ('caption_ms', 'commit_ms', 'token_ms', 'validated_ms', 'synthesis_ms', 'rendered_ms', 'answer_ms'):
                 print(key, tails(r[key] for r in loaded))
     with target.open('w', newline='') as f:

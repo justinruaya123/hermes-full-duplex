@@ -1,0 +1,15 @@
+run,event,job,model,calls,chars,seconds
+base,result,1,gpt-6.2-sol,1,19053,83.31
+base,result,2,gpt-6.2-sol,1,18401,80.54
+next,result,1,gpt-6.2-sol,1,20788,94.28
+next,result,2,gpt-6.2-sol,1,19048,83.63
+base-mix,result,1,gpt-6.2-sol,1,20599,88.86
+base-mix,result,2,gpt-6.2-sol,1,20043,88.35
+base-mix,result,3,gpt-6.2-sol,1,20261,88.72
+test-mix,result,1,gpt-6.2-sol,1,20187,84.88
+test-mix,result,2,gpt-6.2-sol,1,21537,92.44
+test-mix,result,3,gpt-6.2-sol,1,19976,83.74
+test-hold,result,1,gpt-6.2-sol,1,21015,91.62
+test-hold,result,2,gpt-6.2-sol,1,19275,82.39
+recheck,result,1,gpt-6.2-sol,1,20899,90.14
+recheck,result,2,gpt-6.2-sol,1,19878,88.52

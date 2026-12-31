@@ -93,7 +93,9 @@ flowchart TD
     Short -->|Stop| Quiet
     Short -->|Other sound| Continue
     ASR -.->|R61 · optional local Taglish spelling| Partial
-    ASR -.->|Verified pause and opt-in| Draft["Private Nemotron snapshot and Qwen draft"]
+    ASR -.->|R62 · optional local pause check| Bilingual["Whisper Base · ready evidence only"]
+    Bilingual -.->|Constrained final spelling| Names
+    ASR -.->|Verified pause and opt-in| Draft["Up to two decoder snapshots and one Qwen draft"]
     Draft -.->|Exact final request required| Match["Reuse validated first phrase or answer normally"]
     ASR -.->|Nemotron text| Names
     Names -.->|Optional supported spelling| Partial
@@ -442,7 +444,9 @@ flowchart LR
     N -.->|R60 · protect unfinished comparisons and check qualifiers| G
     Align --> N["Default local Nemotron INT8 · render on new tokens or final"]
     G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
-    N -.->|R61 · opted in| Draft["Private decoder copy and talker"]
+    N -.->|R62 · opted in| Draft["At most one private Qwen draft"]
+    N -.->|R62 · separate opt-in| TL["Local Taglish check during quiet"]
+    TL -.->|Ready at commit| Check
     Draft -.->|Discard on resumption or mismatch| Check["Compare committed request before delivery"]
     P --> Check
     N --> P["Local project spelling"]
@@ -549,7 +553,11 @@ A local Heart connection can retain up to eight validated complete utterances in
 
 Keep early replies off until the operator allows provisional text to go to the configured Qwen provider. In a verified local turn, a quiet VAD frame and low energy in the last 64 ms can trigger private inference. The worker copies mutable stream state, including the attention, convolution and mel history buffers and the acoustic bias cursor. It flushes that copy only. The original stream keeps receiving audio. Never show the speculative text. Draft preparation cannot shorten the silence deadline.
 
-Allow at most two snapshots and two provisional provider requests per turn, one pending draft at a time. Resumption revokes reuse. A request already sent can still complete and incur cost. Private Heart audio cannot enter the call cache or a playback queue. On commitment require the identical final transcript, model, provider, history and task context. Desktop also checks the owning turn ID. A missed or failed draft uses the ordinary committed path. Only that path may publish audio or hand off work. [Synthetic evidence and limitations](DUPLEX_BENCH.md#p53d-and-p53e).
+R61 originally allowed two snapshots and two provisional provider requests per turn, one pending draft at a time. Resumption revokes reuse. A request already sent can still complete and incur cost. Private Heart audio cannot enter the call cache or a playback queue. On commitment require the identical final transcript, model, provider, history and task context. Desktop also checks the owning turn ID. A missed or failed draft uses the ordinary committed path. Only that path may publish audio or hand off work. [Synthetic evidence and limitations](DUPLEX_BENCH.md#p53d-and-p53e).
+
+**R62 · P5.3f and P5.3g, D9 and D11.** Keep two cheap decoder snapshots but permit one provisional Qwen request per verified utterance. A clause needs terminal punctuation. Skip long holds and likely opening phrases. For a question without a comma, require ten quiet frames, a positive completion decision and the final word in the live partial. These checks only decide whether to spend a speculative request. They never extend the turn. Realtime starts a fresh budget on verified speech so queued silence cannot erase a committed draft. R61’s exact request comparison and ordinary committed path still apply.
+
+A separate local opt-in runs multilingual Whisper Base on a copy of the current verified pause, with at most two attempts on a turn and no playback. Skip a busy CPU decoder or a window outside 0.5 to under 8 seconds. Resumed speech invalidates the result. At finalization use only ready evidence aligned to a neighboring word. Require a matching consonant sequence and a small Filipino vocabulary for each replacement. Keep the original on ambiguity or a missed deadline. This check cannot set the endpoint, rewrite chat history or call a tool. [P5.3f and P5.3g measurements](DUPLEX_BENCH.md#p53f-and-p53g).
 
 ## Freefall
 

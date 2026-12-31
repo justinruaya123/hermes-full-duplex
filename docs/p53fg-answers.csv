@@ -1,0 +1,49 @@
+mode,trial,clip,job,bucket,caption_ms,commit_ms,token_ms,answer_ms,finished_ms,attempts,notice,transcript,answer,draft_ms,validated_ms,synthesis_ms,rendered_ms,discarded,requests,matched,build,run,exact,pair
+native,1,banana,1,warmup,712,820,535,825,1485,2,0,What color is a ripe banana just the color.,Yellow.,335,588,574,815,1,2,0,base,base,1,0
+native,2,week,1,loaded,735,433,535,785,1783,2,0,How many days are in a week?  Answer in two words.,Seven days.,328,597,583,784,1,2,1,base,base,1,1
+native,3,ocean,1,loaded,720,649,400,650,1442,2,0,What is the largest ocean on Earth?  Just its name.,Pacific.,136,448,435,643,1,2,1,base,base,1,0
+native,4,math,1,loaded,714,700,982,1189,1911,2,0,What is seven plus five?  Just the number.,Twelve.,,1044,1029,1187,2,3,1,base,base,1,1
+native,5,sky,1,loaded,724,448,512,1165,7733,2,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",233,705,640,1145,1,2,1,base,base,1,1
+native,6,preference,1,loaded,748,333,391,827,3122,1,0,Please use metric units when we talk.,"Got it, I'll use metric units from now on.",97,525,509,826,0,1,1,base,base,1,1
+native,7,boil,1,loaded,723,600,478,795,2470,2,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,195,548,532,794,1,2,1,base,base,1,1
+native,8,change,1,loaded,729,320,562,966,3280,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,240,646,632,964,0,1,1,base,base,1,1
+native,9,ice,1,loaded,732,424,731,1101,10769,2,0,Why does ice float?  Give two short sentences.,"Water expands when it freezes, making ice about nine percent less dense than liquid water. That lower density means ice displaces more weight than it has, so it floats.",,1035,814,1099,2,3,1,base,base,1,1
+native,10,shorten,1,loaded,717,372,520,860,5036,1,0,Make that shorter.,"Water expands when it freezes, so ice is less dense than liquid water.",200,671,597,859,0,1,1,base,base,1,1
+native,11,season,1,loaded,729,492,540,730,1433,1,0,Which season comes after spring?,Summer.,259,588,573,729,0,1,1,base,base,1,1
+native,12,banana,1,loaded,711,842,619,878,1536,2,0,What color is a ripe banana just the color.,Yellow.,335,667,651,877,1,2,1,base,base,1,1
+realtime,1,banana,1,warmup,723,804,372,805,1490,2,0,What color is a ripe banana just the color.,Yellow.,175,426,411,584,1,2,0,base,base,1,0
+realtime,2,week,2,loaded,712,450,448,680,1712,2,0,How many days are in a week?  Answer in two words.,Seven days.,225,511,496,679,1,2,1,base,base,1,1
+realtime,3,ocean,2,loaded,730,667,940,1140,1956,2,0,What is the largest ocean on Earth?  Just its name.,Pacific.,,994,979,1140,2,3,1,base,base,1,0
+realtime,4,math,2,loaded,722,661,944,1149,1891,2,0,What is seven plus five?  Just the number.,Twelve.,,1004,988,1148,2,3,1,base,base,1,1
+realtime,5,sky,2,loaded,784,476,556,1017,6354,2,0,Why is the sky blue?  Answer in one short sentence.,"Air scatters short blue wavelengths more than longer ones, so we see blue from every direction.",274,727,661,1016,1,2,1,base,base,1,1
+realtime,6,preference,2,loaded,727,327,406,801,2868,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",106,520,505,800,0,1,1,base,base,1,1
+realtime,7,boil,2,loaded,775,609,518,821,2546,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,230,588,573,820,0,1,1,base,base,1,1
+realtime,8,change,2,loaded,764,353,1033,1423,3799,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,179,1117,1102,1422,0,1,1,base,base,1,1
+realtime,9,ice,2,loaded,775,489,451,1486,15257,2,0,Why does ice float?  Give two short sentences.,"Ice is less dense than liquid water because hydrogen bonds form a crystalline structure with more space between molecules when water freezes. That lower density means it displaces more water than its own weight, so it floats.",172,792,644,1485,1,2,1,base,base,1,1
+realtime,10,shorten,2,loaded,726,432,508,845,5167,1,0,Make that shorter.,"Water expands when it freezes, making ice less dense than liquid water.",230,635,576,844,0,1,1,base,base,1,1
+realtime,11,season,2,loaded,722,538,558,750,1463,1,0,Which season comes after spring?,Summer.,282,608,592,749,0,1,1,base,base,1,1
+realtime,12,banana,2,loaded,719,775,487,775,1453,2,0,What color is a ripe banana just the color.,Yellow.,201,545,529,725,1,2,1,base,base,1,1
+native,1,banana,1,warmup,714,735,671,876,1540,1,0,What color is a ripe banana just the color.,Yellow.,317,722,708,874,0,1,0,candidate,next,1,0
+native,2,week,1,loaded,737,429,559,808,1806,1,0,How many days are in a week?  Answer in two words.,Seven days.,330,620,605,806,0,1,1,candidate,next,1,1
+native,3,ocean,1,loaded,715,655,419,657,1445,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,141,472,457,656,0,1,0,candidate,next,1,0
+native,4,math,1,loaded,722,701,982,1212,1911,1,0,What is seven plus five?  Just the number.,Twelve.,,1045,1030,1210,1,2,1,candidate,next,1,1
+native,5,sky,1,loaded,721,381,531,1199,5860,1,0,Why is the sky blue?  Answer in one short sentence.,Air molecules scatter short blue wavelengths of sunlight more than other colors.,243,666,652,1197,0,1,1,candidate,next,1,1
+native,6,preference,1,loaded,732,299,379,793,2797,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",99,492,477,792,0,1,1,candidate,next,1,1
+native,7,boil,1,loaded,720,584,481,782,2450,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,204,550,535,781,0,1,1,candidate,next,1,1
+native,8,change,1,loaded,730,335,523,903,3209,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,241,608,592,902,0,1,1,candidate,next,1,1
+native,9,ice,1,loaded,734,425,741,1793,14619,1,0,Why does ice float?  Give two short sentences.,"Ice is less dense than liquid water because hydrogen bonds form a crystalline structure with more space between molecules when it freezes. That lower density means it displaces more water than it weighs, so it floats.",,1090,943,1772,1,2,1,candidate,next,1,1
+native,10,shorten,1,loaded,724,369,528,883,5067,1,0,Make that shorter.,"Water expands when it freezes, making ice less dense than liquid water.",216,670,605,882,0,1,1,candidate,next,1,1
+native,11,season,1,loaded,726,495,598,804,1504,1,0,Which season comes after spring?,Summer.,317,646,631,803,0,1,1,candidate,next,1,1
+native,12,banana,1,loaded,711,831,617,878,1538,1,0,What color is a ripe banana just the color.,Yellow.,331,672,657,878,0,1,1,candidate,next,1,1
+realtime,1,banana,1,warmup,721,819,1159,1360,2038,1,0,What color is a ripe banana just the color.,Yellow.,196,1212,1197,1360,0,1,0,candidate,next,1,0
+realtime,2,week,1,loaded,711,428,431,666,1691,1,0,How many days are in a week?  Answer in two words.,Seven days.,226,493,478,666,0,1,1,candidate,next,1,1
+realtime,3,ocean,1,transition,779,650,882,1109,1923,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,591,936,921,1109,0,1,0,candidate,next,1,0
+realtime,4,math,2,loaded,722,609,875,1127,1868,0,0,What is seven plus five?  Just the number.,Twelve.,,929,916,1126,0,1,1,candidate,next,1,1
+realtime,5,sky,2,loaded,770,488,465,925,6355,1,0,Why is the sky blue?  Answer in one short sentence.,"Air scatters short blue wavelengths more than long ones, so we see blue light from every direction.",193,645,572,924,0,1,1,candidate,next,1,1
+realtime,6,preference,2,loaded,727,331,378,750,2869,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",96,492,477,749,0,1,1,candidate,next,1,1
+realtime,7,boil,2,loaded,784,611,514,984,4744,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius at standard atmospheric pressure.,240,612,597,984,0,1,1,candidate,next,1,1
+realtime,8,change,2,loaded,726,330,617,1009,3393,0,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,,701,686,1008,0,1,1,candidate,next,1,1
+realtime,9,ice,2,loaded,778,481,513,1357,12607,1,0,Why does ice float?  Give two short sentences.,"Water expands when it freezes because hydrogen bonds form a crystalline structure that takes up more space. That makes ice about nine percent less dense than liquid water, so it floats.",196,810,677,1355,0,1,1,candidate,next,1,1
+realtime,10,shorten,2,loaded,723,430,518,861,5266,1,0,Make that shorter.,"Water expands when it freezes, making ice less dense than liquid water.",229,661,595,860,0,1,1,candidate,next,1,1
+realtime,11,season,2,loaded,772,542,698,903,1640,1,0,Which season comes after spring?,Summer.,368,744,730,902,0,1,1,candidate,next,1,1
+realtime,12,banana,2,loaded,730,773,495,773,1466,1,0,What color is a ripe banana just the color.,Yellow.,212,542,528,726,0,1,1,candidate,next,1,1

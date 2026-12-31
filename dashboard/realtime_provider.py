@@ -88,11 +88,10 @@ class Speech:
 
     async def feed(self, pcm, end, playback):
         if not self.turn:
-            if self.early:
-                self.early.begin()
             await asyncio.to_thread(api.require_enabled)
             request = api.Start(asr=self.asr, require_voice=True, playback=playback,
                                 taglish=not self.remote and os.getenv("DUPLEX_TAGLISH") == "1",
+                                taglish_check=not self.remote and os.getenv("DUPLEX_TAGLISH_CHECK") == "1",
                                 semantic=True, terms=self.terms, phrases=self.phrases,
                                 spelled=self.spelled if not self.remote else [], predictive=self.predictive)
             phones = live.pronunciation.load_english() if self.terms else None
@@ -105,11 +104,16 @@ class Speech:
         turn = api.lookup(self.turn)
         if self.early:
             turn.engine.drafting = True
-        if not turn.engine.started:
+        listening = not turn.engine.started
+        if listening:
             turn.engine.playback = playback
         packet = api.Packet(id=self.turn, sequence=self.seq, audio="", end=end)
         self.seq += 1
         result = await api.feed_packet(packet, pcm)
+        # Auto-commit can leave queued silence ahead of the answer task.
+        # Transfer the draft budget only after the next speaker check.
+        if self.early and listening and turn.engine.started:
+            self.early.begin()
         if self.early and not end:
             result["provisional"] = turn.engine.provisional
         predictor = getattr(turn.engine, "predictor", None)

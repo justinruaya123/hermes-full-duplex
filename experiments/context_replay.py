@@ -66,6 +66,18 @@ TAGLISH = {
     'mix21': 'Do not cancel my order.',
     'mix22': 'Keep the spelling of Yang.',
     'mix23': 'The meeting is at seven.',
+    'mix24': 'Paki-check kung may changes sa branch.',
+    'mix25': 'Ano ang status ng build natin?',
+    'mix26': 'Please send the link sa akin.',
+    'mix27': 'Ilang tasks ang pending today?',
+    'mix28': 'Hindi pa ready ang report.',
+    'mix29': 'Anong update sa meeting bukas?',
+    'mix30': 'Pwede ba natin i-review the draft later?',
+    'mix31': 'Can you explain bakit delayed ang order?',
+    'mix32': 'Keep the word young in the title.',
+    'mix33': 'Do not send my report to anyone.',
+    'mix34': 'Please tell me about Hong Kong.',
+    'mix35': 'The total is thirty five dollars.',
 }
 
 

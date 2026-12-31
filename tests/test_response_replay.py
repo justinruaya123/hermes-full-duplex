@@ -73,3 +73,17 @@ class ResponseReplayTests(unittest.TestCase):
         rows[5]['ms'] = 2049
         with self.assertRaises(ValueError):
             response_rows(rows, bounds)
+
+    def test_reused_draft_counts_as_the_answer_and_misses_cost_one_more(self):
+        for attempts, reused, total in [(0, False, 1), (1, True, 1), (1, False, 2), (2, True, 2)]:
+            kinds = ['trial', 'partial'] + ['draft_attempt'] * attempts
+            if reused:
+                kinds.append('draft')
+            kinds.extend(['final', 'token', 'audio', 'finished'])
+            rows = [dict(event=k, ms=i*100, label='week', job=1, mode='native',
+                         trial=1, worker='RUNNING', value='Seven days.')
+                    for i, k in enumerate(kinds)]
+            rows.append(dict(event='result', job=1, calls=1, chars=100))
+            result, = response_rows(rows, {'week': (0, 150)})
+            self.assertEqual(result['requests'], total)
+            self.assertEqual(result['discarded'], total - 1)

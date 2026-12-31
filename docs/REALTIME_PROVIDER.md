@@ -67,9 +67,10 @@ The optional [GPU recognizer](TITAN_ASR.md) is selected before server startup wi
 Set these independently **before starting the server**. Both default to off. They leave the Realtime wire format unchanged.
 
 - `DUPLEX_TAGLISH=1` enables limited Taglish spelling help on the Mac. The underlying recognizer remains English.
-- `DUPLEX_EARLY_REPLY=1` allows automatic turns to send provisional text and recent conversation to the configured Qwen provider during pauses. This can add up to two billable requests per turn. Private drafts never issue tool calls. Speech waits for a verified final request with matching content and context. Manual commits use the ordinary reply path.
+- `DUPLEX_TAGLISH_CHECK=1` together with `DUPLEX_TAGLISH=1` adds a local pronunciation check on short, verified pauses with Nemotron. This requires faster-whisper and the cached multilingual `Systran/faster-whisper-base` model. Finalization never waits for a second decode.
+- `DUPLEX_EARLY_REPLY=1` allows automatic turns to send provisional text and recent conversation to the configured Qwen provider during pauses. This can add one extra billable request per turn. Private drafts never issue tool calls. Speech waits for a verified final request with matching content and context. Manual commits use the ordinary reply path.
 
-In Hermes Desktop use **Full Duplex → Help with Taglish spelling** or **Prepare answers during pauses** with local Nemotron. Early replies also require Voice ID, semantic turns, Qwen and Kokoro Heart. The [benchmarks](DUPLEX_BENCH.md#p53d-and-p53e) measure usable audio with the speaker muted.
+In Hermes Desktop use **Full Duplex → Help with Taglish spelling** or **Prepare answers during pauses** with local Nemotron. Early replies also require Voice ID, semantic turns, Qwen and Kokoro Heart. The [benchmarks](DUPLEX_BENCH.md#p53f-and-p53g) measure usable audio with the speaker muted.
 
 ## Project vocabulary and listening cues
 

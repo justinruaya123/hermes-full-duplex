@@ -964,6 +964,40 @@ DUPLEX_EARLY_REPLY=0 "$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --w
   --asr nemotron --series --cases banana mix{16..23} pause{12..15} > extra.jsonl
 ```
 
+### P5.3f and P5.3g
+
+**Qwen use.** The first pass cut 43 talker requests to 26 across 24 answers, including warmups and worker transitions. Discarded drafts fell from 19 to 2. Desktop reused 10 of 12 drafts and answered twice from the committed request. Realtime reused all 10 drafts and answered two more turns directly. Counts are application requests inferred from draft starts and the trace of the delivered answer. Provider retries and billing are outside the trace. [Per-turn records](p53fg-answers.csv) include the response text and the [job receipts](p53fg-jobs.csv) identify the workload by run and job.
+
+**First answer audio.** Same Mac and [measurement clocks as P5.3e](#p53d-and-p53e). These are milliseconds to the first validated answer audio at the muted Desktop callback or the Realtime client. Captions start at speech onset. Other clocks start at the last active 10 ms input frame. Acknowledgments do not count. The median target held on both clients. Six of the twenty matched answers took at least one second.
+
+| Client and build | Median caption | Median commit | Median first answer | Under 1 s | Slowest answer | Qwen requests |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop 8fa3471 | 726.5 | 440.5 | 869 | 7/10 | 1,189 | 18 |
+| Desktop revised | 725 | 427 | 880.5 | 7/10 | 1,793 | 12 |
+| Realtime 8fa3471 | 726.5 | 482.5 | 833 | 6/10 | 1,486 | 16 |
+| Realtime revised | 728.5 | 484.5 | 914 | 7/10 | 1,357 | 10 |
+
+Use only the ten prompts per client under continuous load on all four paths. Omit the banana warmup and the ocean question that crossed a worker boundary. All 20 matched transcripts per build were exact after normalization. The median cost in this sample was 11.5 ms on Desktop and 81 ms on Realtime. Two Desktop drafts lost reuse after the chat capitalized “Seven” and “Two.” Keep exact context matching. The longest Desktop answer spent 829 ms rendering its first phrase. Its explanation of ice also misstated the weight of displaced water. Transcript accuracy and answer quality need separate checks.
+
+**[Final repeat](p53fg-recheck.csv).** After tightening the partial-word match, short-name protections and last-packet checks, the same 24 turns again used 26 requests with two discards. All 24 transcripts were exact. This time the week question crossed a worker boundary. Across ten matched prompts, first answer audio took 896.5 ms median on Desktop and 873 ms in Realtime. Six of ten answers per client arrived in under a second. Maximums were 1,563 and 1,487 ms.
+
+Nine prompts stayed loaded on both clients in **all three runs**. On that fixed set, Desktop medians were 878 ms at baseline, 883 ms revised and 944 ms on repeat. Realtime medians were 845, 925 and 816 ms. Request counts for the same 18 answers were 30, 20 and 20. The strongest evidence here is reduced extra work. Provider and synthesis variability remain visible even with identical inputs.
+
+**Local Taglish.** Keep English Nemotron INT8 as the recognizer. In an exploratory warm decode of the first 24 synthetic clips, CPU Whisper Base with a short input window took 90.5 ms median. The standard padded CPU path took 379 ms and a six-second MLX Whisper Turbo experiment took 233 ms. The decoders used different settings. These are stand-alone compute times. Only the short CPU path entered the opt-in pause experiment. It never delays commitment to await a transcript.
+
+**Recognition.** Each client heard 24 mixed clips and 12 English controls per build. Twenty-two mixed clips per client stayed under continuous load in both revisions. Two per client crossed worker boundaries on one of the builds. The [full transcript comparison](p53fg-taglish.csv) retains those rows. The table uses only continuously loaded pairs.
+
+| Client | Exact mixed | Word edits | Median first caption (ms) | Median commit (ms) | Exact English controls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 4 → 7 of 22 | 52 → 47 | 728.5 → 728 | 451.5 → 414 | 12 → 12 of 12 |
+| Realtime | 4 → 7 of 22 | 55 → 52 | 749 → 741.5 | 449.5 → 458.5 | 12 → 12 of 12 |
+
+Across all 24 mixed prompts, both clients rose from 4 to 7 exact transcripts. None of the eight new mixed clips was exact on either version. No scored prompt gained word errors. “Ano ang … ng …” and “sa akin” benefited from spelling rules. Of 73 ready pause checks including warmups and empty hypotheses, two changed words, both on Desktop. One repaired “Salem ot” to “salamat.” Another recovered “natin” but left “say” where “sa” belonged. Realtime already recognized those words and gained from spelling alone. The later short-name and literal protections produced identical results when reapplied to the captured hypotheses. These results support keeping the audio check optional. This single synthetic English voice cannot establish how native speakers will sound, and negated mixed commands still have errors.
+
+**Holding the floor.** Both revised paths kept the continuation through 320–720 ms gaps in all [32 pause trials](p53fg-pauses.csv). Thirty endings were exact. Both clients turned “kasi” into “Kashi” and “the meeting starts soon” into “the meeting start soon.” Only 21 complete transcripts were exact. One Realtime trial crossed a job boundary. Across all 16 clips per client, the median wait from speech end to final text was 1,287 ms on Desktop and 1,113.5 ms in Realtime. The longest wait was 1,454 ms. These intentionally hesitant turns test cutoffs, separate from the short answer schedule.
+
+**Reproduction.** Follow [the P5.3e commands](#p53d-and-p53e) for synthetic Samantha PCM, synthetic Voice ID, local Nemotron INT8, Smart Turn, Qwen4-35B-A3B and Kokoro Heart. Use the same generated PCM on both revisions, copying only the new case definitions into the old replay driver. Leave Taglish spelling and early replies enabled on both builds for answers. Add `DUPLEX_TAGLISH_CHECK=1` on the candidate only, including holds. Use a single mixed-language series with `DUPLEX_EARLY_REPLY=0` and `--cases banana mix{0..35}` on each build. Run holds on the revised build with `--cases banana pause{0..15}`. Each load replay starts real tool-free GPT-6.2 Sol children through the Hermes lifecycle service. No operator voiceprint, microphone, speaker playback, Freefall or remote ASR participates.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

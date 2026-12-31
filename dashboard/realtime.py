@@ -165,11 +165,11 @@ class EarlyReply:
 
     def __init__(self):
         self.task = self.question = self.final = self.claimed = None
-        self.attempts = 0
+        self.attempted = False
 
     def begin(self):
         self.discard()
-        self.attempts = 0
+        self.attempted = False
 
     def discard(self):
         # A request already sent may still finish. Do not kill a shared Heart
@@ -187,13 +187,25 @@ class EarlyReply:
         if not packet.get("verified") or not text:
             self.discard()
             return
-        if (self.question or self.attempts >= 2 or (self.task and not self.task.done())
+        if (self.question or self.attempted or (self.task and not self.task.done())
                 or len(text.split()) < 3 or len(text) > 4000
                 or "qwen" not in settings["model"].lower()):
             return
+        # The decoder can flush a complete-looking question in the gap
+        # before a qualifier. Delay only the speculative request. The normal
+        # commit path never waits for another packet or a timer.
+        if not text.endswith((".", "?", "!")) or (packet.get("target") or 0) >= 24:
+            return
+        if text.endswith("?") and "," not in text:
+            partial = (packet.get("partial") or "").rstrip(".?! ").split()
+            if (not packet.get("complete") or packet.get("quiet", 0) < 10
+                    or partial[-1:] != text[:-1].split()[-1:]):
+                return
+        elif re.match(r"(?i)^(at|in|on|before|after|during|if|when|while)\b", text) and "," not in text:
+            return
         self.question = api.Question(native=True, provider=settings["provider"], model=settings["model"],
                                      messages=[*settings["messages"][-6:], dict(role="user", content=text)])
-        self.attempts += 1
+        self.attempted = True
         question = self.question
         self.task = asyncio.create_task(phrase_reply(
             question, voice, resolve, private=lambda: self.question is question or self.claimed is question))

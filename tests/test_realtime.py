@@ -283,9 +283,9 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
         stream = AsyncMock()
         stream.reference = [1]
         stream.started = True
-        stream.pause = {"quiet": 4, "complete": None}
+        stream.pause = {"quiet": 10, "complete": True}
         stream.provisional = "Is it Friday?"
-        stream.feed.side_effect = ["Is it", "Is it Friday?"]
+        stream.feed.side_effect = ["Is it Friday", "Is it Friday?"]
         settings = dict(provider="example", model="Qwen", messages=[])
         with patch.object(api, 'Nemotron', return_value=stream), \
                 patch.object(realtime, 'ready', return_value={'heart': True}), \
@@ -297,7 +297,7 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             turn = result['data']['id']
             await ws.send(struct.pack('!IIB', 2, 0, 0) + bytes(1024))
             partial = json.loads(await ws.recv())
-            self.assertEqual(partial['data']['partial'], 'Is it')
+            self.assertEqual(partial['data']['partial'], 'Is it Friday')
             self.assertNotIn('provisional', partial['data'])
             reply.assert_awaited_once()
             await ws.send(struct.pack('!IIB', 3, 1, 1) + bytes(1024))

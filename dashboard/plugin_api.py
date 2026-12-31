@@ -172,21 +172,22 @@ class Whisper(Hermes):
         if not self.folder:
             raise HTTPException(409, "The local Whisper base model is unavailable.")
 
-    def decode(self, data):
-        import numpy as np
+    @classmethod
+    def local_model(cls, folder):
         from faster_whisper import WhisperModel
 
+        if cls.model is None:
+            cls.model = WhisperModel(str(folder), device="cpu", cpu_threads=3,
+                                     compute_type="int8", local_files_only=True)
+        return cls.model
+
+    def decode(self, data):
+        import numpy as np
+
         with self.lock:
-            if Whisper.model is None:
-                Whisper.model = WhisperModel(
-                    str(self.folder),
-                    device="cpu",
-                    cpu_threads=3,
-                    compute_type="int8",
-                    local_files_only=True,
-                )
+            model = self.local_model(self.folder)
             samples = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768
-            segments, _ = Whisper.model.transcribe(
+            segments, _ = model.transcribe(
                 samples, language="en", beam_size=1, condition_on_previous_text=False
             )
             return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.75)
@@ -908,6 +909,80 @@ def bias_packet(names):
     return json.dumps([boundary, paths], separators=(",", ":")).encode()
 
 
+def low_energy(data):
+    """Schedule private work only. Voice ID and Smart Turn still own the turn."""
+    import numpy as np
+
+    samples = np.frombuffer(data, dtype="<i2").astype(np.float32)
+    return len(samples) > 0 and np.mean(samples ** 2) <= 160 ** 2
+
+
+class TaglishCheck:
+    """Best-effort local evidence for one verified pause. Never await it at commit."""
+
+    def __init__(self, folder, terms):
+        self.folder, self.terms = folder, terms
+        self.task = None
+        self.attempts = 0
+
+    @classmethod
+    async def open(cls, terms):
+        folder = await asyncio.to_thread(cached_model)
+        if not folder:
+            raise HTTPException(409, "Taglish audio checks require local multilingual Whisper Base.")
+        return cls(folder, terms)
+
+    def recognize(self, data):
+        # Do not queue behind another decoder. The bounded short window
+        # avoids Whisper's normal padding to a 30-second segment.
+        if not Whisper.lock.acquire(blocking=False):
+            return ""
+        try:
+            import numpy as np
+            from faster_whisper.tokenizer import Tokenizer
+
+            model = Whisper.local_model(self.folder)
+            tokenizer = Tokenizer(model.hf_tokenizer, True, task="transcribe", language="tl")
+            prompt = model.get_prompt(tokenizer, [], without_timestamps=True)
+            samples = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768
+            features = model.feature_extractor(samples, padding=8000)
+            result = model.model.generate(model.encode(features), [prompt], beam_size=1,
+                                          max_length=len(prompt)+40, return_scores=True)[0]
+            tokens = result.sequences_ids[0]
+            if len(tokens) >= 40 or result.scores[0] < -0.85:
+                return ""
+            return tokenizer.decode(tokens)
+        finally:
+            Whisper.lock.release()
+
+    def reset(self):
+        if self.task:
+            self.task.cancel()
+            self.task = None
+
+    def update(self, detector, data):
+        if not detector.quiet or detector.resuming or not low_energy(data[-2048:]):
+            self.reset()
+        elif self.task is None and self.attempts < 2 and 16000 <= len(detector.audio) < 256000:
+            self.attempts += 1
+            self.task = asyncio.create_task(asyncio.to_thread(self.recognize, bytes(detector.audio)))
+            self.task.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+
+    def apply(self, text, data):
+        if not self.task or not self.task.done() or self.task.cancelled():
+            return text
+        # Final packets bypass Smart Turn and may contain a continuation.
+        if any(not low_energy(data[i:i+1024]) for i in range(0, len(data), 1024)):
+            return text
+        if __package__:
+            from .pronunciation import confirm_taglish
+        else:
+            from pronunciation import confirm_taglish
+        if self.task.exception():
+            raise HTTPException(503, "Local Taglish audio check failed.")
+        return confirm_taglish(text, self.task.result(), self.terms)
+
+
 class Nemotron:
     """Reuse model weights only after finalization or an acknowledged stream reset."""
 
@@ -928,6 +1003,7 @@ class Nemotron:
         self.playback = False
         self.short_stop = None
         self.taglish = False
+        self.check = None
         self.drafting = False
         self.provisional = None
         self.snapshots = 0
@@ -1034,21 +1110,20 @@ class Nemotron:
                     and text and self.pause.get("complete") is not None):
                 self.pause["target"] = await asyncio.to_thread(self.detector.deadline, text)
                 self.pause["complete"] = self.detector.complete
+            if self.check and self.reference and not self.playback:
+                self.check.update(self.detector, data)
             if self.drafting and self.reference and not self.playback:
                 await self.snapshot(data, text)
             if self.predictor:
                 self.predictor.read(self.pause)
             return text
-        return await self.decode(data, end)
+        result = await self.decode(data, end)
+        return self.check.apply(result, data) if self.check and end else result
 
     async def snapshot(self, data, text):
         # Energy can schedule private work only. Never alter the VAD, the
         # caption, the endpoint or the real decoder's next packet.
-        import numpy as np
-
-        tail = np.frombuffer(data[-2048:], dtype="<i2").astype(np.float32)
-        if (not self.pause["quiet"] or self.detector.resuming
-                or not len(tail) or np.mean(tail ** 2) > 160 ** 2):
+        if not self.pause["quiet"] or self.detector.resuming or not low_energy(data[-2048:]):
             self.provisional = None
         elif self.provisional is None and self.snapshots < 2 and len(text.split()) >= 2:
             self.snapshots += 1
@@ -1059,6 +1134,8 @@ class Nemotron:
             self.can_reset = True
 
     async def close(self):
+        if self.check:
+            self.check.reset()
         self.predictor = None
         self.detector = None
         self.pending.clear()
@@ -1251,6 +1328,7 @@ class Start(BaseModel):
     semantic: bool = False
     predictive: bool = False
     taglish: bool = False
+    taglish_check: bool = False
     asr: Literal["hermes", "deepgram", "parakeet", "whisper", "nemotron",
                  "titan-nemotron", "titan-unified", "titan-eou", "titan-whisper"]
     terms: list[str] = Field(default_factory=list, max_length=12)
@@ -1326,6 +1404,10 @@ async def start_turn(request, cloud=None, remote=None):
             turn.engine.hints = titan_hints(request)
         if request.asr == "nemotron":
             turn.engine.taglish = request.taglish
+            if request.taglish_check:
+                if not request.taglish or not request.semantic or not turn.engine.reference:
+                    raise HTTPException(409, "Use Taglish spelling, semantic turns and Voice ID for audio checks.")
+                turn.engine.check = await TaglishCheck.open(request.terms + request.phrases)
             pairs = acoustic_phrases(request.terms, request.phrases)
             names = acoustic_names(request.terms, request.spelled) + pairs
             if names:

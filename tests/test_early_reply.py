@@ -9,7 +9,7 @@ class DraftTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.draft = live.EarlyReply()
         self.voice = live.HeartVoice()
-        self.pause = dict(verified=True, provisional="How many days?")
+        self.pause = dict(verified=True, provisional="How many days?", quiet=11, complete=True, partial="How many days")
         self.prefs = dict(model="Qwen", provider="test", messages=[])
 
     def offer(self, **changes):
@@ -91,17 +91,41 @@ class DraftTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.draft.answer(self.question(), self.voice, None), {'text': 'Confirmed'})
             self.assertEqual(run.await_count, 2)
 
-    async def test_two_attempt_budget_resets_only_on_new_turn(self):
+    async def test_wait_for_a_possible_qualification_without_delaying_commit(self):
+        with patch.object(live, 'phrase_reply', new_callable=AsyncMock) as run:
+            for n in (3, 6, 9):
+                self.offer(quiet=n)
+            self.offer(quiet=10, partial='How many da')
+            self.offer(quiet=11, partial='How many weekdays')
+            self.offer(quiet=12, complete=False)
+            self.offer(provisional='At the office.', quiet=5)
+            self.offer(provisional='Actually say that in Fahren', quiet=3)
+            await asyncio.sleep(0)
+            run.assert_not_called()
+            self.offer(provisional='How many days? Just the number.', quiet=3)
+            await asyncio.sleep(0)
+            run.assert_awaited_once()
+            self.assertTrue(run.call_args.args[0].messages[-1].content.endswith('number.'))
+
+    async def test_short_pause_never_blocks_normal_reply(self):
+        with patch.object(live, 'phrase_reply', new_callable=AsyncMock) as run:
+            self.offer(quiet=4)
+            self.draft.commit('How many days?')
+            await self.draft.answer(self.question(), self.voice, None)
+            run.assert_awaited_once()
+            self.assertNotIn('private', run.call_args.kwargs)
+
+    async def test_single_attempt_budget_resets_only_on_new_turn(self):
         with patch.object(live, 'phrase_reply', new_callable=AsyncMock) as run:
             for _ in range(4):
                 self.offer()
                 await asyncio.sleep(0)
                 self.offer(provisional=None)
-            self.assertEqual(run.await_count, 2)
+            self.assertEqual(run.await_count, 1)
             self.draft.begin()
             self.offer()
             await asyncio.sleep(0)
-            self.assertEqual(run.await_count, 3)
+            self.assertEqual(run.await_count, 2)
 
 
 class TaglishTests(unittest.TestCase):
@@ -180,3 +204,29 @@ class MixedPauseTests(unittest.TestCase):
                          'Can you check Kong?', 'Show me Yang']:
             self.assertGreaterEqual(detector.deadline(fragment), 21, fragment)
         self.assertEqual(detector.deadline('I need to finish this today'), 10)
+
+
+class RealtimeDraftTests(unittest.IsolatedAsyncioTestCase):
+    async def test_silence_after_auto_commit_does_not_discard_answer(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from dashboard.realtime_provider import Speech
+
+        engine = Speech("test", "qwen")
+        engine.early = Mock()
+        turn = SimpleNamespace(engine=SimpleNamespace(started=False, provisional=None))
+        with patch.object(api, "require_enabled"), \
+                patch.object(api, "start_turn", AsyncMock(return_value={"id": "t"})), \
+                patch.object(api, "lookup", return_value=turn), \
+                patch.object(api, "feed_packet", AsyncMock(return_value={})):
+            await engine.feed(bytes(5120), False, True)
+            engine.early.begin.assert_not_called()
+
+            async def verified(*args):
+                turn.engine.started = True
+                return {"verified": True}
+
+            with patch.object(api, "feed_packet", verified):
+                await engine.feed(bytes(5120), False, False)
+                await engine.feed(bytes(5120), False, False)
+                engine.early.begin.assert_called_once()

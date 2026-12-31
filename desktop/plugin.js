@@ -948,7 +948,7 @@ class Voice {
             this.desk && this.live && !turn.preview && !this.idle && !this.player && !this.interrupted &&
             !this.desk.context(this.owner) && !this.pendingNotice()
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
-            ...(this.prefs.asr==='nemotron' && this.prefs.taglish ? {taglish:true} : {}),
+            ...(this.prefs.asr==='nemotron' && this.prefs.taglish ? {taglish:true,taglish_check:this.prefs.taglishCheck===true} : {}),
             ...(early ? {early:{provider:this.prefs.provider,model:this.prefs.model,messages:this.history.slice(-6)}} : {}),
             ...(this.prefs.asr==='deepgram' ? {scope:this.owner.key} : {}),
             ...((this.prefs.asr==='nemotron' || titanModels.has(this.prefs.asr)) && terms.length && this.phrases ? {phrases:this.phrases} : {}),
@@ -1812,6 +1812,9 @@ function Settings({ctx, app}) {
     prefs.asr==='nemotron' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.taglish===true,onChange:e=>save('taglish',e.target.checked)}),
       ' Help with Taglish spelling · experimental, English speech model'),
+    prefs.asr==='nemotron' && prefs.taglish && h('label',null,h('input',{type:'checkbox',
+      checked:prefs.taglishCheck===true,onChange:e=>save('taglishCheck',e.target.checked)}),
+      ' Check Taglish pronunciation with local Whisper Base during pauses'),
     prefs.asr==='nemotron' && prefs.voice==='heart' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.earlyReply===true,onChange:e=>save('earlyReply',e.target.checked)}),
       ' Prepare answers during pauses · sends provisional speech text to Qwen and may cost extra'),

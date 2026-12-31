@@ -1,0 +1,25 @@
+mode,trial,clip,job,bucket,caption_ms,commit_ms,token_ms,answer_ms,finished_ms,attempts,notice,transcript,answer,draft_ms,validated_ms,synthesis_ms,rendered_ms,discarded,requests,matched,exact
+native,1,banana,1,warmup,716,732,854,1064,1726,1,0,What color is a ripe banana just the color.,Yellow.,469,906,891,1062,0,1,0,1
+native,2,week,1,loaded,738,432,538,779,1783,1,0,How many days are in a week?  Answer in two words.,Seven days.,333,600,585,778,0,1,0,1
+native,3,ocean,1,loaded,726,650,414,652,1441,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,140,469,454,652,0,1,1,1
+native,4,math,1,loaded,717,697,986,1211,1912,1,0,What is seven plus five?  Just the number.,Twelve.,,1048,1032,1210,1,2,1,1
+native,5,sky,1,loaded,730,380,507,1132,7695,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",228,693,628,1113,0,1,1,1
+native,6,preference,1,loaded,730,299,384,794,2792,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",99,498,484,792,0,1,1,1
+native,7,boil,1,loaded,729,589,466,774,2447,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,194,535,520,774,0,1,1,1
+native,8,change,1,loaded,738,295,536,944,3250,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,233,620,605,942,0,1,1,1
+native,9,ice,1,loaded,727,431,753,1563,12265,1,0,Why does ice float?  Give two short sentences.,"Ice is less dense than liquid water because its crystal structure spaces the molecules further apart. That lower density means it displaces more water than it weighs, so it floats.",,1061,912,1560,1,2,1,1
+native,10,shorten,1,loaded,723,369,506,1203,6355,1,0,Make that shorter.,Ice is less dense than water because its crystal structure spreads molecules apart.,222,649,635,1201,0,1,1,1
+native,11,season,1,loaded,735,492,603,799,1504,1,0,Which season comes after spring?,Summer.,319,651,636,798,0,1,1,1
+native,12,banana,1,loaded,713,815,620,849,1517,1,0,What color is a ripe banana just the color.,Yellow.,329,667,653,849,0,1,1,1
+realtime,1,banana,1,warmup,726,804,1127,1338,2030,1,0,What color is a ripe banana just the color.,Yellow.,185,1176,1164,1337,0,1,0,1
+realtime,2,week,1,transition,717,420,459,681,1736,1,0,How many days are in a week?  Answer in two words.,Seven days.,232,514,500,680,0,1,0,1
+realtime,3,ocean,2,loaded,777,638,908,1151,1981,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,592,962,947,1150,0,1,1,1
+realtime,4,math,2,loaded,721,606,895,1129,1887,0,0,What is seven plus five?  Just the number.,Twelve.,,956,942,1129,0,1,1,1
+realtime,5,sky,2,loaded,767,491,472,930,6458,1,0,Why is the sky blue?  Answer in one short sentence.,"Air scatters short blue wavelengths more than long ones, so we see blue light from every direction.",183,651,577,929,0,1,1,1
+realtime,6,preference,2,loaded,729,329,390,777,2884,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",109,504,489,776,0,1,1,1
+realtime,7,boil,2,loaded,779,611,525,816,2573,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,246,595,580,815,0,1,1,1
+realtime,8,change,2,loaded,727,332,624,1002,3426,0,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,,708,693,1001,0,1,1,1
+realtime,9,ice,2,loaded,781,496,468,1487,15620,1,0,Why does ice float?  Give two short sentences.,"Ice is less dense than liquid water because hydrogen bonds form a crystalline structure with more space between molecules when water freezes. That lower density means it displaces more water than its own weight, so it floats.",183,809,662,1484,0,1,1,1
+realtime,10,shorten,2,loaded,721,431,445,793,5191,1,0,Make that shorter.,"Water expands when it freezes, making ice less dense than liquid water.",230,588,521,793,0,1,1,1
+realtime,11,season,2,loaded,726,530,535,723,1457,1,0,Which season comes after spring?,Summer.,327,582,567,722,0,1,1,1
+realtime,12,banana,2,loaded,722,770,419,771,1466,1,0,What color is a ripe banana just the color.,Yellow.,217,467,451,619,0,1,1,1
