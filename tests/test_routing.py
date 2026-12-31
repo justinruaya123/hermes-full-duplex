@@ -137,6 +137,8 @@ class Routing(unittest.TestCase):
         self.assertIn("preference", prompt)
         self.assertIn("waiting", prompt)
         self.assertIn("fewer words", prompt)
+        self.assertIn("units", prompt)
+        self.assertIn("qualifications", prompt)
         self.assertIn("tone", prompt)
         self.assertIn("clarification", prompt)
         self.assertNotIn("I’ll use metric.", prompt)

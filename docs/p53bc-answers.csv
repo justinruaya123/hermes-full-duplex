@@ -1,0 +1,49 @@
+build,run,mode,trial,clip,job,bucket,caption_ms,commit_ms,token_ms,answer_ms,finished_ms,notice,transcript,answer,validated_ms,synthesis_ms,rendered_ms,matched,exact,pair
+base,base,native,1,banana,1,warmup,714,736,1100,1309,1973,0,What color is a ripe banana just the color.,Yellow.,1149,1135,1307,0,1,0
+base,base,native,2,week,1,loaded,737,454,670,946,1944,0,How many days are in a week?  Answer in two words.,Seven days.,733,717,945,1,1,1
+base,base,native,3,ocean,1,loaded,724,772,1033,1281,2078,0,What is the largest ocean on Earth?  Just its name.,Pacific.,1087,1072,1281,1,1,1
+base,base,native,4,math,1,loaded,717,714,934,1151,1871,0,What is seven plus five?  Just the number.,Twelve.,995,980,1151,1,1,1
+base,base,native,5,sky,1,loaded,725,466,746,1413,7514,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than other colors, so we see blue overhead.",919,867,1393,1,1,1
+base,base,native,6,preference,1,loaded,735,332,609,1056,3351,0,Please use metric units when we talk.,"Got it, I'll use metric units from now on.",736,721,1054,1,1,1
+base,base,native,7,boil,1,loaded,724,579,888,1451,4847,0,"At sea level, what temperature does water boil at?",Water boils at 100 degrees Celsius at sea level.,1025,1009,1443,1,1,1
+base,base,native,8,change,1,loaded,729,286,561,1152,4967,0,Actually say that in Fahrenheit.,Water boils at 212 degrees Fahrenheit at sea level.,697,681,1151,1,1,1
+base,base,native,9,ice,1,loaded,726,449,727,1179,12390,0,Why does ice float?  Give two short sentences.,"Ice floats because water expands when it freezes, making ice about 9% less dense than liquid water. That lower density means it displaces more weight than it has, so it stays on top.",1045,823,1178,1,1,1
+base,base,native,10,shorten,1,loaded,730,453,733,1381,5733,0,Make that shorter.,"Water expands when it freezes, so ice is less dense than liquid water.",886,873,1379,1,1,1
+base,base,native,11,season,1,loaded,720,508,801,1119,2740,0,Which season comes after spring?,Summer comes after spring.,882,867,1118,1,1,1
+base,base,native,12,banana,1,loaded,711,775,1056,1279,1948,0,What color is a ripe banana just the color.,Yellow.,1104,1089,1278,0,1,0
+base,base,realtime,1,banana,2,warmup,724,818,1544,1759,2439,0,What color is a ripe banana just the color.,Yellow.,1590,1574,1758,0,1,0
+base,base,realtime,2,week,2,loaded,715,448,644,896,1926,0,How many days are in a week?  Answer in two words.,Seven days.,709,692,896,1,1,1
+base,base,realtime,3,ocean,2,loaded,741,646,871,1093,1901,0,What is the largest ocean on Earth?  Just its name.,Pacific.,919,904,1093,1,1,1
+base,base,realtime,4,math,2,loaded,721,1376,1590,1816,2550,0,What is seven plus five?  Just the number.,Twelve.,1655,1639,1815,1,1,1
+base,base,realtime,5,sky,2,loaded,726,453,680,1211,4888,0,Why is the sky blue?  Answer in one short sentence.,Because air scatters short blue wavelengths more than other colors.,814,798,1210,1,1,1
+base,base,realtime,6,preference,2,loaded,728,332,612,1029,3096,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",740,724,1028,1,1,1
+base,base,realtime,7,boil,2,loaded,787,613,887,1207,2932,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,959,943,1206,1,1,1
+base,base,realtime,8,change,2,loaded,728,333,797,1165,3544,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,880,865,1164,1,1,1
+base,base,realtime,9,ice,2,loaded,768,489,809,1959,15221,0,Why does ice float?  Give two short sentences.,"Ice is less dense than liquid water because hydrogen bonds form a crystalline structure with more space between molecules when it freezes. That lower density means it displaces more water than it weighs, so it floats.",1142,1011,1953,1,1,1
+base,base,realtime,10,shorten,2,loaded,721,447,737,1378,5760,0,Make that shorter.,"Water expands when it freezes, making ice less dense than liquid water.",880,865,1377,1,1,1
+base,base,realtime,11,season,2,loaded,727,556,846,1057,1773,0,Which season comes after spring?,Summer.,893,878,1057,1,1,1
+base,base,realtime,12,banana,2,transition,721,760,1028,1235,1912,0,What color is a ripe banana just the color.,Yellow.,1086,1070,1234,0,1,0
+candidate,next,native,1,banana,1,warmup,715,739,1093,1302,1965,0,What color is a ripe banana just the color.,Yellow.,1143,1128,1300,0,1,0
+candidate,next,native,2,week,1,loaded,740,453,680,939,1946,0,How many days are in a week?  Answer in two words.,Seven days.,743,727,938,1,1,1
+candidate,next,native,3,ocean,1,loaded,732,618,828,1049,1842,0,What is the largest ocean on Earth?  Just its name.,Pacific.,883,868,1049,1,1,1
+candidate,next,native,4,math,1,loaded,718,699,1032,1258,1976,0,What is seven plus five?  Just the number.,Twelve.,1096,1079,1257,1,1,1
+candidate,next,native,5,sky,1,loaded,728,460,751,1393,7958,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",943,877,1373,1,1,1
+candidate,next,native,6,preference,1,loaded,733,332,662,1066,3064,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",783,768,1065,1,1,1
+candidate,next,native,7,boil,1,loaded,739,572,900,1225,2899,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,970,955,1223,1,1,1
+candidate,next,native,8,change,1,loaded,733,289,577,985,3292,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,670,653,984,1,1,1
+candidate,next,native,9,ice,1,loaded,721,459,788,1441,10244,0,Why does ice float?  Give two short sentences.,"Ice is less dense than liquid water because water expands when it freezes. That lower density means it displaces more weight than itself, so it floats.",1040,908,1438,1,1,1
+candidate,next,native,10,shorten,1,loaded,728,447,734,1108,5296,0,Make that shorter.,"Water expands when it freezes, making ice less dense than liquid water.",881,818,1107,1,1,1
+candidate,next,native,11,season,1,loaded,725,517,849,1148,2782,0,Which season comes after spring?,Summer comes after spring.,925,910,1148,1,1,1
+candidate,next,native,12,banana,1,loaded,715,772,1071,1121,1780,0,What color is a ripe banana just the color.,Yellow.,1119,1103,1103,1,1,0
+candidate,next,realtime,1,banana,1,warmup,721,825,1746,1948,2639,0,What color is a ripe banana just the color.,Yellow.,1800,1784,1947,0,1,0
+candidate,next,realtime,2,week,2,loaded,713,451,666,918,1967,0,How many days are in a week?  Answer in two words.,Seven days.,727,713,917,1,1,1
+candidate,next,realtime,3,ocean,2,loaded,736,660,899,1122,1953,0,What is the largest ocean on Earth?  Just its name.,Pacific.,951,936,1122,1,1,1
+candidate,next,realtime,4,math,2,loaded,723,596,870,1088,1844,0,What is seven plus five?  Just the number.,Twelve.,924,911,1087,1,1,1
+candidate,next,realtime,5,sky,2,loaded,768,494,805,1446,8345,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",994,932,1445,1,1,1
+candidate,next,realtime,6,preference,2,loaded,731,329,616,1001,3105,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",737,723,1000,1,1,1
+candidate,next,realtime,7,boil,2,loaded,795,622,913,1439,5007,0,"At sea level, what temperature does water boil at?",Water boils at 100 degrees Celsius at sea level.,1040,1025,1438,1,1,1
+candidate,next,realtime,8,change,2,loaded,731,334,927,1505,5527,0,Actually say that in Fahrenheit.,Water boils at 212 degrees Fahrenheit at sea level.,1054,1039,1504,1,1,1
+candidate,next,realtime,9,ice,2,loaded,788,498,785,1237,12897,0,Why does ice float?  Give two short sentences.,"Ice floats because water expands when it freezes, making ice about 9 percent less dense than liquid water. That lower density means it displaces more weight than it has, so it sits on top.",1111,876,1237,1,1,1
+candidate,next,realtime,10,shorten,2,loaded,727,448,741,1103,6235,0,Make that shorter.,"Water expands when it freezes, so ice is less dense than liquid water and floats.",905,817,1102,1,1,1
+candidate,next,realtime,11,season,2,loaded,723,559,862,1185,2889,0,Which season comes after spring?,Summer comes after spring.,932,916,1183,1,1,1
+candidate,next,realtime,12,banana,2,loaded,723,773,1076,1127,1820,0,What color is a ripe banana just the color.,Yellow.,1125,1111,1111,1,1,0

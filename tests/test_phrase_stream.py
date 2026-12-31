@@ -57,3 +57,29 @@ class PhraseStreamTests(unittest.TestCase):
         events = [event('{"say":"It floats. The'), event(' ice is less dense."}'), event(reason="stop")]
         self.assertEqual(api.stream_spoken(events, "", seen.append), "It floats. The ice is less dense.")
         self.assertEqual(seen, ["It floats."])
+
+    def test_terminal_punctuation_can_start_private_render_before_json_closes(self):
+        prepared = []
+
+        def tokens():
+            yield event('{"say":"Seven days.')
+            self.assertEqual(prepared, ['Seven days.'])
+            yield event('"}')
+            yield event(reason='stop')
+
+        self.assertEqual(api.stream_spoken(tokens(), '', prepared.append), 'Seven days.')
+        self.assertEqual(prepared, ['Seven days.'])
+
+    def test_early_render_skips_abbreviations_and_unfinished_decimals(self):
+        seen = []
+        for start in ['Dr.', 'It is 3.', 'He asked Mr.', 'We met at 5 p.m.', 'The U.S.']:
+            with self.assertRaises(ValueError):
+                api.stream_spoken([event('{"say":"' + start), event(reason='length')], '', seen.append)
+        self.assertEqual(seen, [])
+
+    def test_natural_opening_clause_can_render_before_its_explanation(self):
+        seen = []
+        line = "Water expands when it freezes, so ice floats."
+        events = [event('{"say":"' + line + '"}'), event(reason="stop")]
+        self.assertEqual(api.stream_spoken(events, "", seen.append), line)
+        self.assertEqual(seen, ["Water expands when it freezes,"])

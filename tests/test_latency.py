@@ -67,3 +67,42 @@ class LatencyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([c.args[0] for c in proc.stdin.write.call_args_list],
                              [struct.pack(">I?", 4, False) + b"\r\n\x00\xff",
                               struct.pack(">I?", 0, True)])
+
+
+class HeartReuseTests(unittest.IsolatedAsyncioTestCase):
+    async def test_short_validated_lines_are_exact_and_local_to_one_voice(self):
+        voice = realtime.HeartVoice()
+        async def answer(text, final=None):
+            def talk(question, prepare, resolve):
+                prepare(text)
+                return {"text": final or text}
+            with patch.object(api, 'talk', talk):
+                return await realtime.phrase_reply(None, voice, None)
+
+        with patch.object(realtime.MacVoice, 'render', new_callable=AsyncMock, return_value='wav') as synth:
+            await answer('Yes.')
+            await answer('Yes.')
+            self.assertEqual(synth.await_count, 1)
+            await answer('Yes?')
+            await realtime.HeartVoice().render('Yes.')
+            self.assertEqual(synth.await_count, 3)
+            await voice.close()
+            await voice.render('Yes.')
+            self.assertEqual(synth.await_count, 4)
+
+    async def test_cache_is_bounded_and_never_admits_a_mismatched_or_partial_lead(self):
+        voice = realtime.HeartVoice()
+        with patch.object(realtime.MacVoice, 'render', new_callable=AsyncMock, return_value='wav'):
+            for value in ('Yesterday.', 'Yes. More details.'):
+                def talk(question, prepare, resolve):
+                    prepare('Yes.')
+                    return {'text': value}
+                with patch.object(api, 'talk', talk):
+                    await realtime.phrase_reply(None, voice, None)
+            self.assertFalse(voice.clips)
+        voice.remember('a' * 49, 'wav')
+        voice.remember('OK.', 'x' * 200000)
+        self.assertFalse(voice.clips)
+        for i in range(10):
+            voice.remember(str(i), 'wav')
+        self.assertEqual(list(voice.clips), list('23456789'))

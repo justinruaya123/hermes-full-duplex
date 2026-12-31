@@ -112,7 +112,7 @@ flowchart TD
     Predict -.->|Fresh opportunity| Speech
     Verify -->|Verified streaming speech| Monitor["Listening meter and continuing Silero VAD"]
     Monitor -->|Quiet for 160 ms| Pause["Local Smart Turn scores one pause"]
-    Pause -->|Verified local Nemotron outside playback| Budget["R59 · confidence and unfinished phrase checks"]
+    Pause -->|Verified local Nemotron outside playback| Budget["R59–60 · confidence, qualifiers and comparisons"]
     Budget -->|Silence budget met| Gate
     Pause -->|Other paths · 448 or 1280 ms| Gate
     Monitor -->|Speech resumes| Reset["Discard pending pause decision"]
@@ -161,7 +161,7 @@ flowchart TD
 
 Nemotron starts with its 320 ms window (56, 3). After a completed stream of at least 640 ms, including synthetic warm-up, compare decoder processing time with audio duration. Exclude time waiting for packets. When decoding takes at least as long as the input, the next stream uses the 1,120 ms window (56, 13). Return to 320 ms below a ratio of 0.25. This reduces repeated encoder work at the cost of potentially later first captions. The window stays fixed within each utterance. Both settings feed every sample to the same checkpoint.
 
-**D9 · Semantic endpoint.** The host stores independent input and output device choices per profile. The verified Nemotron stream supplies both captions and local endpoint data. Smart Turn scores up to eight seconds of normalized audio. R59 defines when a clean release can receive one later check. The client accounts for pending audio up to a single packet and vetoes a stale completion when sustained sound resumes. A 46-frame quiet timeout bounds a stalled classification after the first VAD response. A candidate without a response uses the standard pause. Only a final verified transcript can enter chat. The endpoint model has no authority to stop playback or cancel a job.
+**D9 · Semantic endpoint.** The host stores independent input and output device choices per profile. The verified Nemotron stream supplies both captions and local endpoint data. Smart Turn scores up to eight seconds of normalized audio. R59 and R60 define when a clean release can receive one later check. The client accounts for pending audio up to a single packet and vetoes a stale completion when sustained sound resumes. A 46-frame quiet timeout bounds a stalled classification after the first VAD response. A candidate without a response uses the standard pause. Only a final verified transcript can enter chat. The endpoint model has no authority to stop playback or cancel a job.
 
 **P3 local trial.** Nemotron treats microphone energy as a candidate. Playback continues. With Voice ID enrolled, Silero first qualifies speech, then sherpa-onnx verifies a local 3D-Speaker CAM++ embedding from up to 960 ms of speech against a profile reference. A match can interrupt playback before recognition finishes. Unmatched audio ages out of the bounded buffer without starting the decoder. Without enrollment, the renderer waits for words and filters likely echoes against the reply. Other recognizers keep their previous behavior and are unavailable while enrolled. The addressee, idle resume and reliable mixed-speaker handling in the design remain open.
 
@@ -436,7 +436,7 @@ flowchart LR
     Settings["Optional pre-call check"] -.->|Availability only| T
     G --> Align["R59 · align only the local decoder prefix"]
     B -.->|Verified early caption packet| Align
-    N -.->|Provisional words can extend a pause| G
+    N -.->|R60 · protect unfinished comparisons and check qualifiers| G
     Align --> N["Default local Nemotron INT8 · render on new tokens or final"]
     G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
     N --> P["Local project spelling"]
@@ -501,8 +501,10 @@ Use the [cached listener sounds](PREDICTIVE_BACKCHANNELS.md#signal-path) to ackn
 ```mermaid
 flowchart LR
     Q[One Qwen stream] --> S[Public say field]
-    S --> L[First clause or closed short answer]
-    L --> H[One private Heart render]
+    S --> L[First clause or terminal token]
+    L --> C{Exact validated clip in this call?}
+    C -->|No| H[One private Heart render]
+    C -->|Yes| G
     Q --> F[Stop and validate full reply]
     F --> G{Current and matching?}
     H --> G
@@ -528,6 +530,14 @@ For an enrolled speaker using local Nemotron outside playback, the helper recomm
 | Positive but less certain finish | 21 |
 
 A strong finish scores at least 0.8 on the first window. Keep R49’s marginal check. For a held phrase of three or more words, allow one later evaluation after 12 quiet frames. Require 320 ms of observed clean release near the Silero boundary and a score of at least 0.9. Never add silence to that window. Three consecutive speech frames reset the decision. Missing recommendations leave the original 14/40 policy in place. The optional target stays on the internal connection. Realtime clients still receive standard events.
+
+**R60 · P5.3b and P5.3c, D9 and D11.** Keep R59’s owner checks, audio clock, 320 ms clean-release requirement and reset on resumed speech. After 12 quiet frames, an uncertain question with at least three more words after its last question mark can use a single Smart Turn check ending 288 ms into the release. A score of at least 0.85 permits the 14-frame deadline. If the check fails, retain the old 21-frame or 40-frame wait. Other held utterances keep the 320 ms view and 0.9 threshold. Neither path tries multiple windows until one passes.
+
+A comparison that may still be missing the second option gets at least 24 quiet frames (768 ms) even on a strong finish. An unresolved hold still needs 40 frames. This protects against a delayed conjunction. The trade-off is a longer wait for standalone requests such as “compare these two.” This heuristic only affects timing. It never edits the transcript.
+
+For Qwen, ask for the answer with units and essential qualifications first. A sentence-ending token can start a private Heart render before the JSON string closes. A comma, semicolon or colon after five words can also begin a render when the next clause appears. Keep the final validation gate, the exact prefix check and a single speaker. A draft, routing marker or truncated reply never authorizes playback.
+
+A local Heart connection can retain up to eight validated complete utterances in memory. Each key uses the exact text including punctuation, up to 48 characters. Each encoded clip is at most 192 KiB. Evict the oldest entry first and clear on close. The talker still answers every request from the current chat. Reuse saves synthesis only. No past user audio, partial reply, task state or conversational decision enters this cache.
 
 ## Freefall
 

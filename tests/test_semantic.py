@@ -128,3 +128,44 @@ class SemanticTests(unittest.IsolatedAsyncioTestCase):
             detector.feed(bytes(4096))
         self.assertFalse(detector.rechecked)
         self.assertIsNone(detector.deadline('Finish that thought'))
+
+    def test_qualified_question_can_resolve_uncertainty_on_one_clean_recheck(self):
+        for initial, complete in [(.35, False), (.64, True)]:
+            d = api.TurnDetector(Mock(return_value=.88))
+            d.audio = bytearray(b'\0\x10' * 8000 + bytes(15*1024))
+            d.confidence, d.complete, d.quiet = initial, complete, 15
+            for _ in range(2):
+                self.assertEqual(d.deadline("What does that cost? Include the tax"), 14)
+            self.assertTrue(d.complete)
+            d.score.assert_called_once()
+            self.assertEqual(len(d.score.call_args.args[0]), 16000 + 9*1024)
+
+    def test_uncertain_question_keeps_waiting_for_an_unfinished_qualifier(self):
+        for text in ["How much? Include the", "How much? Include taxes and",
+                     "Is it ready? I want to", "Is it ready? Please give me a",
+                     "What time is it? Please answer in", "Is it ready? Hold on,"]:
+            d = api.TurnDetector(Mock(return_value=.99))
+            d.audio = bytearray(b'\0\x10' * 8000 + bytes(15*1024))
+            d.confidence, d.complete, d.quiet = .35, False, 15
+            self.assertEqual(d.deadline(text), 40, text)
+            d.score.assert_not_called()
+
+    def test_marginal_positive_does_not_shorten_after_failed_recheck(self):
+        for confidence in (.4, .84):
+            d = api.TurnDetector(Mock(return_value=confidence))
+            d.audio = bytearray(b'\0\x10' * 8000 + bytes(15*1024))
+            d.confidence, d.complete, d.quiet = .65, True, 15
+            for _ in range(2):
+                self.assertEqual(d.deadline("What does that cost? Include the tax"), 21)
+            d.score.assert_called_once()
+
+    def test_comparison_can_hide_its_linking_word_until_the_next_packet(self):
+        d = api.TurnDetector(Mock())
+        d.confidence, d.complete, d.quiet = .95, True, 9
+        for words in ("Let's compare the Mac", "Choose between tea", "You can use either the pen"):
+            self.assertGreaterEqual(d.deadline(words), 24)
+        for words in ("Compare the Mac with a PC", "Choose between tea and coffee",
+                      "Use either the pen or the pencil"):
+            self.assertEqual(d.deadline(words), 10)
+        d.complete = False
+        self.assertEqual(d.deadline("Please compare the Mac"), 40)

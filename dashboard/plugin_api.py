@@ -748,7 +748,7 @@ class TurnDetector:
         self.score = score
         self.quiet = 0
         self.complete = None
-        self.resuming = self.rechecked = False
+        self.resuming = self.rechecked = self.confirmed = False
         self.confidence = 0.0
 
     def deadline(self, text):
@@ -761,19 +761,36 @@ class TurnDetector:
                 r"(?i)(?:\b(?:and|or|but|because|then|if|with|about|of|a|an|the|to|in|on|for|could|"
                 r"would|should|plus|uh|um|yung|kasi|pero)\b[,.… ]*|…|\.\.\.)$", text.strip()):
             return 40
+        # A comparison can still be missing its second operand even
+        # when the final conjunction has not appeared in the caption.
+        pair = re.search(r"(?i)\b(?:compare|comparing|between|either|neither)\b", text)
+        if pair and not re.search(r"(?i)\b(?:and|or|nor|with|to|against|versus|vs)\b\W+\w",
+                                  text[pair.end():]):
+            return 24 if self.complete else 40
         if len(text.split()) < 3:
             return 14 if self.complete and self.confidence >= .8 else 40
-        # A longer clean release can rescue a false hold. Never pad with
-        # invented silence, never retry a noisy boundary or wait for the model twice.
-        if not self.complete and not self.rechecked and self.quiet >= 12:
+        # The recognizer sometimes closes a question before the user adds
+        # a qualification. Require a substantive tail and a clean release.
+        # Use a single fixed view, never search for the most favorable score.
+        _, question, tail = text.rpartition("?")
+        qualified = bool(question) and len(tail.split()) >= 3
+        if not self.rechecked and self.quiet >= 12 and (
+                not self.complete or (qualified and self.confidence < .8)):
             self.rechecked = True
             window = turn_window(self.audio, self.quiet, recheck=True)
-            if window is not None and self.score(window) >= .9:
-                self.complete = True
-                return 14
+            if window is not None:
+                # Still require all 320 ms of real silence, including the
+                # last frame excluded from the 288 ms qualification view.
+                if qualified:
+                    confirmed = self.score(window[:-1024]) >= .85
+                else:
+                    confirmed = self.score(window) >= .9
+                if confirmed:
+                    self.complete = True
+                    self.confirmed = True
         if not self.complete:
             return 40
-        if self.rechecked:
+        if self.confirmed:
             return 14
         # A marginal release can precede a connector that has not reached
         # the caption yet. Give the decoder another full 320 ms chunk.
@@ -803,7 +820,7 @@ class TurnDetector:
             if i >= 2 and min(scores[i-2:i+1]) >= 0.5:
                 self.quiet = 0
                 self.complete = None
-                self.rechecked = False
+                self.rechecked = self.confirmed = False
             else:
                 self.quiet += 1
         if self.quiet >= 5 and self.complete is None:
@@ -1392,6 +1409,9 @@ class Question(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=7)
 
 
+ABBREVIATION = re.compile(r"(?i)\b(?:mr|ms|mrs|dr|prof|e\.g|i\.e|[a-z])\.$")
+
+
 def stream_spoken(events, instruction, prepare):
     """Overlap one local synthesis with generation. Release nothing until validated."""
     from types import SimpleNamespace
@@ -1420,17 +1440,20 @@ def stream_spoken(events, instruction, prepare):
             continue
         for split in re.finditer(r'[.!?;,:…][”’"]?\s+(?=\S)', line):
             lead = line[:split.start() + len(split[0].rstrip())]
-            if ((len(lead) < 14 and len(lead.split()) < 2) or (split[0][0] in ',;:' and len(lead.split()) < 7)
-                    or re.search(r'(?i)\b(?:mr|ms|mrs|dr|prof|e\.g|i\.e|[a-z])\.$', lead)):
+            if ((len(lead) < 14 and len(lead.split()) < 2) or (split[0][0] in ',;:' and len(lead.split()) < 5)
+                    or ABBREVIATION.search(lead)):
                 continue
             if '[[' not in lead and not any(0xD800 <= ord(c) <= 0xDFFF for c in lead):
                 validate_spoken(lead, instruction)
                 prepare(lead)
                 prepared = True
             break
-        # A one-sentence answer may close before the provider sends its
-        # finish packet. Prepare it privately, with no second synthesis.
-        if not prepared and match[2] and "[[" not in line and not re.search(r"[\ud800-\udfff]", line):
+        # A terminal token may arrive before the closing JSON quote.
+        # Prepare privately. The final text must still match before playback.
+        terminal = (re.search(r"[a-zA-Z][.!?]$", line)
+                    and not ABBREVIATION.search(line))
+        if (not prepared and (match[2] or terminal) and "[[" not in line
+                and not re.search(r"[\ud800-\udfff]", line)):
             prepare(validate_spoken(line.rstrip(), instruction))
             prepared = True
     if reason != "stop":
@@ -1568,7 +1591,8 @@ def talk(question, prepare=None, resolve=None):
             system["content"] += (
                 ' Speak directly to the person. For a microphone check like "You hear me.", '
                 'say "Yes, I can hear you." Never describe what the person said or how to respond. '
-                'Lead with a short, complete answer. Default to one sentence under 25 words. '
+                'For simple facts give just the answer, keeping units and essential qualifications. '
+                'For explanations lead with a short, complete thought. Respect requested length. '
                 'For "make it shorter", use fewer words '
                 'than before, usually under six. Match their tone. Answer questions directly. '
                 'For a clarification, explain the unclear part. Apply corrections directly. '

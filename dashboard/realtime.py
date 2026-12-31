@@ -92,6 +92,25 @@ class MacVoice:
 
 
 class HeartVoice(MacVoice):
+    """Reuse only short, validated utterances within this one connection."""
+
+    def __init__(self):
+        super().__init__()
+        self.clips = {}
+
+    def remember(self, text, audio):
+        if len(text) <= 48 and len(audio) <= 192 * 1024 and text not in self.clips:
+            if len(self.clips) >= 8:
+                del self.clips[next(iter(self.clips))]
+            self.clips[text] = audio
+
+    async def render(self, text):
+        return self.clips.get(text) or await super().render(text)
+
+    async def close(self):
+        self.clips.clear()
+        await super().close()
+
     python = str(HEART / "env/bin/python")
     script = "heart_voice.py"
     name = "Kokoro Heart"
@@ -165,7 +184,10 @@ async def phrase_reply(question, voice, resolve, preview=None):
             # Only publish after the entire public answer passed validation.
             if preview:
                 await preview(lead)
-            reply["lead"] = {"text": lead, "audio": await asyncio.wrap_future(audio)}
+            wav = await asyncio.wrap_future(audio)
+            if isinstance(voice, HeartVoice) and text == lead:
+                voice.remember(lead, wav)
+            reply["lead"] = {"text": lead, "audio": wav}
         return reply
     finally:
         with guard:

@@ -63,6 +63,10 @@ PAUSES = {
     'pause5': ('If the weather is good tomorrow, then', 'we can walk to school.', 640),
     'pause6': ('Please compare the two options and', 'tell me which costs less.', 560),
     'pause7': ('What time is it', 'in Tokyo right now?', 320),
+    'pause8': ('How much does it cost? Please include the', 'tax and shipping.', 640),
+    'pause9': ('What is the capital of France? Answer in', 'one word please.', 560),
+    'pause10': ('Where should we meet? Compare the park and', 'the indoor market.', 640),
+    'pause11': ('How far is it? Give the distance in miles', 'and in kilometers.', 320),
 }
 
 

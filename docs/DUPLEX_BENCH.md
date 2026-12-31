@@ -868,6 +868,53 @@ To reproduce the pause test, generate the PCM once with this revision. Use the s
 "$HERMES_PYTHON" -m experiments.score_history base-pauses.jsonl candidate-pauses.jsonl pauses.csv --pcm "$PCM"
 ```
 
+### P5.3b and P5.3c
+
+**Why some questions took over a second to close.** For “What is seven plus five? Just the number,” Smart Turn gave the final release a Realtime score of 0.356. On the same resampled clip, a clean release of 320 ms scored 0.490, while a 288 ms release scored 0.886. This is sensitivity to the feature window. The model was not spending an extra second computing. R60 still requires 320 ms of observed quiet. For a question followed by at least three more words, one fixed 288 ms view can release an uncertain hold. If that check fails, the existing wait stands. The ordinary 320 ms check remains for unqualified holds.
+
+**What the listener hears.** Qwen gives simple facts with units up front. Heart can begin privately at terminal punctuation or a natural break after five words. Only a validated answer can release audio. Exact repeats of short validated answers can reuse Heart audio within the connection. No second language model, extra recognition pass or predefined spoken filler was added.
+
+**Setup.** Rerun `05bf4f0` and the revised code in separate copies on the same 16 GiB M2 MacBook Air. Use the [P5.2w schedule](#reproducing-p52v1-through-p52w) and the same paced Samantha PCM, temporary synthetic speaker enrollment, local Nemotron INT8, Smart Turn, Streaming Turn, Qwen4-35B-A3B and Kokoro Heart. A real tool-free Hermes GPT-6.2 Sol child generated a 100-case test plan during each run. The [job receipts](p53bc-jobs.csv) identify workers by run and job number. A previous child can be finishing while the next replay starts. The two clients replay sequentially.
+
+Ten prompts per client had continuous workload coverage on both builds. All 20 revised and all 20 baseline transcripts matched the expected words, ignoring case and punctuation. Exclude the warm-up and the final repeat on both clients because baseline Realtime crossed a worker transition on the repeat.
+
+| Client and event | Baseline median | Revised median | Paired change | Baseline max | Revised max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop first caption | 725.5 | 730 | +3 | 737 | 740 |
+| Desktop final transcript | 460 | 459.5 | −3.5 | 772 | 699 |
+| Desktop first content token | 739.5 | 769.5 | +14 | 1,033 | 1,032 |
+| Desktop first answer audio | 1,165.5 | 1,128 | −13.5 | 1,451 | 1,441 |
+| Realtime first caption | 727.5 | 731 | +3 | 787 | 795 |
+| Realtime final transcript | 471 | 496 | +3 | 1,376 | 660 |
+| Realtime first content token | 803 | 833.5 | +19 | 1,590 | 927 |
+| Realtime first answer audio | 1,186 | 1,153.5 | +25.5 | 1,959 | 1,505 |
+
+Times in milliseconds. A caption starts at input speech onset. The other clocks start at the last active input frame. Speech boundaries use 10 ms frames with RMS ≥100. First answer audio means receipt of a substantive WAV on Desktop or PCM on Realtime, excluding notices. The paired change is the median of individual prompt differences. With this small sample p95 is the maximum. See [per-turn answers and timing](p53bc-answers.csv). The talker can vary its wording, and these runs do not isolate network variation from model or synthesis changes.
+
+**Interpretation.** On Realtime the arithmetic example closed in 596 ms instead of 1,376 ms. First answer audio moved from 1,816 to 1,088 ms. The worst waits fell, but the median Realtime final rose by 25 ms. Desktop delivered audio sooner on six of ten paired questions and Realtime on four of ten. Realtime’s median audio time fell while its median within-prompt change was 25.5 ms slower. For instance, the revised Fahrenheit answer included the question’s subject and conditions, taking 1,505 ms to start versus 1,165 ms before. The median Realtime answer length grew from five to 8.5 words. The evidence supports better worst-case waits in this replay. It does not establish a uniform speedup.
+
+**Exact repeat control.** The final “Yellow.” is outside the comparison. Heart returned that clip within the same millisecond on both revised clients after the talker supplied the exact same line. In a separate [fixed-text control](p53bc-reuse.csv), warm the real local Heart worker with “Hmm.”, render six short lines once each, admit the resulting clips and request them again in the same connection. All six reused WAVs matched byte for byte. First renders took 164–247 ms. Reuse took under 1 ms in this in-process check. This excludes the talker, network and playback. Closing the worker cleared the cache.
+
+**Pause safety.** Replay 12 English prompts with gaps of 320–720 ms per client. The four added prompts cover unfinished modifiers, a comparison and a second unit. The [pause results](p53bc-pauses.csv) score whether the entire second phrase survived as the final suffix and whether the whole utterance matched after lowercasing and removing punctuation. Keep all rows for safety. Of 24 pairs, 22 had continuous worker coverage on both builds. The two job transitions involved other prompts.
+
+| Metric | Baseline | Revised |
+| --- | ---: | ---: |
+| Full continuation on Desktop | 11/12 | 12/12 |
+| Full continuation on Realtime | 11/12 | 12/12 |
+| Exact normalized transcript on Desktop | 9/12 | 9/12 |
+| Exact normalized transcript on Realtime | 10/12 | 10/12 |
+
+In the baseline both clients closed the turn during the 640 ms pause between “compare the park and” and “the indoor market.” The revised clients kept the full continuation. Both still wrote “an” for “and” and omitted “um” in another prompt. Desktop also wrote “Ann” in the original comparison prompt. Longer waits on standalone comparisons are a trade-off. Acoustic echo, real interruptions, spontaneous Taglish and perceived prosody still need human testing.
+
+Generate inputs with this revision. Use the same harness on each build, copying only the harness into the baseline. Run the answer commands from P5.2w. For the safety replay use the following schedule, suppressing replies.
+
+```sh
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" \
+  --asr nemotron --series --cases banana pause0 pause1 pause2 pause3 pause4 pause5 \
+  pause6 pause7 pause8 pause9 pause10 pause11 > "$BUILD-pauses.jsonl"
+"$HERMES_PYTHON" -m experiments.score_history base-pauses.jsonl candidate-pauses.jsonl pauses.csv --pcm "$PCM"
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.
