@@ -15,7 +15,7 @@ const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]()
 const next=async()=>JSON.parse((await lines.next()).value)
 const {key,port,model,provider,stops,probe}=await next()
 const ctx={files:{readText:async()=>({ok:true,text:JSON.stringify({key,port})})},rest:async()=>{throw Error('REST disabled')}}
-const prefs={asr:probe?.asr || 'nemotron',voice:'heart',talker:JSON.stringify([provider,model]),native:true,hints:true,predictive:true}
+const prefs={titanHints:probe?.hints,asr:probe?.asr || 'nemotron',voice:'heart',talker:JSON.stringify([provider,model]),native:true,hints:true,predictive:true}
 const app=session(ctx),owner=app.owner=snapshot()
 const now=()=>performance.now()
 let label='warm',at=now(),first=false,final=false,verified=false,playing=false,submitted=false
@@ -89,6 +89,7 @@ try {
   await voice.warmCues()
   log('ready')
   if(probe){
+    if(probe.load)await next()
     for(const name of probe.names)await say(name)
     log('done')
   } else if(stops){

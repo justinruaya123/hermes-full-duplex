@@ -2,14 +2,16 @@
 
 The default is Nemotron MLX on the Mac. To use the GPU host, select a running SCL-Titan model under **Settings → Plugins → Full Duplex → Recognition**, save, and open a new call. The default profile needs a saved talker, Voice ID, the local helper and Heart or macOS speech. End a call before switching endpoints.
 
-Voice ID gates the start of each turn locally. Once matched, the worker receives the buffered onset and subsequent 16 kHz mono PCM until the turn ends. This includes surrounding sound within the accepted turn. Voice ID does not continuously separate speakers. The Mac keeps enrollment, project vocabulary, endpoint decisions, cancellation and speech output. The server receives no chat, task or tool credentials. The same local spelling pass can run on the returned transcript. The remote models do not receive the MLX decoder hints.
+Voice ID gates the start of each turn locally. Once matched, the worker receives the buffered onset and subsequent 16 kHz mono PCM until the turn ends. This includes surrounding sound within the accepted turn. Voice ID does not continuously separate speakers. The Mac keeps enrollment, endpoint decisions, cancellation and speech output. The server receives no chat, task or tool credentials. The same local spelling pass can run on the returned transcript. Project vocabulary stays on the Mac by default.
+
+**Opt-in project hints.** Enable local correction and the separate sharing checkbox for a Titan transducer. Realtime operators can set `DUPLEX_TITAN_HINTS=1` before launch. A client prompt alone cannot enable sharing. Once Voice ID passes, the start message can include two selected name pairs and six individual names. These are plain words visible to the chosen server. Secret-like terms and common command words are filtered, but this cannot identify all sensitive names. Leave it off for private projects. A fresh NeMo boosting graph biases decoding for that utterance. Whisper is excluded. The Mac still reconciles spelling. There is no additional language model request.
 
 ## Select a worker
 
 | Desktop choice | Realtime server setting | Local port | Implementation |
 | --- | --- | ---: | --- |
 | Parakeet Realtime EOU | `titan-eou` | 19161 | NeMo streaming, local Smart Turn retains the floor |
-| Parakeet Unified | `titan-unified` | 19160 | Existing ME3 buffered RNN-T worker |
+| Parakeet Unified | `titan-unified` | 19160 | Buffered RNN-T with 240 ms lookahead |
 | Nemotron 3.5 | `titan-nemotron` | 19162 | NeMo cache-aware streaming with English prompt |
 | Whisper Turbo | `titan-whisper` | 19163 | Rolling 800 ms snapshots plus a final pass |
 
@@ -25,15 +27,20 @@ Use a verified WSS endpoint or a private loopback SSH forward. Configure only en
 
 ## Reconnect the existing trial
 
-The trial uses transient user services on Ubuntu under WSL. The Mac tunnel and services do not restart automatically on reboot. The staged launcher `~/hermes-asr/run` uses the existing ME3 checkout and individual virtual environments. Run these commands on **Ubuntu** to inspect or restart EOU. Start only a stopped unit.
+Ubuntu under WSL runs one user service. It starts when the user manager starts. A Windows reboot can require starting Ubuntu and reconnecting the Mac tunnel. The worker binds only to loopback. Automatic failure recovery is bounded to avoid a restart loop. A broken turn is discarded. Reopen the call after an endpoint failure.
+
+On **Ubuntu**, end the voice session first. The health probe briefly occupies the single connection.
 
 ```sh
 cd ~/hermes-asr
-systemctl --user is-active hermes-asr-eou
-systemd-run --user --unit=hermes-asr-eou --collect "$PWD/run" eou
+py="$HOME/me3-parakeet-20261120/nemo-speech/.venv/bin/python"
+systemctl --user status hermes-titan
+"$py" titan_control.py health
+"$py" titan_control.py switch nemotron
+"$py" titan_control.py switch eou
 ```
 
-Other launcher arguments are `unified`, `nemotron` and `whisper`. Use matching service names. Stop a worker with `systemctl --user stop hermes-asr-eou`. Keep a single model resident on the tested host until it has more free disk and RAM headroom. Concurrent loads caused substantial WSL paging.
+The other names are `unified` and `whisper`. Switching checks for an established session, the checkpoint and interpreter, 5 GiB free on both C and the WSL filesystem, 3 GiB available RAM and 3 GiB free GPU memory. These are conservative checks for this machine. The launcher replaces the selected name atomically. A failed authenticated readiness check triggers a restart of the previous selection. Check the unit if that also fails. An explicit switch resets the systemd restart count. The client selector never starts a process on Titan.
 
 From the Mac, check the operator-owned SSH connection first. If the tunnel is absent, re-establish the required forwards. Use a configured, trusted SSH alias.
 
@@ -51,7 +58,7 @@ Close only that tunnel with `ssh -S "$socket" -O exit SCL-Titan`. The Windows SS
 
 ## Worker dependencies
 
-[GPU worker](../integrations/titan_asr.py) runs from a private directory containing a matching `token` file. Put ME3's `asr-stream` directory on the worker's `PYTHONPATH` for its existing `server`, `protocol`, `decoder` and `chunking` modules. The invocation is `python titan_asr.py NAME CHECKPOINT PORT`. Use the local NeMo Speech environment for the three RNN-T models and faster-whisper with CUDA for the Whisper directory. The trial used NeMo Speech revision `c294b0b`, PyTorch 2.12.0+cu132 and websockets 15.0.1. Keep the token out of arguments, logs and Git.
+[GPU worker](../integrations/titan_asr.py) runs from a private directory containing a matching `token` file. The worker contains the streaming protocol and decoder. It has no dependency on the Windows project checkout. Copy `integrations/titan_asr.py` and `integrations/titan_control.py` into `~/hermes-asr`, install [the launcher](../integrations/titan-worker.sh) there as `run` with mode 0700, and install [the unit](../integrations/hermes-titan.service) under `~/.config/systemd/user/`. Set up the local checkpoints and Python environments referenced by the launcher. On first setup, create a private `active` file containing `eou`, run `systemctl --user daemon-reload` and then `systemctl --user enable --now hermes-titan`. The invocation is `python titan_asr.py NAME CHECKPOINT PORT`. Use the local NeMo Speech environment for the three RNN-T models and faster-whisper with CUDA for the Whisper directory. The trial used NeMo Speech revision `c294b0b`, PyTorch 2.12.0+cu132 and websockets 15.0.1. Keep the token out of arguments, logs and Git.
 
 The test reused Parakeet Unified and Whisper Large v3 Turbo on Titan. Two NVIDIA checkpoints were added and verified against the repository LFS SHA-256 before loading.
 
@@ -62,7 +69,7 @@ The test reused Parakeet Unified and Whisper Large v3 Turbo on Titan. Two NVIDIA
 
 ## Synthetic GPU comparison
 
-All four models were resident on the RTX 4080 SUPER. Requests ran sequentially through the SSH tunnel. The Mac sent six synthetic English clips at speech rate to each model. The first partial column measures the first nonempty result observed at a 160 ms poll boundary, including 320 ms initial silence. Flush measures end request to final text. The test bypasses Voice ID, local Smart Turn, correction, the talker and TTS. These are transport and worker measurements.
+In the earlier P5.2f trial all four models were resident on the RTX 4080 SUPER. Requests ran sequentially through the SSH tunnel. The Mac sent six synthetic English clips at speech rate to each model. The first partial column measures the first nonempty result observed at a 160 ms poll boundary, including 320 ms initial silence. Flush measures end request to final text. The test bypasses Voice ID, local Smart Turn, correction, the talker and TTS. These are transport and worker measurements.
 
 | Worker | Median first partial | Median flush | Exact sentences |
 | --- | ---: | ---: | ---: |
@@ -80,3 +87,7 @@ After [generating synthetic clips](DUPLEX_BENCH.md#p52d-context-and-listener-rep
 "$HERMES_PYTHON" -m experiments.context_replay native .review/probe --ws "$WS_WRAPPER" --asr titan-eou --cases banana context negative edit other
 "$HERMES_PYTHON" -m experiments.context_replay realtime .review/probe --asr titan-eou --cases banana context negative edit other
 ```
+
+## P5.2i single-worker trial
+
+The host had 140 GiB free on the physical Windows volume. The Ubuntu virtual filesystem reported 831 GiB free. Growth is constrained by the physical volume. The four workers each passed an authenticated handshake and three paced synthetic utterances in sequence. Switching back to EOU initially exceeded the service start limit. Resetting the retry budget on an explicit switch restored selection. The [matched workload replay](DUPLEX_BENCH.md#p52g-through-p52i) measures the voice clients separately from direct worker timings.

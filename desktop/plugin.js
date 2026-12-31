@@ -256,6 +256,8 @@ const titanModels = new Map([
   ['titan-eou','Parakeet Realtime EOU'],
   ['titan-whisper','Whisper Turbo · rolling']
 ])
+const shareTitan = prefs => titanModels.has(prefs.asr) && prefs.asr!=='titan-whisper' &&
+  prefs.hints===true && prefs.titanHints===true
 const streamingASR = asr => asr==='nemotron' || asr==='deepgram' || titanModels.has(asr)
 
 function preferences(ctx, profile) {
@@ -517,7 +519,7 @@ async function startVoice(ctx,owner,prefs) {
     if (titanModels.has(prefs.asr) && !live) throw Error('SCL-Titan requires the local Live helper and Heart or macOS speech.')
     if (heart && !live) throw Error('Kokoro Heart requires the local Live helper on the default profile.')
     const status=live ? await live.request('/status',{profile,voice:prefs.voice,
-      ...(prefs.asr==='deepgram' ? {asr:'deepgram',scope:owner.key} : titanModels.has(prefs.asr) ? {asr:prefs.asr} : {})}) : await ctx.rest('/status')
+      ...(prefs.asr==='deepgram' ? {asr:'deepgram',scope:owner.key} : titanModels.has(prefs.asr) ? {asr:prefs.asr,share_hints:shareTitan(prefs)} : {})}) : await ctx.rest('/status')
     if (heart && !status.heart) throw Error('Kokoro Heart is unavailable. Check the local Live helper.')
     checkStatus(status,profile)
     return {live,info:{route,status,savedTalker:pair}}
@@ -655,7 +657,7 @@ class Voice {
     const voice=this.prefs.voice
     if (voice!=='heart' && (!this.prefs.output || voice!=='mac')) return
     this.cueAudio=new Map()
-    for (const content of this.prefs.predictive || voice==='heart' ? [cues.followup] : Object.values(cues)) {
+    for (const content of this.prefs.predictive ? [cues.followup,'Mm-hmm.'] : voice==='heart' ? [cues.followup] : Object.values(cues)) {
       if (!this.current() || !this.stream) return
       try {
         const result=await this.post('/speak',{role:'assistant',voice,content})
@@ -907,8 +909,8 @@ class Voice {
             !this.player && Date.now() >= (this.echoUntil || 0)
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
             ...(this.prefs.asr==='deepgram' ? {scope:this.owner.key} : {}),
-            ...(this.prefs.asr==='nemotron' && terms.length && this.phrases ? {phrases:this.phrases} : {}),
-            ...(this.prefs.asr==='nemotron' && this.spelled && terms.length ? {spelled:this.spelled} : {}),
+            ...((this.prefs.asr==='nemotron' || shareTitan(this.prefs)) && terms.length && this.phrases ? {phrases:this.phrases} : {}),
+            ...((this.prefs.asr==='nemotron' || shareTitan(this.prefs)) && this.spelled && terms.length ? {spelled:this.spelled} : {}),
             ...(predict ? {predictive:true} : {}),
             ...(this.gated && this.player && turn.echo ? {playback:true} : {}),
             ...(this.prefs.semantic ? {semantic:true} : {}), ...(this.prefs.enrolled ? {require_voice:true} : {})})
@@ -1138,7 +1140,8 @@ class Voice {
       Date.now()>=(this.nextCue || 0)
     if (valid() && !turn.cued) {
       turn.cued=true
-      this.speak('',turn.rev,{line:cues.followup,midturn:true,valid})
+      const line=this.lastCue===cues.followup && this.cueAudio?.has('Mm-hmm.') ? 'Mm-hmm.' : cues.followup
+      this.speak('',turn.rev,{line,midturn:true,valid})
     }
   }
   canCue() {
@@ -1239,7 +1242,7 @@ class Voice {
       const current=()=>this.player===player && this.current(revision)
       player.onplaying = () => {
         if (!current()) return
-        if (notice?.midturn) this.nextCue=Date.now()+15000
+        if (notice?.midturn) { this.lastCue=content; this.nextCue=Date.now()+15000 }
         if (notice?.thinking || notice?.listening) {
           notice.played=true
           this.nextCue=Date.now()+6000
@@ -1714,7 +1717,10 @@ function Settings({ctx, app}) {
       ['nemotron','Nemotron streaming · English only'],
       ['parakeet','Local Parakeet · English only'],
       ...Array.from(titanModels,([key,label])=>[key,'SCL-Titan · '+label])]),
-    titanModels.has(prefs.asr) && h('p',null,'Voice ID checks speech on this Mac before audio goes to SCL-Titan. Project terms stay here.'),
+    titanModels.has(prefs.asr) && h('p',null,'Voice ID checks speech on this Mac before audio goes to SCL-Titan.'),
+    titanModels.has(prefs.asr) && prefs.asr!=='titan-whisper' && prefs.hints &&
+      h('label',null,h('input',{type:'checkbox',checked:prefs.titanHints===true,
+        onChange:e=>save('titanHints',e.target.checked)}),' Share up to eight project names and phrases with SCL-Titan'),
     prefs.asr === 'deepgram' && h('label',null,h('input',{type:'checkbox',
       checked:prefs.cloudHints===true,onChange:e=>save('cloudHints',e.target.checked)}),
       ' Send up to 12 recent project terms to Deepgram'),

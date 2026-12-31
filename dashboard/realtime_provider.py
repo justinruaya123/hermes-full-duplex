@@ -62,6 +62,8 @@ class Speech:
         self.pinned = self.terms
         self.asr = asr
         self.remote = live.titan.configured(asr) if asr != "nemotron" else None
+        if self.remote:
+            self.remote.share_hints = asr != "titan-whisper" and os.getenv("DUPLEX_TITAN_HINTS") == "1"
         self.predictive = predictive
         self.spelling = self.cue_pcm = None
         self.voice = live.HeartVoice()
@@ -160,6 +162,7 @@ class Session:
         self.auto = True
         self.cue = False
         self.next_cue = 0
+        self.last_cue = None
         self.history = []
         self.interrupted = None
         self.pending = self.task = self.response = self.audio_ids = None
@@ -321,7 +324,10 @@ class Session:
             return
         self.cued = True
         self.next_cue = now + 15
-        await self.begin(None, None, pcm)
+        alternate = getattr(self.engine, "alt_cue_pcm", None)
+        use_alt = self.last_cue == "Hmm." and alternate
+        self.last_cue = "Mm-hmm." if use_alt else "Hmm."
+        await self.begin(self.last_cue, None, alternate if use_alt else pcm)
 
     async def clear(self):
         if self.cue:
@@ -461,7 +467,7 @@ class Session:
         failure = "spoken_update_failed" if report else "talker_failed"
         try:
             if cue_pcm:
-                reply = {"text": "Hmm."}
+                reply = {"text": text}
             elif report:
                 reply = await self.engine.update(*report)
             elif self.tools and (TASK_CHANGE.match(text) or SCROLL.fullmatch(text)):
@@ -599,6 +605,11 @@ class Session:
                 self.engine.cue_pcm = pcm24(await self.engine.render("Hmm."))
             except Exception:
                 await self.error("backchannel_audio_unavailable")
+                return
+            try:
+                self.engine.alt_cue_pcm = pcm24(await self.engine.render("Mm-hmm."))
+            except Exception:
+                pass  # A single cached cue is sufficient.
 
         workers = []
         warm = None

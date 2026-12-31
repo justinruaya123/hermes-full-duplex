@@ -1,0 +1,43 @@
+path,recognizer,clip,first_partial_ms,commit_ms,transcript,exact
+native,nemotron,other,,,rejected,
+native,nemotron,banana,1264,3457,What color is a ripe banana just the color.,1
+native,nemotron,context,903,2739,Compare Redis Cache and Bok Choy.,1
+native,nemotron,pair,899,2784,Compare Bok Choy with Redis Cache.,1
+native,nemotron,negative,1241,2889,Count the beads and check the cash price.,0
+native,nemotron,edit,1256,2220,Change that to a vegetable.,1
+native,nemotron,spoken,902,2570,Compare MLX with ASR.,1
+realtime,nemotron,other,,,rejected,
+realtime,nemotron,banana,1169,3578,What color is a ripe banana?  Just the color.,1
+realtime,nemotron,context,1039,2859,Compare Redis Cache and Bok Choy.,1
+realtime,nemotron,pair,1038,2860,Compare Bok Choy with Redis Cache.,1
+realtime,nemotron,negative,1041,3019,Count the beads and check the cash price.,0
+realtime,nemotron,edit,1039,2386,Change that to a vegetable.,1
+realtime,nemotron,spoken,1037,2697,Compare MLX with ASR.,1
+native,titan-eou,other,,,rejected,
+native,titan-eou,banana,1354,3448,what color is a ripe banana just the color,1
+native,titan-eou,context,1035,2743,compare Redis Cache and Bok Choy,1
+native,titan-eou,pair,1036,2786,compare Bok Choy with Redis Cache,1
+native,titan-eou,negative,1358,2896,count the beads and check the cash price,0
+native,titan-eou,edit,1028,2221,change that to a vegetable,1
+native,titan-eou,spoken,1035,2614,compare MLX with ASR,1
+realtime,titan-eou,other,,,rejected,
+realtime,titan-eou,banana,1254,3580,what color is a ripe banana just the color,1
+realtime,titan-eou,context,1172,2868,compare Redis Cache and Bok Choy,1
+realtime,titan-eou,pair,1331,2896,compared Bok Choy with Redis Cache,0
+realtime,titan-eou,negative,1132,2997,count the beats and check the cash price,1
+realtime,titan-eou,edit,1173,2374,change that to a vegetable,1
+realtime,titan-eou,spoken,1172,2702,comparing MLX with ASR,0
+native,titan-nemotron,other,,,rejected,
+native,titan-nemotron,banana,1516,3488,What color is a ripe banana just the color.,1
+native,titan-nemotron,context,1036,2875,Compare Redis Cache and Bok Choy.,1
+native,titan-nemotron,pair,1035,2773,Compare Bok Choy with Redis Cache.,1
+native,titan-nemotron,negative,1194,2935,Count the beads and check the cash price,0
+native,titan-nemotron,edit,1355,2202,Change that to a vegetable.,1
+native,titan-nemotron,spoken,1035,2658,Compare MLX with ASR,1
+realtime,titan-nemotron,other,,,rejected,
+realtime,titan-nemotron,banana,1413,3616,"What color is a ripe banana, just the color.",1
+realtime,titan-nemotron,context,1132,2977,Compare Redis Cache and Bok Choy.,1
+realtime,titan-nemotron,pair,1173,2855,Compare Bok Choy with Redis Cache,1
+realtime,titan-nemotron,negative,1171,3055,Count the beats and check the cash price,1
+realtime,titan-nemotron,edit,1291,2339,Change that to a vegetable,1
+realtime,titan-nemotron,spoken,1172,2699,Compare MLX with ASR,1

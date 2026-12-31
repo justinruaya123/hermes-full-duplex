@@ -1593,3 +1593,15 @@ test('explicit Stop removes an unanswered voice request from the next quick turn
   assert.deepEqual(voice.history,[{role:'assistant',content:'Yellow.'}])
   assert.equal(voice.interrupted,null)
 })
+
+test('a later listener cue can vary without asking the talker or generating audio',async t=>{
+  const {voice,spoken,tick}=slowTalker(t)
+  voice.prefs={semantic:true,predictive:true,asr:'nemotron',voice:'mac',enrolled:true}
+  voice.lastCue='Hmm.'
+  voice.cueAudio=new Map([['Mm-hmm.',{audio:'Mm-hmm.'}]])
+  const turn=voice.turn={frames:Array(5),candidate:false,offset:0,rev:0,sequence:0,n:5}
+  voice.midTurn(turn,{verified:true,listener:true,quiet:0,complete:null},5)
+  await tick()
+  assert.deepEqual(spoken,['Mm-hmm.'])
+  voice.player.onended()
+})

@@ -415,7 +415,7 @@ flowchart LR
     L --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
     S --> G["Local Voice ID and endpoint detection"]
     G --> N["Default local Nemotron · names and phrases"]
-    G -->|Optional verified PCM only| T["SCL-Titan · selected ASR worker"]
+    G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
     N --> P["Local project spelling"]
     T -->|Revisable text and one final| P
     S -.-> Q["Optional listener · ready audio only"]
@@ -435,7 +435,9 @@ flowchart LR
 
 **R49 · P5.2e and P5.2f.** D10 and D11 keep the 14 and 40 frame waits. Use a consistent clean release for Smart Turn. A borderline negative can get a second view of already buffered speech. The decoder may use two confirmed word pairs alongside six name hints. No additional LLM request. [Trials and limits](DUPLEX_BENCH.md#p52e-and-p52f).
 
-**R50 · Optional Titan inference.** The operator chooses a worker before a call. Voice ID gates the buffered onset locally. All following PCM in that turn may include ambient sound. No vocabulary, jobs, worker credentials or speaker embeddings travel with it. Inference returns text over a private socket. A disconnect invalidates that utterance. Only a verified final can reach the existing routing logic. [Endpoint setup](TITAN_ASR.md).
+**R50 · Optional Titan inference.** The operator chooses a worker before a call. Voice ID gates the buffered onset locally. All following PCM in that turn may include ambient sound. Project terms require separate consent. Jobs, agent credentials and speaker embeddings stay local. Inference returns text over a private socket. A disconnect invalidates that utterance. Only a verified final can reach the existing routing logic. [Endpoint setup](TITAN_ASR.md).
+
+**R51 · P5.2g–i, D11.** Predictive cues remain optional and outside the ASR critical path. Only a current user-led turn can receive a fresh cue. Titan can accept up to eight scoped hints per verified utterance. One inference worker owns the GPU slot, and an operator switches checkpoints between calls. Local Nemotron remains the default.
 
 ## Freefall
 

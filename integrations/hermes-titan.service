@@ -1,0 +1,16 @@
+[Unit]
+Description=Hermes private streaming speech recognizer
+StartLimitIntervalSec=180
+StartLimitBurst=4
+
+[Service]
+WorkingDirectory=%h/hermes-asr
+ExecStart=%h/hermes-asr/run
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

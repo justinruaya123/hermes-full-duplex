@@ -38,7 +38,7 @@ LINES = {
 }
 
 
-async def external(path, names, asr):
+async def external(path, names, asr, hints, wait):
     from dashboard import realtime_provider as rt
     from websockets.asyncio.client import connect
 
@@ -52,6 +52,7 @@ async def external(path, names, asr):
 
     voice.answer = no_reply
     if voice.remote:
+        voice.remote.share_hints = hints
         await voice.remote.connect()
     else:
         await rt.api.warm()
@@ -66,6 +67,10 @@ async def external(path, names, asr):
                         await asyncio.sleep(.01)
             else:  # Pre-P5.2d provider, same warm render.
                 await voice.render('Hmm.')
+            if wait:
+                print(json.dumps(dict(event="ready")), flush=True)
+                if await asyncio.to_thread(input) != "go":
+                    raise RuntimeError("Load not ready")
             for name in names:
                 def log(event, value=None):
                     print(json.dumps(dict(label=name, event=event, ms=round((monotonic()-start)*1000),
@@ -121,6 +126,8 @@ async def main():
     parser.add_argument('--asr', choices=['nemotron', *MODELS], default='nemotron')
     parser.add_argument('--ws', type=Path)
     parser.add_argument('--cases', choices=LINES, nargs='+', default=list(LINES))
+    parser.add_argument('--hints', action='store_true')
+    parser.add_argument('--wait-for-load', action='store_true')
     args = parser.parse_args()
     path = args.folder
     if args.mode == 'generate':
@@ -138,9 +145,10 @@ async def main():
         with patch.object(api, 'load_voice', return_value=ref):
             if args.mode == 'native':
                 await native(path, args.ws.resolve().as_uri(), 'eeei', 'Qwen/Qwen4-35B-A3B', 0,
-                             dict(terms=TERMS, phrases=PHRASES, names=args.cases, asr=args.asr))
+                             dict(terms=TERMS, phrases=PHRASES, names=args.cases, asr=args.asr,
+                                  hints=args.hints, load=args.wait_for_load))
             else:
-                await external(path, args.cases, args.asr)
+                await external(path, args.cases, args.asr, args.hints, args.wait_for_load)
     finally:
         proc = api.Nemotron.idle
         if proc and proc.returncode is None:

@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 const source=readFileSync('desktop/plugin.js','utf8').replace(/^import .*$/gm,'').replace('export default','const plugin =')
 const host={state:Object.fromEntries(Object.entries({profile:'default',connectionId:'local',cwd:'/project',focusedSessionId:'a'})
   .map(([k,value])=>[k,{get:()=>value}]))}
-const {Voice,snapshot,Vocabulary,preferences}=Function('host',source+'\nreturn {Voice,snapshot,Vocabulary,preferences}')(host)
+const {Voice,snapshot,Vocabulary,preferences,shareTitan}=Function('host',source+'\nreturn {Voice,snapshot,Vocabulary,preferences,shareTitan}')(host)
 function fixture(t,prefs={}) {
   const events=[], states=[]
   const ctx={rest:async path=>{events.push(path);return {audio:'wav'}}}
@@ -135,11 +135,22 @@ test('no speculative speech calls for remote providers or system output',async t
   assert.deepEqual(events,[])
 })
 
-test('predictive mode only prepares the one allowed listener cue',async t=>{
+test('predictive mode only prepares neutral listener cues',async t=>{
   const {voice}=fixture(t,{voice:'mac',output:'desk',predictive:true})
   voice.stream={}
   const phrases=[]
   voice.post=async(path,body)=>{phrases.push(body.content);return {audio:'local'}}
   await voice.warmCues()
-  assert.deepEqual(phrases,['Hmm.'])
+  assert.deepEqual(phrases,['Hmm.','Mm-hmm.'])
+})
+
+test('remote hints need separate explicit consent and a supported recognizer',()=>{
+  const prefs={asr:'titan-eou',hints:true}
+  assert.equal(shareTitan(prefs),false)
+  assert.equal(shareTitan({...prefs,titanHints:'true'}),false)
+  assert.equal(shareTitan({...prefs,titanHints:true}),true)
+  assert.equal(shareTitan({...prefs,titanHints:true,hints:false}),false)
+  for(const asr of ['titan-whisper','deepgram','nemotron']){
+    assert.equal(shareTitan({...prefs,titanHints:true,asr}),false)
+  }
 })

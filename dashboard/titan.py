@@ -44,6 +44,8 @@ class Client:
     def __init__(self, name, url, token):
         self.name, self.url, self.token = name, endpoint(url), token
         self.ws = self.reader = None
+        self.share_hints = False
+        self.boosting = False
 
     async def connect(self):
         from websockets.asyncio.client import connect
@@ -66,6 +68,7 @@ class Client:
                 await ws.close()
                 raise
             self.ws = ws
+            self.boosting = ready.get("phrase_boosting") is True
 
     async def receive(self):
         revision = -1
@@ -85,13 +88,18 @@ class Client:
                 if self.partial:
                     self.first.set()
 
-    async def feed(self, pcm, end):
+    async def feed(self, pcm, end, *, hints=()):
         async with asyncio.timeout(8 if end else 6):
             if self.reader is None:
                 await self.connect()
                 self.uid, self.partial, self.ending = secrets.token_hex(12), "", False
                 self.first = asyncio.Event()
-                await self.ws.send(json.dumps({"type": "start", "id": self.uid}))
+                request = {"type": "start", "id": self.uid}
+                if self.share_hints and hints:
+                    if not self.boosting:
+                        raise ValueError("This endpoint does not support phrase boosting")
+                    request["hints"] = list(hints)
+                await self.ws.send(json.dumps(request))
                 self.reader = asyncio.create_task(self.receive())
             if self.reader.done():
                 await self.reader

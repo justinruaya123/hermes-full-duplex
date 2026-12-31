@@ -221,7 +221,7 @@ test('Heart requires a working Live helper, never a silent switch to another voi
   assert.match(app.state.error,/Heart.*helper/i)
 })
 
-test('Heart prepares one cached listener clip and keeps both reply phrases on Heart',async t=>{
+test('Heart prepares cached listener clips and keeps both reply phrases on Heart',async t=>{
   const {app}=setup()
   await app.check()
   t.after(()=>app.stop())
@@ -232,7 +232,7 @@ test('Heart prepares one cached listener clip and keeps both reply phrases on He
   globalThis.Audio=class {play(){this.onplaying?.()}pause(){}removeAttribute(){}}
   v.post=async(path,body)=>{requests.push([path,body.voice,body.content]);return {audio:'wav'}}
   await v.warmCues()
-  assert.deepEqual(requests,[['/speak','heart','Hmm.']])
+  assert.deepEqual(requests,[['/speak','heart','Hmm.'],['/speak','heart','Mm-hmm.']])
   await v.speak('A complete first sentence. Another follows.',0,null,'Why?',null,
     {text:'A complete first sentence.',audio:'lead'})
   await v.player.onended()

@@ -260,6 +260,7 @@ async def active_session(ws):
                     raise api.HTTPException(409, "Enroll Voice ID before using SCL-Titan.")
                 try:
                     remote = titan.configured(data["asr"])
+                    remote.share_hints = remote.name != "titan-whisper" and data.get("share_hints") is True
                     await remote.connect()
                 except Exception:
                     raise api.HTTPException(503, "SCL-Titan unavailable. Check the tunnel and selected worker.") from None

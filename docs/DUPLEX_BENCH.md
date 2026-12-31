@@ -373,6 +373,40 @@ Native committed the weather clip at 8,508 ms versus 9,333 ms and the acronym co
 
 Run `python -m experiments.turn_alignment .review/probe` after generating the clips. On the Mac, all ten complete clips took the short endpoint at 0, 40, 80 and 120 ms offsets. Seven of eight unfinished prompts retained the hold. “I am not sure whether to use” falsely triggered completion. These trials do not test live echo, Taglish or overlapping speakers. [Separate GPU comparison and endpoint checks](TITAN_ASR.md#synthetic-gpu-comparison) cover four SCL-Titan workers.
 
+### P5.2g through P5.2i
+
+**Loaded replay.** A real Hermes lifecycle child using GPT-6.2 Sol generated a 100-case test plan without tools. The harness waited for the running state after warmup and checked it again on every observed event. It required a successful result with nonempty text. The five successful children each completed one model call and ran for 83.62 to 103.63 seconds. There was no artificial wait inside the child. Each local and Titan EOU path launched its own child. The two Titan Nemotron paths ran sequentially under one additional child. The generation workload exercises Hermes and its provider connection. It does not simulate a local compute-intensive agent or a screen-use task.
+
+The same paced synthetic English clips went through the Desktop controller with a simulated UI and media clock and through the Realtime WebSocket in a separate process. A temporary synthetic voice enrollment, Smart Turn, contextual correction and predictive listening were enabled. No microphone, chat writes, talker reply or audible playback. Each condition used six intended clips plus a different synthetic speaker. Medians are milliseconds from clip start, including the initial 320 ms silence and utterance duration. Score whole sentences ignoring case and punctuation with canonical project names and acronyms. [Per-clip data](p52ghi-results.csv).
+
+| Client | Recognizer | First text | Commit | Exact |
+| --- | --- | ---: | ---: | ---: |
+| Native | Local Nemotron MLX | 1,072.0 | 2,761.5 | 5/6 |
+| Native | Titan Nemotron | 1,115.0 | 2,824.0 | 5/6 |
+| Native | Titan Parakeet EOU | 1,035.5 | 2,764.5 | 5/6 |
+| Realtime | Local Nemotron MLX | 1,039.0 | 2,859.5 | 5/6 |
+| Realtime | Titan Nemotron | 1,172.5 | 2,916.0 | 6/6 |
+| Realtime | Titan Parakeet EOU | 1,172.5 | 2,882.0 | 4/6 |
+
+All 36 intended turns committed. All six different-speaker controls were rejected. Each path recovered both project names in both orders, the acronym pair and the vegetable edit. The local runs and both remote native runs heard “beads” for “beats”. Realtime EOU preserved “beats” but changed the verb in two comparisons. The best exact score on this sample was Realtime with remote Nemotron.
+
+**Paired latency.** Subtract local timing from remote timing on each matching clip, then take the median. Titan EOU added 124.5 ms to first text and 3 ms to commit on native, and 133.5 ms and 3.5 ms on Realtime. Titan Nemotron added 133 ms and 38.5 ms on native, and 135 ms and 19 ms on Realtime. The table shows separate group medians, which can give a different impression when clips change rank. The paired results favor keeping local Nemotron. They include Voice ID, transport, model processing and scheduling. They do not isolate network overhead. With one sample per utterance, neither the single-sentence score difference nor tail latency is established.
+
+**Remote bias check.** On four paired direct EOU streams, turning on hints recovered both instances of “Redis Cache”. One “Bok Choy” remained “bog choy”. The cash-price control and the vegetable correction were unchanged. First text was seen at the same 160 ms poll boundary, about 962 ms. Median flush was 149.5 ms without hints and 148.5 ms with hints. This small test cannot resolve a change in the latency tail. A staging tunnel timed out on an earlier attempt. The full four-pair repeat used an SSH connection with keepalives.
+
+**Listener.** We tuned a five-frame threshold for longer user-led turns on 24 synthetic passages across three voices. The number of clips with a predicted opportunity rose from 1 to 4. A separate set of 12 passages with three unseen voices rose from 0 to 1. Both versions had zero opportunities on all 24 short controls. These counts measure model proposals, before output suppression and playback. They do not establish listener preference or perceptual accuracy. Keep prediction opt-in.
+
+**Operations.** All four checkpoints accepted three synthetic GPU requests apiece, one worker resident at a time. A connected session blocked an early switch during an initial Nemotron comparison. The orchestration script exited and stopped that replay. We excluded it and repeated both paths before restoring EOU. Terminating the idle EOU process led to one automatic restart and a successful authenticated probe before the next native run. A WSL or Windows restart was outside this test. See [worker setup](TITAN_ASR.md).
+
+Reproduce with the same [generated probes](#p52d-context-and-listener-replay). Launch each remote condition only after selecting the corresponding worker. The load command uses the configured model account and can incur charges. The hint option uses only the fixed benchmark vocabulary.
+
+```sh
+"$HERMES_PYTHON" -m experiments.cue_replay .review/cues --held
+"$HERMES_PYTHON" -m experiments.load_replay native .review/probe --ws "$WS_WRAPPER" --asr nemotron --cases banana context pair negative edit spoken other
+"$HERMES_PYTHON" -m experiments.load_replay realtime .review/probe --asr titan-eou --hints --cases banana context pair negative edit spoken other
+"$HERMES_PYTHON" -m experiments.load_replay both .review/probe --ws "$WS_WRAPPER" --asr titan-nemotron --hints --cases banana context pair negative edit spoken other
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

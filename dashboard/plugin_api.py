@@ -598,7 +598,7 @@ class ListenerCue:
         self.tail = b""
         self.state = {}
         self.high = False
-        self.steps = self.sustained = 0
+        self.steps = self.sustained = self.soft = 0
         self.worker = None
         self.last = 0
         self.failed = False
@@ -635,7 +635,9 @@ class ListenerCue:
             # of continuous model context. Keep the same future-speech gate.
             self.steps += 1
             self.sustained = self.sustained + 1 if cue >= .35 and future >= .92 else 0
-            if (high and self.high) or (self.steps >= 75 and self.sustained >= 3):
+            self.soft = self.soft + 1 if cue >= .28 and future >= .92 else 0
+            if ((high and self.high) or (self.steps >= 75 and self.sustained >= 3)
+                    or (self.steps >= 125 and self.soft >= 5)):
                 age = (len(audio) - i - 1280) / 32000
             self.high = high
         return age
@@ -667,7 +669,7 @@ class ListenerCue:
                     self.state = {}
                     self.tail = b""
                     self.gap = self.high = False
-                    self.steps = self.sustained = 0
+                    self.steps = self.sustained = self.soft = 0
                 elif age is not None:
                     self.last = self.sent - age
             except Exception:
@@ -1014,12 +1016,24 @@ class CloudCall:
             self.idle = None
 
 
+def titan_hints(request):
+    if __package__:
+        from .pronunciation import PROTECTED
+    else:
+        from pronunciation import PROTECTED
+    pairs = acoustic_phrases(request.terms, request.phrases)
+    names = acoustic_names(request.terms, request.spelled)
+    return [s for s in pairs + names if s[0].isupper() and s.lower() not in PROTECTED
+            and not re.search(r"token|secret|password|apikey|\bresume\b", s, re.I)]
+
+
 class TitanTurn(Nemotron):
     """Share the local gate and endpoint. Only verified samples reach the worker."""
 
     def __init__(self, client):
         super().__init__()
         self.client = client
+        self.hints = ()
 
     async def open(self):
         self.reference = load_voice()
@@ -1028,7 +1042,7 @@ class TitanTurn(Nemotron):
 
     async def decode(self, data, end):
         try:
-            return await self.client.feed(data, end)
+            return await self.client.feed(data, end, hints=self.hints)
         except Exception:
             raise HTTPException(503, "Remote speech dropped. Check the ASR endpoint.") from None
 
@@ -1174,6 +1188,8 @@ async def start_turn(request, cloud=None, remote=None):
     turns[turn.id] = turn
     try:
         await turn.engine.open()
+        if remote and remote.share_hints:
+            turn.engine.hints = titan_hints(request)
         if request.asr == "nemotron":
             pairs = acoustic_phrases(request.terms, request.phrases)
             names = acoustic_names(request.terms, request.spelled) + pairs

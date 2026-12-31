@@ -108,3 +108,29 @@ class PredictiveTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(cue, 'step', return_value=(.38, .96)):
             self.assertIsNone(cue.feed(bytes(1280 * 2)))
             self.assertEqual(cue.feed(bytes(1280)), 0)
+
+    def test_long_turn_needs_five_contiguous_soft_predictions(self):
+        cue = api.ListenerCue()
+        with patch.object(cue, "step", return_value=(.30, .96)):
+            self.assertIsNone(cue.feed(bytes(1280 * 124)))
+        with patch.object(cue, "step", return_value=(.32, .91)):
+            self.assertIsNone(cue.feed(bytes(1280)))
+        with patch.object(cue, "step", return_value=(.30, .96)):
+            self.assertIsNone(cue.feed(bytes(1280 * 4)))
+            self.assertEqual(cue.feed(bytes(1280)), 0)
+
+    async def test_realtime_alternates_only_cached_cues_after_cooldown(self):
+        from dashboard import realtime_provider as rt
+        engine = Mock(predictive=True, cue_pcm=b"first", alt_cue_pcm=b"second")
+        session = rt.Session(None, engine)
+        session.begin = AsyncMock()
+        result = {"quiet": 0}
+        await session.backchannel(result)
+        session.begin.assert_awaited_once_with("Hmm.", None, b"first")
+        session.fresh()
+        await session.backchannel(result)
+        self.assertEqual(session.begin.await_count, 1)
+        session.next_cue = 0
+        await session.backchannel(result)
+        session.begin.assert_awaited_with("Mm-hmm.", None, b"second")
+        self.assertEqual(session.history, [])

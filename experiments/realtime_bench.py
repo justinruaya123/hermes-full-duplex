@@ -146,6 +146,10 @@ async def native(path, ws, provider, model, stops, probe=None):
             await send(key=key, port=server.sockets[0].getsockname()[1], model=model, provider=provider, stops=stops, probe=probe)
             if (await read())['event'] != 'ready':
                 raise RuntimeError('Native warmup failed')
+            if probe and probe.get("load"):
+                if await asyncio.to_thread(input) != "go":
+                    raise RuntimeError("Load not ready")
+                await send(go=True)
             if stops or probe:
                 while (await read())['event'] != 'done':
                     pass
