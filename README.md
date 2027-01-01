@@ -67,6 +67,20 @@ hermes plugins install justinruaya123/hermes-full-duplex --enable
 
 After installing the matching Desktop integration, open **Hermes Market → Plugins → Plugin options → Reload local plugins**, then check the **Desktop** switch on the Full Duplex card. The backend needs the plugin enabled in the active profile. Use **Settings → Plugins → Full Duplex** to choose **Conversation model**, **Background agent**, recognition and playback separately. The two model choices are saved per profile. The two selectors show the model and provider for each role. Settings use the Hermes model catalog. Live uses a saved provider and model directly. If the provider rejects the selection, choose a working model in Settings. Inheriting the current chat model still requires a gateway lookup. The main agent keeps its own selection. Playback follows Hermes by default. On Mac you can explicitly choose **Local Whisper · English** and **macOS system voice** here if the configured workers are missing. This leaves the agent’s global speech settings alone. To turn off the backend, run `hermes plugins disable hermes-full-duplex` and disable its Desktop contribution in Plugins.
 
+#### Experimental voice isolation
+
+Local Nemotron can run [Scicom 22M Agent INT8](https://huggingface.co/Scicom-intl/voice-isolator-cpu) alongside CAM++ Voice ID. It is off by default. The [overlap trials](docs/DUPLEX_BENCH.md#p53l-through-p53o) include false accepts. Keep checking the final wording before relying on commands in a shared room.
+
+For the optional model, use the same Hermes Python with ONNX Runtime and NumPy. Run the following from this checkout or the installed plugin directory.
+
+```sh
+"$HERMES_PYTHON" dashboard/isolation.py
+```
+
+The installer verifies the pinned Scicom runner and three model files in `~/.hermes/voice/scicom-c22-vbjp`. No downloads occur during a call. Update the Desktop plugin and backend together, then reload the helper before using the feature.
+
+In **Voice → Full Duplex**, choose local Nemotron. Under **Voice ID**, select **Set up voice isolation** or check **Isolate my voice** during first enrollment. Read the three phrases and the independent check. The old profile stays intact until verification succeeds. Two speaker templates stay on the Mac in the current profile. No recordings are saved. Use **Turn off isolation** to keep CAM++ only, or **Delete Voice ID** to remove both. Realtime uses the same default-profile enrollment on the next local turn. Switching to a remote recognizer does not carry this filter over.
+
 #### Local semantic turn detection
 
 Download [Smart Turn v3.2 CPU](https://huggingface.co/pipecat-ai/smart-turn-v3/blob/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx) and verify SHA-256 `2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f` before placing it at `~/.hermes/voice/smart-turn-v3.2-cpu.onnx`. Restart Live. Nemotron already requires ONNX Runtime and faster-whisper. The detector runs on the CPU with up to eight seconds of audio in memory. It adds no network request or second speech recognizer. The Listening meter waits for accepted speech. A rejected sound alone cannot show a Voice ID mismatch.
@@ -121,7 +135,7 @@ The next Live connection detects that directory. The renderer starts on first WA
 
 On the integrated build use **Settings → Voice → Conversation → Full Duplex → Voice ID**. Sit where you normally speak, keep the speakers quiet and record each displayed phrase when Listening appears. Three samples form a reference. A separate fourth sample checks the match. Each recording lasts about 4.5 seconds. Cancel or leave settings to discard unfinished samples. To remove the reference choose **Delete Voice ID**. Voice ID works with both Nemotron and Deepgram on the Mac helper. Other recognizers require removing the reference.
 
-The plugin sends enrollment clips through the local Desktop bridge to the local gateway and keeps them in memory during enrollment. It saves only a model identifier and 512-number biometric template as `full-duplex-voice-v1.json` in the profile home, with owner-only permissions. Anyone with access to your Mac account or backups might read it. This feature filters turn starts. It cannot separate simultaneous speakers, detect replays or authorize sensitive actions. Once a turn passes, the configured conversational provider may receive its final text.
+The plugin sends enrollment clips through the local Desktop bridge to the local gateway and keeps them in memory during enrollment. It saves a model identifier, the 512-value CAM++ template and, only with isolation enabled, a 256-value Scicom template in `full-duplex-voice-v1.json` in the profile home, with owner-only permissions. Anyone with access to your Mac account or backups might read it. Voice ID checks speaker ownership. The optional isolation filter can reduce overlapping voices. Neither feature can reliably exclude all other speakers, detect replays or authorize sensitive actions. Once a turn passes, the configured conversational provider may receive its final text.
 
 Install [sherpa-onnx 2.0.4](https://pypi.org/project/sherpa-onnx/2.0.4/) and the matching core wheel for the gateway Python in `~/.hermes/voice/speaker-id/lib`. Install [3D-Speaker CAM++](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) at `~/.hermes/voice/speaker-id/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx` with SHA-256 `98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5`. The verifier runs on CPU. The plugin downloads nothing. Older WeSpeaker templates block recognition until you replace them by recording the four phrases or explicitly delete Voice ID.
 

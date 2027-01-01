@@ -1168,3 +1168,55 @@ test('a verified turn at the duration limit is never submitted and the next ques
     assert.deepEqual(answers,['A fresh question.'])
   })
 })
+
+test('continuous room speech needs a fresh, complete, verified isolated pause',()=>{
+  for(const [pause,ends] of [
+    [{},true],[{quiet:13},false],[{complete:false},false],[{at:14},false],
+    [{isolated:false},false],[{verified:false},false],[{target:24},false]
+  ]){
+    const v=new Voice({},snapshot(),{asr:'nemotron',semantic:true},null,()=>{})
+    v.enqueue=()=>{}
+    frames(v,20)
+    v.turn.candidate=false
+    v.turn.pause={at:20,quiet:14,complete:true,target:10,verified:true,isolated:true,...pause}
+    frames(v,1)
+    assert.equal(!v.turn,ends,JSON.stringify(pause))
+  }
+})
+
+test('local isolation requires installed weights only when enabled',()=>{
+  const status={speaker:true,enrolled:true,nemotron:true,mac:true,isolated:true,scicom:false}
+  const info={status,provider:'configured',model:'fast'}
+  const prefs={asr:'nemotron',voice:'mac'}
+  assert.throws(()=>prepare(info,prefs),/Scicom/)
+  assert.ok(prepare({...info,status:{...status,isolated:false}},prefs))
+  assert.ok(prepare({...info,status:{...status,scicom:true}},prefs))
+})
+
+test('Voice ID keeps the old enrollment during an optional isolation setup',async()=>{
+  const hooks=[]
+  let cursor,action
+  const useState=initial=>{
+    const i=cursor++
+    if(!(i in hooks))hooks[i]=typeof initial==='function'?initial():initial
+    return [hooks[i],value=>{hooks[i]=value}]
+  }
+  const component=Function('host','useState','useEffect','h','Button',
+    source.replace('export default','const plugin =')+'\nreturn VoiceID')(
+      host,useState,()=>{},(tag,props,...children)=>({tag,props,children}),'Button')
+  const logic={ctx:{rest:async path=>{action=path}},app:{stop:()=>{}},local:true,
+    status:{profile:'one',scicom:true,enrolled:true},changed:()=>{}}
+  function buttons(){
+    cursor=0
+    return Object.fromEntries(component(logic).children.flatMap(node=>node?.children??[])
+      .filter(node=>node?.tag==='Button').map(node=>[node.children[0],node.props.onClick]))
+  }
+  buttons()['Set up voice isolation']()
+  assert.ok(buttons()['Record phrase'])
+  buttons().Cancel()
+  assert.equal(action,undefined)
+  assert.ok(buttons()['Delete Voice ID'])
+  logic.status.isolated=true
+  await buttons()['Turn off isolation']()
+  assert.equal(action,'/voice-id/isolation-off')
+})

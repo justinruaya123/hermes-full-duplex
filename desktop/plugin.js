@@ -364,6 +364,8 @@ function prepare(info, prefs, checkingSettings=false) {
   if (prefs.asr === 'deepgram' && !status.deepgram && !checkingSettings) throw Error('Set DEEPGRAM_API_KEY in this Hermes profile.')
   if (status.reenroll) throw Error('Record a new Voice ID for the updated speaker model.')
   if (status.enrolled && (!streamingASR(prefs.asr) || !status.speaker)) throw Error('Voice ID requires a streaming recognizer and the local speaker model.')
+  if (prefs.asr === 'nemotron' && status.isolated && !status.scicom)
+    throw Error('Install Scicom or turn off isolation in Voice ID.')
   if (prefs.asr === 'nemotron' && !status.nemotron) throw Error('Nemotron needs the local MLX streaming worker. Check the installation and restart the gateway.')
   if (prefs.asr === 'parakeet' && !status.parakeet) throw Error('Local Parakeet needs the MLX runtime and English checkpoint.')
   if (titanModels.has(prefs.asr) && (!status.enrolled || (!checkingSettings && status.remote!==prefs.asr))) {
@@ -820,8 +822,11 @@ class Voice {
       // Extrapolate at most one packet. Sustained new audio gets a fresh
       // Silero decision before we commit the previous pause.
       const settled = !this.detector.resume && this.detector.quiet >= pending + 3
-      if (settled && pause.complete != null && pending <= STREAM_FRAMES &&
-          quiet >= (pause.target ?? (pause.complete ? 14 : 40))) event = this.detector.end()
+      const isolated = pause.isolated && pause.verified && pause.complete === true &&
+        !this.turn.candidate && !this.detector.resume && pending <= 2 &&
+        pause.quiet >= Math.max(14,pause.target ?? 14)
+      if (isolated || (settled && pause.complete != null && pending <= STREAM_FRAMES &&
+          quiet >= (pause.target ?? (pause.complete ? 14 : 40)))) event = this.detector.end()
     } else if (this.detector.loud && !this.detector.quiet) this.lastVoiced=performance.now()
     if (this.phase === 'Listening' && this.meterTick++ % 3 === 0) {
       if (!this.turn && !this.detector.loud && this.desk) this.notice()
@@ -1031,7 +1036,7 @@ class Voice {
     }
     if (!end && this.turn === turn && this.prefs.semantic && Number.isInteger(data.quiet)) {
       turn.pause = {at:turn.offset+frames.length,quiet:data.quiet,complete:data.complete,
-        target:data.target,verified:data.verified}
+        target:data.target,verified:data.verified,isolated:data.isolated}
     }
     if (this.idle && !end) return
     if (turn.candidate) {
@@ -1634,7 +1639,15 @@ function background(ctx, app) {
   }
 }
 
-function VoiceID({ctx, app, status, changed}) {
+const prompts = [
+  'My voice should sound clear at this distance.',
+  'The morning light comes through the window.',
+  'Please make the next answer a little shorter.',
+  'Hermes, what time does the meeting begin?'
+]
+
+function VoiceID({ctx, app, status, changed, local}) {
+  const [isolate,setIsolate] = useState(false)
   const [samples,setSamples] = useState([])
   const [enrolled,setEnrolled] = useState(status.enrolled && !status.reenroll)
   const [phase,setPhase] = useState('')
@@ -1642,6 +1655,8 @@ function VoiceID({ctx, app, status, changed}) {
   const [capture] = useState(()=>({key:snapshot().key}))
   useEffect(()=>{ capture.closed=false; return ()=>{ capture.closed=true; capture.cancel?.() } },[capture])
   const step = samples.length
+  const updating = enrolled && isolate
+  const recording = !enrolled || updating
   async function record() {
     if (phase) return
     app.stop()
@@ -1685,10 +1700,11 @@ function VoiceID({ctx, app, status, changed}) {
       if (next.length < prompts.length) return setSamples(next)
       setPhase('Checking your voice…')
       const result = await ctx.rest('/voice-id',{method:'POST',timeoutMs:45000,
-        body:{profile:status.profile,samples:next}})
+        body:{profile:status.profile,samples:next,isolate}})
       if (valid()) {
         setEnrolled(result.enrolled)
-        changed(result.enrolled)
+        setIsolate(false)
+        changed(result.enrolled,result.isolated)
         setSamples([])
       }
     } catch (e) {
@@ -1702,6 +1718,15 @@ function VoiceID({ctx, app, status, changed}) {
       if (valid()) setPhase('')
     }
   }
+  async function disable() {
+    app.stop()
+    setPhase('Turning off…')
+    try {
+      await ctx.rest('/voice-id/isolation-off',{method:'POST',body:{profile:status.profile}})
+      if (!capture.closed) {changed(true,false);setError('')}
+    } catch { setError('Couldn’t turn off isolation. Check the local connection.') }
+    finally { if (!capture.closed) setPhase('') }
+  }
   async function forget() {
     app.stop()
     setPhase('Deleting…')
@@ -1714,14 +1739,21 @@ function VoiceID({ctx, app, status, changed}) {
   const button = (label,onClick,disabled=false)=>h(Button,{variant:'outline',size:'sm',onClick,disabled},label)
   return h('section',{style:{display:'grid',gap:8}},
     h('strong',null,enrolled?'Voice ID · On':'Voice ID'),
-    h('span',null,enrolled?'Your voice is checked locally before interrupting.':
+    h('span',null,isolate?'Read four phrases. Two voiceprints stay in this profile on your Mac. Recordings are discarded.':
+      enrolled?(status.isolated?'Voice isolation is on for local Nemotron.':'Your voice is checked locally before interrupting.'):
       'Read four phrases in a quiet room. Only your voiceprint is saved on this Mac, for this profile.'),
-    !enrolled && h('span',null,(step===3?'Check':(step+1)+' of 3')+' · “'+prompts[step]+'”'),
+    local && status.scicom && !enrolled && h('label',null,h('input',{type:'checkbox',
+      checked:isolate,disabled:!!phase||!!step,onChange:e=>setIsolate(e.target.checked)}),' Isolate my voice'),
+    recording && h('span',null,(step===3?'Check':(step+1)+' of 3')+' · “'+prompts[step]+'”'),
     h('div',{style:{display:'flex',gap:8}},
-      enrolled ? button(phase||'Delete Voice ID',forget,!!phase) :
+      enrolled && !updating && status.isolated && button('Turn off isolation',disable,!!phase),
+      enrolled && !updating && !status.isolated && local && status.scicom &&
+        button('Set up voice isolation',()=>setIsolate(true),!!phase),
+      !recording ? button(phase||'Delete Voice ID',forget,!!phase) :
         button(phase||(step===3?'Verify voice':'Record phrase'),record,!!phase),
-      (phase==='Listening…'||(step>0 && !phase)) && button('Cancel',()=>{
+      (phase==='Listening…'||((step>0 || updating) && !phase)) && button('Cancel',()=>{
         capture.cancel?.()
+        setIsolate(false)
         setSamples([])
       })),
     status.reenroll && !phase && !step && button('Delete previous Voice ID',forget),
@@ -1901,8 +1933,8 @@ function Settings({ctx, app}) {
       ...app.timings.report().map(line=>h('p',{key:line},line))),
     warning && h('p',{role:'alert'},warning),
     info && (info.status.enrolled || (streamingASR(prefs.asr) && info.status.speaker)) &&
-      h(VoiceID,{ctx,app,status:info.status,key:connection+':'+profile+':'+chat,
-        changed:enrolled=>setInfo(old=>old && ({...old,status:{...old.status,enrolled,reenroll:false}}))}),
+      h(VoiceID,{ctx,app,status:info.status,local:prefs.asr==='nemotron',key:connection+':'+profile+':'+chat+':'+prefs.asr,
+        changed:(enrolled,isolated=false)=>setInfo(old=>old && ({...old,status:{...old.status,enrolled,isolated,reenroll:false}}))}),
     h('div',null,h(Button,{variant:'outline',size:'sm',onClick:()=>{
       const owner=snapshot()
       app.vocabulary.clear(owner.scope)

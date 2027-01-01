@@ -86,7 +86,11 @@ flowchart TD
     Mic --> Local["Local VAD and echo handling"]
     Local --> Verify{"Local speaker and addressee check"}
     Verify -->|Unknown| Hold
-    Verify -->|Eligible| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
+    Local -->|R66 · opted-in local Nemotron| Filter["Scicom C22_vbjp · fixed enrollment"]
+    Filter --> Join["Match the same turn and PCM window"]
+    Verify -->|Eligible with isolation| Join
+    Join -->|Isolated audio only| ASR
+    Verify -->|Eligible without isolation| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
     Answer["Selected chat · public exchanges and explicit corrections"] --> Terms["Rank up to 12 local terms"]
     Terms -.-> Personal["Up to four pronunciation corrections"]
     Personal -.->|Same topic and unique match| Names
@@ -123,6 +127,8 @@ flowchart TD
     Verify -->|Four seconds unverified in Desktop| Rotate["Discard candidate and keep listening"]
     Monitor -->|Two consecutive speaker mismatches| Rotate
     Rotate --> Local
+    Join -.->|R66 · compare aligned waveforms| Timing["Clean timing until suppression, then filtered timing"]
+    Timing --> Monitor
     Monitor -->|Quiet for 160 ms| Pause["Local Smart Turn scores one pause"]
     Pause -->|Verified local Nemotron outside playback| Budget["R59–60 · confidence, qualifiers and comparisons"]
     Budget -->|Silence budget met| Gate
@@ -576,6 +582,12 @@ The bilingual experiment substitutes a local Whisper Turbo prefix decoder at the
 Hermes Desktop `c9943081db` supplies the chat owner and creates a native session for Talk in a draft. If a call is already running, the reserved `new` address may receive a committed turn only while the primary composer remains an empty draft. Unresolved stored sessions cannot become drafts. The focused composer pins both native spoken rows above its call controls. While history loads, the composer may supply the active runtime ID in place of the stored ID. Reject a different runtime or a conflicting stored ID. Partials update in place and clear on return to listening without writing to the spoken-line store. Direct local answers retain their existing chat receipts. For another device, require the configured Mac audio helper and send committed turns through the selected composer's own queue. A profile or device change ends capture. See [measured results and limits](DUPLEX_BENCH.md#p53j-and-p53k).
 
 **R65 · D9 · Room speech and recovery.** On enrolled streaming paths, verify the onset as usual. After an initial mismatch, require a stronger match and decode only the window used for the successful match. Recheck every 960 ms of subsequent audio. Two consecutive speech windows below the follow-up threshold discard the turn. A single weak window or silence cannot do this. The first window can contain overlapping voices. This check cannot isolate an individual voice in mixed audio or retract audio already streamed to a configured remote recognizer.
+
+**R66 · P5.3l–o · D9 and D11.** Both adapters use the same local Nemotron turn. With isolation enabled, run raw CAM++ admission and the enrolled Scicom CPU stream concurrently under the existing packet lock. The owner check, playback-only stop and 960 ms raw speaker checks keep their original thresholds. Before admission, hold at most 1.28 seconds of each signal plus the filter tail. If a different speaker was rejected, restart the filter on the verified window alone. No decoder sees the rejected prefix. Only the filtered branch supplies recognition, listener prediction and Taglish checks. Smart Turn uses the original local timing signal while the aligned difference stays at least 30 dB below the original speech energy. It switches to filtered timing for the rest of the turn once the difference crosses that threshold. This experimental threshold cannot admit speech or release raw audio to a recognizer. A failed filter fails the turn. Never resend raw speech in its place.
+
+The filter owns one turn's recurrent state and shares only the model sessions. It bridges arbitrary PCM boundaries to 160-sample hops with a fixed 319-sample delay including the analysis window. A final flush drains the tail. No extra audio connection, inference provider or LLM is involved. Desktop can end over continuing room speech only on a fresh, verified, complete isolated pause with at least 14 observed quiet frames and the semantic deadline satisfied. Ordinary silence retains the existing fast path. Realtime uses the shared deadline on observed frames.
+
+Voice ID enrollment is an explicit user action. Three recordings produce a second, model-specific vector only after all four pass confirmation. Store both vectors atomically in the same private profile file. Disabling isolation removes the new vector. Deleting Voice ID removes both. Existing profiles, Titan and Deepgram continue using their prior routing. The experimental option remains off by default pending [paired trials and acoustic validation](DUPLEX_BENCH.md#p53l-through-p53o).
 
 Desktop rotates a candidate that remains unverified for roughly four seconds. At the capture limit, drop the unfinished turn without disconnecting, submitting partial words or cancelling work. Keep the local microphone session available after a talker timeout. Remove the failed message from the next talker request and never retry an action automatically.
 

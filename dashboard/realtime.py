@@ -145,7 +145,7 @@ def ready():
                 predictive=api.LISTENER_MODEL.is_file(),
                 nemotron=api.nemotron_ready(), speaker=api.SPEAKER_MODEL.is_file()
                 and (api.VOICE_RUNTIME / "lib/sherpa_onnx").is_dir(),
-                enrolled=api.voice_path().is_file(), reenroll=api.needs_enrollment())
+                **api.voice_status())
 
 
 def warm_imports(predictive=False):

@@ -23,6 +23,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 
+if __package__:
+    from . import isolation
+else:
+    # The Hermes dashboard loads this file by path without a package.
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    _spec = spec_from_file_location("duplex_isolation", Path(__file__).with_name("isolation.py"))
+    isolation = module_from_spec(_spec)
+    _spec.loader.exec_module(isolation)
+
+
 def require_enabled():
     # Desktop copies are app-wide. An installed copy is not a profile grant.
     from hermes_cli.config import load_config_readonly
@@ -111,8 +122,7 @@ def status():
         "semantic": TURN_MODEL.is_file(),
         "predictive": LISTENER_MODEL.is_file(),
         "speaker": SPEAKER_MODEL.is_file() and (VOICE_RUNTIME / "lib/sherpa_onnx").is_dir(),
-        "reenroll": needs_enrollment(),
-        "enrolled": voice_path().is_file(),
+        **voice_status(),
         "profile": owner().name if owner().parent.name == "profiles" else "default",
     }
 
@@ -452,6 +462,14 @@ def voice_path():
     return owner() / "full-duplex-voice-v1.json"
 
 
+class VoiceReference(list):
+    """One atomic profile read. The existing verifier still consumes a list."""
+
+    def __init__(self, embedding, isolation=None):
+        super().__init__(embedding)
+        self.isolation = isolation
+
+
 def load_voice():
     try:
         values = json.loads(voice_path().read_text())
@@ -460,21 +478,35 @@ def load_voice():
     if (not isinstance(values, dict) or values.get("model") != SPEAKER_MODEL.name
             or not isinstance(values.get("embedding"), list) or len(values["embedding"]) != 512):
         raise HTTPException(409, "Record a new Voice ID in Full Duplex settings.")
-    return unit(values["embedding"])
+    vector = values.get("scicom_c22_vbjp")
+    if "scicom_c22_vbjp" in values:
+        try:
+            isolation.validate(vector)
+        except ValueError:
+            raise HTTPException(409, "Record a new Voice ID for voice isolation.") from None
+    return VoiceReference(unit(values["embedding"]), vector)
+
+
+def voice_status():
+    try:
+        reference = load_voice()
+    except (HTTPException, ValueError, TypeError):
+        return dict(enrolled=True, reenroll=True, scicom=isolation.available(), isolated=False)
+    return dict(enrolled=reference is not None, reenroll=False, scicom=isolation.available(),
+                isolated=getattr(reference, "isolation", None) is not None)
 
 
 def needs_enrollment():
-    try:
-        load_voice()
-        return False
-    except (HTTPException, ValueError, TypeError):
-        return True
+    return voice_status()["reenroll"]
 
 
-def save_voice(values):
+def save_voice(values, isolation=None):
     dest = voice_path()
     with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False, mode="w") as f:
-        json.dump({"model": SPEAKER_MODEL.name, "embedding": values}, f)
+        record = {"model": SPEAKER_MODEL.name, "embedding": values}
+        if isolation is not None:
+            record["scicom_c22_vbjp"] = isolation
+        json.dump(record, f, allow_nan=False)
     Path(f.name).replace(dest)
 
 
@@ -483,6 +515,7 @@ class Profile(BaseModel):
 
 
 class Enrollment(Profile):
+    isolate: bool = False
     samples: list[str] = Field(min_length=4, max_length=4)
 
 
@@ -500,7 +533,7 @@ def enroll_voice(request: Enrollment):
     check_profile(request)
     if not SPEAKER_MODEL.is_file():
         raise HTTPException(409, "Install the local voice verifier first.")
-    samples = []
+    samples, clips = [], []
     try:
         for encoded in request.samples:
             if len(encoded) > 260000:
@@ -514,12 +547,30 @@ def enroll_voice(request: Enrollment):
             if not speech:
                 raise ValueError()
             samples.append(voice_vector(speech[:64000]))
+            if request.isolate and len(clips) < 3:
+                clips.append(speech)
         reference = voice_reference(samples)
     except ValueError:
         raise HTTPException(422, "Use one clear voice and repeat all four phrases.") from None
+    vector = None
+    if request.isolate:
+        try:
+            vector = isolation.enroll(clips)
+        except Exception:
+            raise HTTPException(503, "Check the local Scicom installation and retry enrollment.") from None
     check_profile(request)
-    save_voice(reference)
-    return {"enrolled": True}
+    save_voice(reference, vector)
+    return {"enrolled": True, "isolated": request.isolate}
+
+
+@router.post("/voice-id/isolation-off")
+def disable_isolation(request: Profile):
+    check_profile(request)
+    voice = load_voice()
+    if voice is None:
+        raise HTTPException(409, "Voice ID changed. Reopen settings.")
+    save_voice(voice)
+    return {"enrolled": True, "isolated": False}
 
 
 @router.post("/voice-id/delete")
@@ -992,6 +1043,9 @@ class Nemotron:
         self.bias = b""
         self.pending = bytearray()
         self.reference = None
+        self.isolator = None
+        self.pause_signal = None
+        self.isolated_prefix = bytearray()
         self.started = False
         self.rejected = False
         self.speaker_window = bytearray()
@@ -1017,6 +1071,14 @@ class Nemotron:
             raise HTTPException(409, "Voice verifier unavailable.")
         if not nemotron_ready():
             raise HTTPException(409, "Nemotron streaming is unavailable on this Mac.")
+
+        vector = getattr(self.reference, "isolation", None)
+        if vector is not None:
+            try:
+                self.isolator = await asyncio.to_thread(isolation.Isolator, vector)
+                self.pause_signal = isolation.PauseSignal(self.isolator.delay)
+            except Exception:
+                raise HTTPException(503, "Voice isolation unavailable. Check Scicom or update Voice ID.") from None
 
     spawn_lock = asyncio.Lock()
 
@@ -1074,10 +1136,10 @@ class Nemotron:
         # Silence, taps and short hesitations are not speaker changes.
         return not speech or matches(self.reference, voice_vector(speech), 0.5)
 
-    async def feed(self, data, end):
+    async def admit(self, data, end):
         if self.started and self.reference:
             if self.rejected:
-                return "" if end else None
+                return None
             # Recheck disjoint 960 ms windows after onset. A single weak
             # embedding must not cut off a phrase. Never flush a mixed turn.
             self.speaker_window.extend(data)
@@ -1087,7 +1149,7 @@ class Nemotron:
                 missed = not await asyncio.to_thread(self.still_owner, window)
                 if missed and self.missed_speaker:
                     self.rejected = True
-                    return "" if end else None
+                    return None
                 self.missed_speaker = missed
         if not self.started:
             self.pending.extend(data)
@@ -1100,45 +1162,79 @@ class Nemotron:
                         if self.short_stop is None:
                             vector = await asyncio.to_thread(voice_vector, speech)
                             self.short_stop = matches(self.reference, vector, 0.5)
-                        if not end:
-                            return None
-                        if not self.short_stop:
-                            return ""
-                        # A short match can silence speech, never start or stop work.
-                        text = await self.decode(bytes(self.pending), True)
-                        return text if re.fullmatch(r"stop[.!?]*", text, re.I) else ""
+                        return bytes(self.pending) if end and self.short_stop else None
                     self.short_stop = None
                 else:
                     speech = await asyncio.to_thread(voiced_segment, bytes(self.pending), 12)
                 if not speech:
-                    return "" if end else None
+                    return None
                 window = speech[-30720:]
                 vector = await asyncio.to_thread(voice_vector, window)
                 if self.rejected:
                     # Do not release rejected pre-roll when the owner joins.
                     if not matches(self.reference, vector, 0.5):
-                        return "" if end else None
+                        return None
                     self.pending[:] = window
                     self.rejected = False
                 elif not matches(self.reference, vector):
                     self.rejected = True
-                    return "" if end else None
+                    return None
             elif not await asyncio.to_thread(speech_present, bytes(self.pending)):
-                return "" if end else None
+                return None
             self.started = True
             # Decode the verified prefix immediately, including the onset.
             data = bytes(self.pending)
             self.pending.clear()
+        return data
+
+    async def feed(self, data, end):
+        if self.isolator is None:
+            data = await self.admit(data, end)
+        else:
+            # The packet lock serializes the recurrent stream. Neither branch
+            # can publish audio or a hypothesis before both have succeeded.
+            original = data
+            onset = not self.started
+            retry = onset and self.rejected
+            admitted, clean = await asyncio.gather(
+                self.admit(data, end), asyncio.to_thread(self.isolator, data, end)
+            )
+            if onset:
+                self.isolated_prefix.extend(clean)
+                tail = max(0, len(clean) - len(data))
+                del self.isolated_prefix[:-(40960 + tail)]
+                if admitted is not None:
+                    if retry:
+                        # Rebuild from the exact matched window, dropping any
+                        # state and audio from the previously rejected speaker.
+                        self.isolator = isolation.Isolator(self.reference.isolation)
+                        clean = await asyncio.to_thread(self.isolator, admitted, end)
+                    else:
+                        clean = bytes(self.isolated_prefix)
+                    self.isolated_prefix.clear()
+            data = clean if admitted is not None else None
+        if data is None:
+            return "" if end else None
+        if end and self.short_stop:
+            # The special short path can only silence playback.
+            text = await self.decode(data, True)
+            return text if re.fullmatch(r"stop[.!?]*", text, re.I) else ""
         if self.detector and not end:
             if self.predictor:
                 self.predictor.submit(data)
+            timing = self.pause_signal.select(admitted, data) if self.pause_signal else data
             text, self.pause = await asyncio.gather(
-                self.decode(data, end), asyncio.to_thread(self.detector.feed, data)
+                self.decode(data, end), asyncio.to_thread(self.detector.feed, timing)
             )
             if (type(self) is Nemotron and self.reference and not self.playback
                     and text and self.pause.get("complete") is not None):
                 self.pause["target"] = await asyncio.to_thread(self.detector.deadline, text)
                 self.pause["complete"] = self.detector.complete
+            if self.isolator and self.pause.get("complete") is True:
+                self.pause["isolated"] = True
+                # Suppression alone cannot accelerate a noisy-room endpoint.
+                if not low_energy(original[-2048:]):
+                    self.pause["target"] = max(14, self.pause.get("target") or 14)
             if self.check and self.reference and not self.playback:
                 self.check.update(self.detector, data)
             if self.drafting and self.reference and not self.playback:
@@ -1169,6 +1265,9 @@ class Nemotron:
         self.detector = None
         self.pending.clear()
         self.speaker_window.clear()
+        self.isolated_prefix.clear()
+        self.isolator = None
+        self.pause_signal = None
         proc, self.process = self.process, None
         if not proc or proc.returncode is not None:
             return
@@ -1348,6 +1447,11 @@ async def warm():
     if not nemotron_ready():
         raise HTTPException(409, "Nemotron streaming is unavailable on this Mac.")
     if not any(isinstance(t.engine, Nemotron) for t in turns.values()):
+        if getattr(load_voice(), "isolation", None) is not None:
+            try:
+                await asyncio.to_thread(isolation.runtime, isolation.ROOT)
+            except Exception:
+                raise HTTPException(503, "Check the local Scicom installation.") from None
         await Nemotron.worker(reserve=False)
     return {}
 
