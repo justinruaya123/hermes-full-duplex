@@ -50,6 +50,11 @@
 | P5.3i | [Compare a bilingual streaming adapter with Nemotron](docs/DUPLEX_BENCH.md#p53h-and-p53i) on the same synthetic audio. | Verify real Taglish speech before offering another default recognizer. |
 | P5.3j | [Bound Realtime backlog and isolate consecutive trials](docs/DUPLEX_BENCH.md#p53j-and-p53k). | Track tail latency during MLX stalls and retest interruption under saturation. |
 | P5.3k | [Improve opted-in Nemotron Taglish spelling](docs/DUPLEX_BENCH.md#p53j-and-p53k). | Validate with unscripted speech, project names and mixed-language negatives before widening corrections. |
+| P5.3l | [Parallel raw Voice ID and isolated local Nemotron](docs/ARCHITECTURE.md#d9--listen-during-playback) in both clients. | Keep opt-in until matched caption and finalization latency hold under load. |
+| P5.3m | [Optional Scicom enrollment inside Voice ID](README.md#experimental-voice-isolation). | Verify enrollment, cancellation, turn-off and deletion with the user's Mac microphone. |
+| P5.3n | Use verified, isolated Smart Turn pauses over continuing room speech. | Challenge with hesitations, background commands, echo and speaker handoffs. |
+| P5.3o | [Matched native and Realtime replay under real Hermes subagents](docs/DUPLEX_BENCH.md#p53l-through-p53o). | Repeat across clean and noisy rooms with held-out speakers. |
+| P5.3p | Acoustic acceptance with built-in mic and speakers. | Require accurate short barge-ins, reliable ownership and stable time to first answer audio before promotion. |
 | Native Desktop | [Talk to Hermes, Voice devices, /new, remote project routing and native streaming rows](integrations/hermes-desktop-c9943081db.patch). | Verify with a second connected device and repeat after Desktop updates. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 

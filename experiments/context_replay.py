@@ -326,6 +326,7 @@ async def main():
     from dashboard.titan import MODELS
     parser.add_argument('--asr', choices=['nemotron', *MODELS], default='nemotron')
     parser.add_argument('--ws', type=Path)
+    parser.add_argument('--room', choices=['baseline', 'isolated'])
     parser.add_argument('--whisper-prefix', action='store_true',
                         help='Compare local bilingual MLX prefixes on short synthetic speech only')
     group = parser.add_mutually_exclusive_group()
@@ -358,6 +359,13 @@ async def main():
         load_dotenv(HOME / ".env", override=False)
     terms = [] if args.history or args.whisper_prefix or args.no_vocabulary else PROJECT_TERMS if args.project else TERMS
     path = args.folder
+    if args.room:
+        if args.mode == 'generate' or args.asr != 'nemotron' or args.answers:
+            parser.error('Room tests require local Nemotron recognition replay')
+        cases = json.loads((path / 'cases.json').read_text())
+        if list(cases) != ['room' + str(i) for i in range(12)]:
+            parser.error('Unexpected room replay cases')
+        args.cases = ['room0', *cases]
     if args.mode == 'generate':
         from experiments.acoustic_bias import synth
         from experiments.realtime_bench import generate
@@ -372,12 +380,18 @@ async def main():
         return
     ref = api.voice_reference([api.voice_vector(api.voiced_segment((path/(n+'.pcm')).read_bytes(), 12))
                                for n in ('enroll1', 'enroll2', 'enroll3', 'check')])
+    if args.room == 'isolated':
+        from dashboard import isolation
+        isolation.ROOT = Path(os.environ['DUPLEX_TEST_SCICOM'])
+        vector = isolation.enroll([api.voiced_segment((path / (name + '.pcm')).read_bytes(), 28) for name in
+                                   ('enroll1', 'enroll2', 'enroll3')])
+        ref = api.VoiceReference(ref, vector)
     try:
         with patch.object(api, 'load_voice', return_value=ref), measurement, worker:
             if args.mode == 'native':
                 context = stored_terms(api) if args.history else dict(confirmed=terms, phrases=PHRASES if terms else [])
                 await native(path, args.ws.resolve().as_uri(), *TALKER, 0,
-                             dict(terms=context['confirmed'], phrases=context['phrases'],
+                             dict(room=bool(args.room), terms=context['confirmed'], phrases=context['phrases'],
                                   corrections=context.get('corrections', []), spelled=context.get('spelled', []),
                                   names=args.cases, asr=args.asr, answers=args.answers,
                                   hints=args.hints, load=args.wait_for_load, series=args.series))

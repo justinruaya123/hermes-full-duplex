@@ -38,6 +38,10 @@ voice.desk.save=()=>{}
 voice.desk.submit=(_,text)=>{submitted=true;log('submit',text);return true}
 voice.desk.interrupt=()=>{throw Error('Unexpected task stop')}
 voice.show({state:'Listening'})
+if(probe?.room){
+  const discard=voice.discardTurn.bind(voice)
+  voice.discardTurn=(...args)=>{discard(...args);final=true;log('rejected')}
+}
 const original=live.request.bind(live)
 live.request=async(path,body,...args)=>{
   if((stops || (probe && !probe.answers)) && path==='/reply')throw Error('No inference during stop replay')

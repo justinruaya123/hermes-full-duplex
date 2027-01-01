@@ -1,5 +1,7 @@
 # R65a · Extracting one speaker on the M2
 
+This initial comparison placed the filter before CAM++. See [P5.3l–o](DUPLEX_BENCH.md#p53l-through-p53o) for the subsequent parallel implementation and loaded trials.
+
 **Keep the current Voice ID path.** Extraction helps when two people speak at once, but no tested model reliably recovered the target's words at equal volume. The current verifier can tell that the enrolled person is present without separating the voices. A filter must deliver enough of that person's speech for the verifier, recognizer and turn detector to work together.
 
 This is an offline experiment. The live plugin, voice profile, model selection and chat behavior stayed unchanged. See [per-trial measurements](target-speaker-results.csv) and [the replay harness](../experiments/extraction_replay.py).

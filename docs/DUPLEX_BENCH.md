@@ -1071,6 +1071,58 @@ Renderer tests simulate a stalled start, continuous unverified input during play
 
 See [R65a · Target speaker extraction](TARGET_SPEAKER.md) for the follow-up M2 comparison using six local filters with the same CAM++ gate and Nemotron decoder.
 
+### P5.3l through P5.3o
+
+**Keep isolation opt-in.** The [parallel path](ARCHITECTURE.md#d9--listen-during-playback) recovered more turns when someone else was talking. First captions sometimes arrived later. None of the matched loud mixtures was word-perfect. A similar-sounding synthetic voice still produced a false committed utterance on both clients. Never use this as authorization to act.
+
+**Baseline → parallel Scicom 22M Agent.** Each row compares the same clips while a real Hermes subagent was running throughout both trials. A final transcript can include words from the wrong speaker. WER counts insertions, substitutions and deletions. The last column counts word-perfect transcripts.
+
+| Client | Speech | Pairs | WER | Commits | Exact |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Native | Clean | 4 | 0.0% → 0.0% | 4 → 4 | 4 → 4 |
+| Native | Quieter | 8 | 72.4% → 34.5% | 4 → 6 | 2 → 3 |
+| Native | Louder | 8 | 110.3% → 89.7% | 2 → 3 | 0 → 0 |
+| Native | All overlaps | 16 | 91.4% → 62.1% | 6 → 9 | 2 → 3 |
+| Realtime | Clean | 4 | 0.0% → 0.0% | 4 → 4 | 4 → 4 |
+| Realtime | Quieter | 7 | 79.6% → 36.7% | 3 → 5 | 1 → 2 |
+| Realtime | Louder | 8 | 105.2% → 93.1% | 2 → 3 | 0 → 0 |
+| Realtime | All overlaps | 15 | 93.5% → 67.3% | 5 → 8 | 1 → 2 |
+
+**Milliseconds.** Each pair of medians uses the same clips. Δ is the median of the individual timing differences, which can have a different sign from the difference of medians. Negative means earlier. Small samples and occasional stalls limit generalization.
+
+| Client | Speech | Caption pairs | First caption | Δ | Commit pairs | Final text | Δ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | Clean | 4 | 716.5 → 738 | -32 | 4 | 735 → 651.5 | -71.5 |
+| Native | All overlaps | 13 | 725 → 856 | +14 | 6 | 2376.5 → 624 | -834 |
+| Realtime | Clean | 4 | 653 → 780.5 | +103.5 | 4 | 475 → 666 | +13.5 |
+| Realtime | All overlaps | 14 | 750 → 836.5 | -4.5 | 5 | 2405 → 491 | -1775 |
+
+Native had one background-only false commit out of four on each path. Realtime had the same false commit on both paths. Only one of four Realtime background controls had uninterrupted worker coverage on both sides. All background cases are retained in the CSV. No target transcript was committed before the last active target sample in these runs. This does not establish mid-sentence safety on a microphone. In particular, raw verification still rejects some mixtures before the cleaner signal can reach the decoder.
+
+**Timing investigation.** In the [first extraction pass](p53lo-first-pass.csv), Smart Turn saw only the filtered signal. The paired clean commit penalties were 63.5 ms native and 283 ms Realtime. A separate local probe found a change in Smart Turn confidence even for a nearly unchanged waveform. The final build uses the original timing only while the aligned signals agree closely. Recognition always uses the isolated signal. Both runs used the same baseline. Native accepted 11 of 16 overlaps in the initial pass and 9 in the final pass. On the final pass two more requests failed to commit. These are small sequential runs with scheduling differences. The faster clean endpoints do not establish a causal improvement or a general no-regression guarantee.
+
+[Baseline and final measurements with worker receipts](p53lo-room.csv) · [Initial isolated measurements](p53lo-first-pass.csv) · [Local extraction screen](TARGET_SPEAKER.md)
+
+**Protocol.** M2 MacBook Air, 16 GB, local Nemotron INT8, Smart Turn, predictive listening and fixed temporary enrollment. Synthetic speech came from macOS Samantha mixed with Daniel or Karen. The human set used [Mini LibriSpeech dev-clean-2](https://www.openslr.org/31/) reader 1462, two held-out passages and competing readers 1988 and 2035. Enrollment and test samples were separate. Each client saw the same 16 kHz PCM. Native ran the real Desktop voice controller in Node with a simulated microphone, host and playback clock, talking to the local helper. Realtime streamed through the authenticated localhost WebSocket with its normal resampling. Neither path used a microphone, personal voiceprint, chat writes, a talker reply or speaker playback. The subagents received a separate text-only test-plan task. Recognition accuracy, first captions and commit time are measured here. End-to-end answer audio and acoustic echo still need P5.3p.
+
+Each dataset and client began with one unscored warmup followed by two clean utterances, eight mixtures and two background-only controls. Levels are relative to the active target samples. +12/+18 dB means a quieter competitor. +6/0 dB means a loud competitor. The baseline ran the runtime from `f6e1acf` with the same benchmark drivers. The first filter pass used isolated audio for all timing. The follow-up restored clean prosody for Smart Turn when the waveform difference was negligible. Each arm ran separately. The first attempt to start both follow-up datasets concurrently hit the single-session guard before scoring. The completed audio runs were sequential.
+
+Twelve tool-free GPT-6.2 Sol subagents completed successfully across the three passes, four per pass. Each returned one provider call. Of 144 scored trials, 138 had continuous worker coverage. A worker counted only with a successful terminal receipt, a nonempty result and a positive provider call count. Jobs are indexed locally to each arm and dataset. Coverage requires RUNNING at every event in that trial. Any pair with a worker transition on either side is excluded from the matched summary. Missing commits cost all reference words, and insertions can push word error above 100%. The background-only checks have no reference words and stay outside WER. Clock zero is the start of the first above-threshold target sample for captions and the end of the last one for commits. Time comparisons require both events. Paired changes subtract the baseline for each clip before taking the median. A provisional caption may later disappear.
+
+**Reproduce.** Use the installed Hermes Python, the same Mac voices, a Node-compatible WebSocket module, local voice prerequisites and the optional installation in the README. Set `ROOM` to a private scratch directory. Prepare the PCM once and keep it outside version control. The loaded command uses the configured paid provider. Each arm runs two independent sets. From the baseline checkout with the same replay scripts, use `ARM=baseline`. In this checkout use `ARM=isolated`.
+
+```sh
+"$HERMES_PYTHON" -m experiments.room_replay "$ROOM" "$LIBRISPEECH_ARCHIVE"
+export DUPLEX_EARLY_REPLY=0 DUPLEX_TAGLISH=0 DUPLEX_TAGLISH_CHECK=0
+export DUPLEX_TEST_SCICOM="$HOME/.hermes/voice/scicom-c22-vbjp"
+for set in synth human
+do
+  "$HERMES_PYTHON" -m experiments.load_replay both "$ROOM/$set" --ws "$WS_WRAPPER" \
+    --asr nemotron --no-vocabulary --series --room "$ARM" >"$ROOM/$ARM-$set.out"
+done
+"$HERMES_PYTHON" -m experiments.score_room "$ROOM" "$ROOM/results.csv"
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.
