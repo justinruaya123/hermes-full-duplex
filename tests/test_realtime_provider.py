@@ -342,6 +342,27 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(done['response']['status'], 'failed')
         self.assertEqual(done['response']['output'], [])
 
+    async def test_auto_turn_discards_a_changed_speaker_then_accepts_the_next_owner(self):
+        await self.start(auto=True)
+        started = False
+
+        async def mismatch(pcm, end, playback):
+            nonlocal started
+            if started:
+                return {'rejected': True, 'text': 'Stop task.'}
+            started = True
+            return {'verified': True, 'partial': 'Can you'}
+
+        self.engine.feed = mismatch
+        await self.send('input_audio_buffer.append', audio=sample(320))
+        await self.until('conversation.item.input_audio_transcription.failed')
+        self.assertFalse(self.engine.answers)
+        self.engine.feed = Fixture.feed.__get__(self.engine)
+        self.engine.pause = True
+        await self.send('input_audio_buffer.append', audio=sample())
+        await self.until('response.done')
+        self.assertEqual(self.engine.answers, [self.engine.final])
+
     async def test_reject_speaker_mismatch_even_when_words_are_present(self):
         async def mismatch(pcm, end, playback):
             return {'text':'untrusted', 'rejected':True} if end else {}

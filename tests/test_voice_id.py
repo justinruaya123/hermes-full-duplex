@@ -133,3 +133,41 @@ class SpeakerGate(unittest.IsolatedAsyncioTestCase):
                     api, 'matches', return_value=accepted), patch.object(engine, 'decode') as decode:
                 self.assertEqual(await engine.feed(bytes(20 * 1024), True), '')
                 decode.assert_not_called()
+
+class RoomSpeech(unittest.IsolatedAsyncioTestCase):
+    async def test_a_sustained_other_speaker_cannot_finish_the_owners_request(self):
+        engine = api.Nemotron()
+        engine.reference = [1., 0.]
+        with patch.object(api, 'voiced_segment', side_effect=lambda pcm, _: pcm), patch.object(
+                api, 'voice_vector', return_value=engine.reference), patch.object(
+                api, 'matches', side_effect=[True, False, False]), patch.object(
+                engine, 'decode', return_value='Stop task.') as decode:
+            self.assertTrue(await engine.feed(bytes(20480), False))
+            self.assertTrue(await engine.feed(bytes(30720), False))
+            self.assertFalse(await engine.feed(bytes(30720), False))
+            self.assertTrue(engine.rejected)
+            self.assertFalse(await engine.feed(b'', True))
+            self.assertEqual(decode.await_count, 2)
+
+    async def test_recovery_does_not_decode_the_preceding_rejected_speaker(self):
+        engine = api.Nemotron()
+        engine.reference = [1., 0.]
+        with patch.object(api, 'voiced_segment', side_effect=lambda pcm, _: pcm), patch.object(
+                api, 'voice_vector', return_value=engine.reference), patch.object(
+                api, 'matches', side_effect=[False, True]), patch.object(engine, 'decode') as decode:
+            await engine.feed(b'x' * 30720, False)
+            await engine.feed(b'y' * 30720, False)
+            decode.assert_awaited_once_with(b'y' * 30720, False)
+
+    async def test_a_single_weak_window_cannot_end_a_request(self):
+        engine = api.Nemotron()
+        engine.reference = [1., 0.]
+        with patch.object(api, 'voiced_segment', side_effect=lambda pcm, _: pcm), patch.object(
+                api, 'voice_vector', return_value=engine.reference), patch.object(
+                api, 'matches', side_effect=[True, False, True, False]), patch.object(
+                engine, 'decode', return_value='Finish the guide.'):
+            await engine.feed(bytes(20480), False)
+            for _ in range(3):
+                await engine.feed(bytes(30720), False)
+            self.assertEqual(await engine.feed(b'', True), 'Finish the guide.')
+            self.assertFalse(engine.rejected)

@@ -1061,6 +1061,14 @@ All 12 English controls were correct on each client and build. No early final oc
 
 Use the Nemotron command in P5.3i on each checkout with identical PCM and settings. For the stall probe, delay the first call to the measured feed by five seconds on mix3 only. Run Realtime with cases `banana mix3 mix4 mix5 mix19 mix25 mix28 mix35`. The injected wait is confined to the isolated harness.
 
+### R65 · Room speech and dropped connections
+
+On this Mac I used a temporary synthetic Samantha enrollment, 16 kHz mono speech in 160 ms packets, the local CAM++ verifier and Silero. In a gate-only comparison to `10a22eb`, all 36 mixed-language clips passed on both versions. The median input needed to verify the speaker was 800 ms on both. That measures audio duration, not wall-clock latency. Daniel taking over after 3.2 seconds of Samantha speech used to pass as one turn. The revised gate discarded that turn.
+
+A separate installed-model probe used Nemotron INT8 with Smart Turn, without chat or action execution. The banana question transcribed correctly alone, after Daniel, mixed with Daniel at 0.2 gain, and again after the other trials. Equal-gain overlap produced no usable text. Daniel and Moira alone were rejected. Karen alone was incorrectly accepted. These are individual synthetic cases, not a false-acceptance estimate or a recording of the user. Rechecks consume CPU during longer turns. No live microphone or end-to-end latency claim is implied.
+
+Renderer tests simulate a stalled start, continuous unverified input during playback, an over-limit verified utterance and a provider timeout. Loopback tests cover speaker rejection followed by a successful turn on the same Realtime connection. No network settings were changed.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

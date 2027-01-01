@@ -119,11 +119,17 @@ The next Live connection detects that directory. The renderer starts on first WA
 
 ### Voice ID on Mac · P3 test build
 
-Use **Settings → Plugins → Full Duplex → Nemotron streaming → Voice ID**. Sit where you normally speak, keep the speakers quiet and record each displayed phrase when Listening appears. Three samples form a reference. A separate fourth sample checks the match. Each recording lasts about 4.5 seconds. Cancel or leave settings to discard unfinished samples. To remove the reference choose **Delete Voice ID**. Voice ID works with both Nemotron and Deepgram on the Mac helper. Other recognizers require removing the reference.
+On the integrated build use **Settings → Voice → Conversation → Full Duplex → Voice ID**. Sit where you normally speak, keep the speakers quiet and record each displayed phrase when Listening appears. Three samples form a reference. A separate fourth sample checks the match. Each recording lasts about 4.5 seconds. Cancel or leave settings to discard unfinished samples. To remove the reference choose **Delete Voice ID**. Voice ID works with both Nemotron and Deepgram on the Mac helper. Other recognizers require removing the reference.
 
 The plugin sends enrollment clips through the local Desktop bridge to the local gateway and keeps them in memory during enrollment. It saves only a model identifier and 512-number biometric template as `full-duplex-voice-v1.json` in the profile home, with owner-only permissions. Anyone with access to your Mac account or backups might read it. This feature filters turn starts. It cannot separate simultaneous speakers, detect replays or authorize sensitive actions. Once a turn passes, the configured conversational provider may receive its final text.
 
 Install [sherpa-onnx 2.0.4](https://pypi.org/project/sherpa-onnx/2.0.4/) and the matching core wheel for the gateway Python in `~/.hermes/voice/speaker-id/lib`. Install [3D-Speaker CAM++](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) at `~/.hermes/voice/speaker-id/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx` with SHA-256 `98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5`. The verifier runs on CPU. The plugin downloads nothing. Older WeSpeaker templates block recognition until you replace them by recording the four phrases or explicitly delete Voice ID.
+
+### Background voices and connection drops
+
+With Voice ID on, Desktop checks for the enrolled speaker and keeps checking during longer requests. A sustained speaker change discards the unfinished request. The call stays open and any background job keeps running. If a single utterance reaches about 30 seconds, repeat it in shorter parts. Voice ID can confuse similar voices and cannot separate equally loud conversations. Move closer to the microphone or reduce the competing audio.
+
+Local Nemotron and Heart do not need an internet connection for recognition and synthesis. A network-hosted talker or a remote chat still needs its connection. If the talker connection fails, the call returns to listening. Repeat your request when the connection returns.
 
 ### Live captions
 

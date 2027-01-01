@@ -120,6 +120,9 @@ flowchart TD
     Lead -.-> Predict["Local predictive listener with continuous speech gate"]
     Predict -.->|Fresh opportunity| Speech
     Verify -->|Verified streaming speech| Monitor["Listening meter and continuing Silero VAD"]
+    Verify -->|Four seconds unverified in Desktop| Rotate["Discard candidate and keep listening"]
+    Monitor -->|Two consecutive speaker mismatches| Rotate
+    Rotate --> Local
     Monitor -->|Quiet for 160 ms| Pause["Local Smart Turn scores one pause"]
     Pause -->|Verified local Nemotron outside playback| Budget["R59–60 · confidence, qualifiers and comparisons"]
     Budget -->|Silence budget met| Gate
@@ -571,6 +574,10 @@ The bilingual experiment substitutes a local Whisper Turbo prefix decoder at the
 **R64 · P5.3j and P5.3k, D8, D9 and D11.** Preserve the 32-event input queue and bounded WebSocket reader. Backpressure replaces disconnect on saturation. The existing provider deadlines still apply. Disconnect retires the receiver, consumer, synthesis and session. A replay drains its clear receipt after each measured turn. Only the optional local spelling layer changes for Nemotron. Short grammatical repairs reuse the current hypothesis. No additional model is scheduled.
 
 Hermes Desktop `c9943081db` supplies the chat owner and creates a native session for Talk in a draft. If a call is already running, the reserved `new` address may receive a committed turn only while the primary composer remains an empty draft. Unresolved stored sessions cannot become drafts. The focused composer pins both native spoken rows above its call controls. While history loads, the composer may supply the active runtime ID in place of the stored ID. Reject a different runtime or a conflicting stored ID. Partials update in place and clear on return to listening without writing to the spoken-line store. Direct local answers retain their existing chat receipts. For another device, require the configured Mac audio helper and send committed turns through the selected composer's own queue. A profile or device change ends capture. See [measured results and limits](DUPLEX_BENCH.md#p53j-and-p53k).
+
+**R65 · D9 · Room speech and recovery.** On enrolled streaming paths, verify the onset as usual. After an initial mismatch, require a stronger match and decode only the window used for the successful match. Recheck every 960 ms of subsequent audio. Two consecutive speech windows below the follow-up threshold discard the turn. A single weak window or silence cannot do this. The first window can contain overlapping voices. This check cannot isolate an individual voice in mixed audio or retract audio already streamed to a configured remote recognizer.
+
+Desktop rotates a candidate that remains unverified for roughly four seconds. At the capture limit, drop the unfinished turn without disconnecting, submitting partial words or cancelling work. Keep the local microphone session available after a talker timeout. Remove the failed message from the next talker request and never retry an action automatically.
 
 ## Freefall
 

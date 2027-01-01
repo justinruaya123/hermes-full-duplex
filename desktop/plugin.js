@@ -781,6 +781,22 @@ class Voice {
     }
     this.id = null
   }
+  discardTurn(turn, hint) {
+    // A room noise or speaker change is not a call or job cancellation.
+    turn.discarded = true
+    turn.frames.length = 0
+    if (turn.id && turn.id === this.id) this.cancel()
+    if (this.turn === turn) {
+      this.turn = null
+      this.detector.end()
+    }
+    if (turn.ducked && this.player) this.player.volume = 1
+    if (!turn.candidate && !this.player && !this.turn) {
+      this.hint = hint
+      this.hintUntil = Date.now()+3500
+      this.show({state:'Listening',caption:hint})
+    }
+  }
   frame(frame) {
     if (!this.current()) return
     let power = 0
@@ -832,7 +848,7 @@ class Voice {
       this.pre = []
     } else this.turn.frames.push(frame)
     const turn = this.turn
-    if (++turn.n > 930) return this.stop('That turn was too long. Try a shorter question.')
+    if (++turn.n > 930) return this.discardTurn(turn,'Long turn skipped. Please repeat in shorter parts.')
     const end = event === 'end'
     if (end && this.playingNotice?.midturn) {
       this.silence()
@@ -895,7 +911,7 @@ class Voice {
     // Earlier verified speech may have advanced the revision while this waited.
     if (turn.candidate && !turn.sequence) turn.rev = this.revision
     try {
-      while (this.current(turn.rev) && (turn.ended || turn.frames.length - turn.offset >= this.packetFrames(turn))) {
+      while (!turn.discarded && this.current(turn.rev) && (turn.ended || turn.frames.length - turn.offset >= this.packetFrames(turn))) {
         // Keep verification windows small. Catch up in larger blocks once accepted.
         const next = Math.min(turn.frames.length, turn.offset + (turn.candidate ? 20 : 40))
         const final = turn.ended && next === turn.frames.length
@@ -905,6 +921,7 @@ class Voice {
           if (final) break
         } catch (error) {
           if (!this.current(turn.rev)) return
+          if (turn.discarded) return
           if (this.prefs.asr==='deepgram' || titanModels.has(this.prefs.asr) || !/ECONNRESET|timed? ?out|socket hang up|connection (reset|closed)|voice turn expired/i.test(error?.message)) throw error
           this.cancel()
           if (turn.retried) {
@@ -956,7 +973,7 @@ class Voice {
     })
   }
   async send(turn, frames, end) {
-    if (!this.current()) return
+    if (!this.current() || turn.discarded || turn.source?.discarded) return
     if (turn.sequence === 0) {
       if (!this.current(turn.rev)) return
       const terms = this.speechTerms()
@@ -989,11 +1006,18 @@ class Voice {
           await new Promise(resolve=>setTimeout(resolve, Math.min(250 * 2 ** attempt, 2000)))
         }
       }
-      if (!this.current()) return this.cancel()
+      if (!this.current() || turn.discarded || turn.source?.discarded) return this.cancel()
     }
     if (!turn.id || turn.id !== this.id) return
     if (end && turn.endpoint) turn.endpoint.queue=performance.now()-turn.endpoint.at
     const data = await this.post('/chunk', {id:this.id, sequence:turn.sequence++, audio:encode(frames,!!this.live), end})
+    if (turn.discarded || turn.source?.discarded || !this.current(turn.rev)) return
+    if (end && data.rejected) data.text=''
+    if (!end && data.speaker_changed) return this.discardTurn(turn,'Speaker changed. Please repeat that.')
+    // A constant TV or fan may never reach the energy endpoint. Rotate
+    // only unverified audio and leave playback and pending answers alone.
+    if (!end && turn.candidate && this.prefs.enrolled && !turn.ducked &&
+        turn.offset >= 125 && !data.verified && !data.partial && !data.duck) return this.discardTurn(turn)
     if (end && turn.endpoint && Number.isFinite(data.decode_ms)) turn.endpoint.decode=data.decode_ms
     if (end) this.id = null
     const key = end ? 'text' : 'partial'
@@ -1196,11 +1220,15 @@ class Voice {
       if (allow_delegate && reply.delegate === true) return delegate(text,'router')
       const started=native?.timings.record(timing,'quick')
       await this.speak(reply.text, revision, this.pendingNotice(),native ? text : null,started,reply.lead)
-    } catch {
+    } catch (error) {
       if (!this.current(revision)) return
-      if (!native) return this.stop('The conversation model did not answer. Check Full Duplex settings.')
+      const offline=/connection failed|timed? out|network error|failed to fetch/i.test(error?.message)
+      const hint=offline ? 'Voice model connection failed. Try again when connected.' :
+        'The conversation model did not answer. Check Full Duplex settings.'
+      if (!native) return this.stop(hint)
       native.timings.record(timing,'failed')
-      this.hint='The conversation model did not answer. Check Full Duplex settings.'
+      if (this.history.at(-1)?.role==='user' && this.history.at(-1).content===text) this.history.pop()
+      this.hint=hint
       this.hintUntil=Date.now()+5000
       this.show({state:'Listening',caption:this.hint})
     }

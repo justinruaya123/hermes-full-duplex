@@ -1703,3 +1703,22 @@ test('a pending clarification uses only ready audio and never synthesizes a fill
   await answer
   assert.deepEqual(spoken,['Which step was unclear?'])
 })
+
+test('a timed out talker stays open without resending the failed instruction as context',async t=>{
+  const {app,voice,ctx,sent}=fixture()
+  t.after(()=>app.stop())
+  let messages
+  ctx.rest=async (path,{body})=>{
+    if(path!=='/reply')throw Error('Unexpected route')
+    if(!messages){messages=[];throw Error('Voice model connection failed.')}
+    messages=body.messages.slice()
+    return {text:'Yellow.'}
+  }
+  voice.speak=async()=>{}
+  await voice.answer('Who is there?',0)
+  assert.equal(voice.phase,'Listening')
+  assert.match(voice.hint,/connection/i)
+  await voice.answer('What color is a banana?',0)
+  assert.deepEqual(messages.map(m=>m.content),['What color is a banana?'])
+  assert.deepEqual(sent,[])
+})

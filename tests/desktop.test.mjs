@@ -1075,3 +1075,96 @@ test('only the verified Nemotron preview splits a packet before the first captio
   const cloud=new Voice({},snapshot(),{asr:'deepgram'},null,()=>{})
   assert.equal(cloud.packetFrames({offset:20}),5)
 })
+
+test('continuous unverified speech never ends the call or gets submitted, even with a late start',async()=>{
+  const cancelled=[],answers=[]
+  let begin,starts=0
+  await testStream({rest:async(path,{body})=>{
+    if(path==='/start')return ++starts===1?new Promise(resolve=>begin=resolve):{id:'next'}
+    if(path==='/cancel'){cancelled.push(body.id);return {}}
+    return body.end ? {text:'My question.'} : {verified:true,partial:'My'}
+  }},async v=>{
+    v.answer=text=>answers.push(text)
+    frames(v,10)
+    await new Promise(r=>setImmediate(r))
+    frames(v,923)
+    begin({id:'room'})
+    await v.chain
+    assert.ok(!v.stopped)
+    assert.deepEqual(cancelled,['room'])
+    assert.deepEqual(answers,[])
+    frames(v,30)
+    frames(v,22,0)
+    await v.chain
+    assert.deepEqual(answers,['My question.'])
+  })
+})
+
+test('a speaker change discards partial words and keeps listening for the owner',async()=>{
+  const cancelled=[],answers=[]
+  let packets=0
+  await testStream({rest:async(path,{body})=>{
+    if(path==='/start')return {id:'a'}
+    if(path==='/cancel'){cancelled.push(body.id);return {}}
+    if(body.end)return {text:'Stop task.'}
+    return ++packets===1?{verified:true,partial:'Please'}:{rejected:true,speaker_changed:true}
+  }},async v=>{
+    v.answer=text=>answers.push(text)
+    frames(v,10)
+    await v.chain
+    frames(v,5)
+    await v.chain
+    frames(v,30,0)
+    await v.chain
+    assert.deepEqual(cancelled,['a'])
+    assert.deepEqual(answers,[])
+    assert.equal(v.transcript,null)
+    assert.equal(v.phase,'Listening')
+    assert.ok(!v.stopped)
+  })
+})
+
+test('background voices rotate without stopping playback or touching a pending answer',async()=>{
+  let starts=0,cancels=0
+  await testStream({rest:async path=>{
+    if(path==='/start')return {id:String(++starts)}
+    if(path==='/cancel')cancels++
+    return {}
+  }},async v=>{
+    const player=v.player={volume:1,pause(){assert.fail('interrupted')}}
+    v.lastSpeech='Working on the report.'
+    v.show({state:'Speaking'})
+    for(let i=0;i<200;i++){frames(v,5);await v.chain}
+    assert.ok(cancels>=6)
+    assert.equal(v.revision,0)
+    assert.equal(v.phase,'Speaking')
+    assert.equal(v.player,player)
+    assert.equal(v.player.volume,1)
+    assert.ok(!v.stopped)
+  })
+})
+
+test('a verified turn at the duration limit is never submitted and the next question works',async()=>{
+  const answers=[]
+  let cancelled=0
+  await testStream({rest:async(path,{body})=>{
+    if(path==='/start')return {id:'owner'}
+    if(path==='/cancel'){cancelled++;return {}}
+    return body.end?{text:'A fresh question.'}:{verified:true,partial:'Draft'}
+  }},async v=>{
+    v.answer=text=>answers.push(text)
+    frames(v,10)
+    await v.chain
+    frames(v,923)
+    await v.chain
+    assert.ok(!v.stopped)
+    assert.equal(v.transcript,null)
+    assert.equal(cancelled,1)
+    assert.deepEqual(answers,[])
+    frames(v,22,0)
+    frames(v,15)
+    frames(v,22,0)
+    await v.chain
+    assert.deepEqual(answers,['A fresh question.'])
+  })
+})

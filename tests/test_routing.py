@@ -181,3 +181,12 @@ class TermRankingTests(unittest.TestCase):
         self.assertFalse(result['corrections'])
         self.assertFalse(result['spelled'])
         self.assertFalse({'MyPrivateValue','InternalName','Other'} & set(result['confirmed']))
+
+class NetworkErrors(unittest.TestCase):
+    def test_connection_timeout_preserves_a_safe_distinct_error(self):
+        client = Mock()
+        client.chat.completions.create.side_effect = TimeoutError('sensitive provider info')
+        q = api.Question(provider='test', model='fast', messages=[dict(role='user', content='Hello')])
+        with self.assertRaises(api.HTTPException) as error:
+            api.talk(q, resolve=lambda *_: (client, 'fast'))
+        self.assertEqual(error.exception.detail, 'Voice model connection failed.')

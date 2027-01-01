@@ -323,7 +323,7 @@ class Session:
             if limit and not self.auto:
                 await self.clear()
                 raise ValueError
-            if self.auto and (limit or result.get("duck") or
+            if self.auto and (limit or result.get("duck") or result.get("rejected") or
                     (self.item and remaining <= 0)):
                 tail = self.buffer
                 self.buffer = bytearray()

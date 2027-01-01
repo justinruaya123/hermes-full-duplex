@@ -994,6 +994,8 @@ class Nemotron:
         self.reference = None
         self.started = False
         self.rejected = False
+        self.speaker_window = bytearray()
+        self.missed_speaker = False
         self.predictor = None
         self.detector = None
         self.pause = {}
@@ -1067,7 +1069,26 @@ class Nemotron:
             return taglish(reply, self.protected)
         return reply
 
+    def still_owner(self, pcm):
+        speech = voiced_segment(pcm, 12)
+        # Silence, taps and short hesitations are not speaker changes.
+        return not speech or matches(self.reference, voice_vector(speech), 0.5)
+
     async def feed(self, data, end):
+        if self.started and self.reference:
+            if self.rejected:
+                return "" if end else None
+            # Recheck disjoint 960 ms windows after onset. A single weak
+            # embedding must not cut off a phrase. Never flush a mixed turn.
+            self.speaker_window.extend(data)
+            while len(self.speaker_window) >= 30720:
+                window = bytes(self.speaker_window[:30720])
+                del self.speaker_window[:30720]
+                missed = not await asyncio.to_thread(self.still_owner, window)
+                if missed and self.missed_speaker:
+                    self.rejected = True
+                    return "" if end else None
+                self.missed_speaker = missed
         if not self.started:
             self.pending.extend(data)
             # Retain up to 1.28 seconds for speaker matching. Do not decode non-speech.
@@ -1091,9 +1112,16 @@ class Nemotron:
                     speech = await asyncio.to_thread(voiced_segment, bytes(self.pending), 12)
                 if not speech:
                     return "" if end else None
-                vector = await asyncio.to_thread(voice_vector, speech[-30720:])
-                self.rejected = not matches(self.reference, vector)
+                window = speech[-30720:]
+                vector = await asyncio.to_thread(voice_vector, window)
                 if self.rejected:
+                    # Do not release rejected pre-roll when the owner joins.
+                    if not matches(self.reference, vector, 0.5):
+                        return "" if end else None
+                    self.pending[:] = window
+                    self.rejected = False
+                elif not matches(self.reference, vector):
+                    self.rejected = True
                     return "" if end else None
             elif not await asyncio.to_thread(speech_present, bytes(self.pending)):
                 return "" if end else None
@@ -1140,6 +1168,7 @@ class Nemotron:
         self.predictor = None
         self.detector = None
         self.pending.clear()
+        self.speaker_window.clear()
         proc, self.process = self.process, None
         if not proc or proc.returncode is not None:
             return
@@ -1490,6 +1519,8 @@ async def feed_packet(packet: Packet, pcm: bytes | None = None):
             if getattr(turn.engine, "short_stop", None) is True:
                 result["duck"] = True
             if getattr(turn.engine, "started", None) is True:
+                if getattr(turn.engine, "rejected", False) is True:
+                    return {"rejected": True, "speaker_changed": True}
                 if turn.engine.reference:
                     result["verified"] = True
                 result.update(turn.engine.pause)
@@ -1769,8 +1800,10 @@ def talk(question, prepare=None, resolve=None):
             return {"text": "I can’t start another task right now."}
         if text:
             return {"text": text[:4000]}
-    except Exception:
-        pass
+    except Exception as exc:
+        if (isinstance(exc, (TimeoutError, ConnectionError))
+                or type(exc).__name__ in {"APIConnectionError", "APITimeoutError", "ConnectError", "ReadTimeout"}):
+            raise HTTPException(503, "Voice model connection failed.") from None
     raise HTTPException(503, "The selected voice model did not answer.")
 
 
