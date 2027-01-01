@@ -644,11 +644,14 @@ class Session:
                     continue
                 if event.get("type") == "response.cancel" and self.response and self.task:
                     await self.dispatch(event)
-                elif queue.full():
-                    await self.ws.close(1013, "Audio backlog")
-                    return
-                else:
+                elif not queue.full():
                     queue.put_nowait(event)
+                else:
+                    # Let the bounded websocket reader apply TCP backpressure
+                    # during a decoder stall. No frame loss or commit reordering.
+                    # The decoder owns the inference deadline. A second,
+                    # shorter timeout here used to kill recoverable sessions.
+                    await queue.put(event)
 
         async def cache_cue():
             try:
@@ -667,7 +670,8 @@ class Session:
             await self.describe("session.created")
             if getattr(self.engine, "predictive", False):
                 warm = asyncio.create_task(cache_cue())
-            workers = [asyncio.create_task(receive()), asyncio.create_task(consume())]
+            workers = [asyncio.create_task(receive()), asyncio.create_task(consume()),
+                       asyncio.create_task(self.ws.wait_closed())]
             done, _ = await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 task.result()

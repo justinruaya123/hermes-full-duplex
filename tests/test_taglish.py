@@ -6,6 +6,21 @@ from dashboard import plugin_api as api, pronunciation
 
 
 class SpellingTests(unittest.TestCase):
+    def test_mixed_spelling_needs_local_grammar_and_respects_literals(self):
+        for phrase, fixed in [
+            ('Pacy review ang notes co.', 'Paki review ang notes ko.'),
+            ('Paki check ang cost say project natin.', 'Paki check ang cost sa project natin.'),
+            ('Hindi paredi ang backup.', 'Hindi pa ready ang backup.'),
+            ('Ano ang status and report Naden?', 'Ano ang status ng report natin?'),
+            ('Paki review ang quote say project natin.', None),
+            ('Pacy and company.', None), ('Hindi Paredi ang name.', None),
+            ('Paki say project twice.', None), ('Ano ang title and author?', None),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(pronunciation.taglish(phrase), fixed or phrase)
+        self.assertEqual(pronunciation.taglish('Ano ang title and report Naden?', ['Naden']),
+                         'Ano ang title and report Naden?')
+
     def test_salient_span_needs_acoustic_agreement_and_neighbor(self):
         repair = pronunciation.confirm_taglish
         text = 'What does Salem ot mean?'

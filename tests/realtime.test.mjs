@@ -14,7 +14,7 @@ function setup(mode='local') {
   const ctx={storage:{get:()=>prefs},rest:async path=>{calls.push(path);return {profile:'default',missing:[],mac:true,nemotron:true,speaker:true,enrolled:true}}}
   const {session,Voice,voiceProvider}=Function('host',source+'\nreturn {session,Voice,voiceProvider}')(host)
   Voice.prototype.listen=function(){this.stream={getTracks:()=>[]};this.show({state:'Listening'})}
-  return {app:session(ctx),state,calls,sent,prefs,ctx,voiceProvider}
+  return {app:session(ctx),state,calls,sent,prefs,ctx,voiceProvider,host}
 }
 
 test('saved talker starts without a catalog even if model.options is down',async()=>{
@@ -162,7 +162,7 @@ test('Talk to Hermes uses one scoped provider with an explicit return to stock',
   assert.equal(provider.active(),false)
   provider.setEnabled(true)
   state.connectionId='remote'
-  assert.equal(provider.matches({}),false)
+  assert.equal(provider.matches({connectionId:'remote'}),true)
 })
 
 for(const [voice,first,rest] of [
@@ -363,4 +363,108 @@ test('a fully prepared Heart answer plays once without posting another synthesis
   assert.deepEqual(played,['prepared'])
   v.player.onended()
   assert.deepEqual(saved.map(x=>x.answer),['Yellow.'])
+})
+
+test('a fresh native call cannot open capture for a stale draft',async()=>{
+  const {app,ctx,calls,voiceProvider}=setup()
+  await voiceProvider(app,ctx).toggle('other')
+  assert.deepEqual(calls,[])
+  assert.equal(app.voice,undefined)
+})
+
+test('a remote chat uses local speech only and submits committed text to its own composer',async()=>{
+  const {app,ctx,state,calls,sent,host}=setup()
+  state.connectionId='workstation'
+  const route={profile:'default',targetProfile:'work',connectionId:'workstation',mode:'remote'}
+  host.profileRoutes=async()=>[route]
+  const live={request:async(path,body)=>{
+    calls.push([path,body.profile])
+    return {profile:'default',missing:[],mac:true,nemotron:true,speaker:true,enrolled:true}
+  },close:()=>{}}
+  ctx.files={readText:async()=>({ok:true,text:JSON.stringify({port:3333,key:'a'.repeat(64)})})}
+  const {session,LiveStream,Voice}=Function('host',source+'\nreturn {session,LiveStream,Voice}')(host)
+  LiveStream.connect=async()=>live
+  Voice.prototype.listen=function(){this.stream={getTracks:()=>[]};this.loadTerms()}
+  const client=session(ctx)
+  await client.check()
+  const v=client.voice
+  assert.equal(v?.prefs.route,route,client.state.error)
+  assert.deepEqual(calls,[['/status','default']])
+  v.notice=()=>{}
+  await v.answer('What is my project called?',v.revision)
+  assert.deepEqual(sent,[['saved','What is my project called?']])
+  assert.deepEqual(calls,[['/status','default']])
+  client.desk.event({type:'message.start',session_id:'a',profile:'default',connectionId:'local',payload:{turn_id:'wrong'}})
+  assert.equal(client.desk.roster()[0].turn,undefined)
+  client.desk.event({type:'message.start',session_id:'a',profile:'default',connectionId:'workstation',payload:{turn_id:'right'}})
+  assert.equal(client.desk.roster()[0].turn,'right')
+  state.connectionId='local'
+  client.follow()
+  assert.equal(client.voice,null)
+})
+
+test('an ongoing call follows a pinned /new draft without querying a nonexistent transcript',async()=>{
+  const {app,host,state,sent,calls}=setup()
+  let owner={profile:'default',connectionId:'local'}
+  host.state.focusedSessionOwner={get:()=>owner}
+  await app.check()
+  const mic=app.voice.stream
+  state.focusedSessionId=state.focusedStoredSessionId=null
+  app.follow()
+  assert.equal(app.voice.stream,mic)
+  assert.equal(app.owner.chat,'new')
+  await app.desk.sync()
+  assert.deepEqual(calls,['/status'])
+  assert.ok(app.desk.submit(app.owner,'Read the current project.'))
+  assert.deepEqual(sent,[['new','Read the current project.']])
+  owner=null
+  assert.equal(app.desk.submit(app.owner,'Do not send this.'),false)
+  app.stop()
+})
+
+test('native spoken rows replace partials in the owning thread without a second caption',async()=>{
+  const {app,ctx,host}=setup()
+  const h=(type,props,...children)=>({type,props,children})
+  const ui=Function('host','h','useState','useEffect',source+'\nreturn {voiceProvider,Strip}')(
+    host,h,x=>[x],()=>{})
+  await app.check()
+  app.nativeTalk=true
+  const provider=ui.voiceProvider(app,ctx)
+  const Rows=()=>{}
+  const render=(chat='a')=>{
+    const element=provider.renderTranscript(chat,'saved',Rows)
+    return element.type(element.props)
+  }
+  app.voice.preview('Paki')
+  app.show({state:'Transcribing…',caption:'Paki'})
+  assert.equal(render().props.user,'Paki')
+  assert.equal(render('different'),null)
+  assert.deepEqual(ui.Strip({app}).children.find(x=>x?.props?.role==='status').children,['Transcribing…'])
+  app.voice.preview('Paki check.','Checking.')
+  app.show({state:'Speaking',caption:'Checking.'})
+  assert.equal(render().type,Rows)
+  assert.deepEqual(render().props,{user:'Paki check.',assistant:'Checking.'})
+  app.voice.preview()
+  app.show({state:'Speaking',caption:'The guide is ready.'})
+  assert.equal(render().props.assistant,'The guide is ready.')
+  app.stop()
+  assert.equal(render(),null)
+})
+
+test('composer runtime alias during session hydration retains captions but not another stored chat',async()=>{
+  const {app,ctx,host}=setup()
+  const h=(type,props)=>({type,props})
+  const ui=Function('host','h','useState','useEffect',source+'\nreturn {voiceProvider}')(
+    host,h,x=>[x],()=>{})
+  await app.check()
+  const provider=ui.voiceProvider(app,ctx)
+  const render=stored=>{
+    const element=provider.renderTranscript('a',stored,()=>{})
+    return element.type(element.props)
+  }
+  app.voice.preview('What about the report?')
+  app.show({state:'Transcribing…'})
+  assert.equal(render('a')?.props.user,'What about the report?')
+  assert.equal(render('different'),null)
+  app.stop()
 })

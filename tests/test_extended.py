@@ -211,3 +211,19 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(rows[-1]['bucket'], 'transition')
         self.assertTrue(rows[-1]['exact'])
         self.assertFalse(any(row['matched'] for row in rows))
+
+
+class ReplayBoundaryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_each_clip_consumes_its_own_clear_receipt(self):
+        from unittest.mock import AsyncMock
+        from experiments.context_replay import clear_audio
+
+        ws = AsyncMock()
+        ws.recv.side_effect = ['{"type":"input_audio_buffer.cleared"}',
+                               '{"type":"conversation.item.input_audio_transcription.delta"}']
+        await clear_audio(ws)
+        ws.send.assert_awaited_once_with('{"type":"input_audio_buffer.clear"}')
+        self.assertIn("delta", await ws.recv())
+        ws.recv.side_effect = ['{"type":"error","error":{"code":"bad_input"}}']
+        with self.assertRaisesRegex(RuntimeError, 'bad_input'):
+            await clear_audio(ws)

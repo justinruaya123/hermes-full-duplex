@@ -86,6 +86,29 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
     async def send(self, kind, **kw):
         await self.ws.send(json.dumps({'type': kind, **kw}))
 
+    async def test_slow_decoder_drains_burst_in_order_before_commit(self):
+        await self.start()
+        started, resume = asyncio.Event(), asyncio.Event()
+        frames = []
+
+        async def delayed(pcm, end, playback):
+            started.set()
+            await resume.wait()
+            frames.append((bytes(pcm), end))
+            return await Fixture.feed(self.engine, pcm, end, playback)
+
+        self.engine.feed = delayed
+        for i in range(48):
+            block = bytes([i, 0]) * 960
+            await self.send('input_audio_buffer.append', audio=base64.b64encode(block).decode())
+        await self.send('input_audio_buffer.commit')
+        await asyncio.wait_for(started.wait(), 1)
+        await asyncio.sleep(.06)
+        resume.set()
+        await self.until('conversation.item.input_audio_transcription.completed')
+        self.assertEqual([p[100] for p, end in frames if not end], list(range(0, 48, 4)))
+        self.assertTrue(frames[-1][1])
+
     async def test_auth_origin_model_and_single_owner(self):
         for url, headers, origin in [(self.url, {}, None), (self.url, self.headers, 'https://example.org'),
                                      (self.url + 'other', self.headers, None)]:

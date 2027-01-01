@@ -1042,6 +1042,25 @@ DUPLEX_TAGLISH_CHECK=0 "$HERMES_PYTHON" -m experiments.load_replay both "$PCM" -
 "$HERMES_PYTHON" -m experiments.score_history nemo.jsonl bilingual.jsonl comparison.csv --pcm "$PCM"
 ```
 
+### P5.3j and P5.3k
+
+**Loaded recognition replay.** Compare `9c06ef1` and the revised provider on this Mac. Each build ran one banana warmup and the same 36 synthetic Samantha clips per path. The native path exercises the Desktop voice controller through the Mac helper. Realtime uses the loopback WebSocket. Both use local Nemotron INT8, synthetic enrollment, Smart Turn, opt-in Taglish spelling and the existing nonblocking local check. Project vocabulary and early answer drafts are off. Three real, text-only GPT-6.2 Sol workers finished per build. The table includes mixed utterances with uninterrupted worker coverage on both builds. Clocks are milliseconds from first speech to first caption and from last speech to final text.
+
+| Path | Matched | Exact | Word edits | Word error | Median caption | Median final |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native before | 22 | 6 | 52/142 | 36.6% | 732 | 523 |
+| Native after | 22 | 9 | 44/142 | 31.0% | 724 | 450.5 |
+| Realtime before | 23 | 6 | 57/152 | 37.5% | 762 | 546 |
+| Realtime after | 23 | 7 | 55/152 | 36.2% | 724 | 459 |
+
+All 12 English controls were correct on each client and build. No early final occurred. Across all 24 mixed clips, native moved from 6 to 9 exact and Realtime from 7 to 8. Mixed speech remains unreliable. The slowest matched Realtime caption increased from 1,142 to 1,157 ms and finalization from 1,404 to 1,420 ms. Scheduling, load and whether the opportunistic check finishes vary. These are sequential runs on the same clips used for development. They do not establish microphone accuracy, answer latency or a causal speedup. The additional repairs use existing hypotheses and protect literals and pinned terms.
+
+**Backlog.** A blocked decoder previously disconnected the client at 32 pending events. An initial three-second grace period also failed under heavy load. That aborted run is excluded. The revised socket waits for queue space until the decoder returns, the provider times out or the client disconnects. A loopback regression sends 48 packets and a commit, verifies packet order and requires final text. Replay now consumes its clear acknowledgment before the next trial. An independent stress run paused the first feed of mix3 for five seconds under one real GPT-6.2 Sol worker. All eight turns committed over the same connection, including six following the stalled turn. The stall still cost time and the mixed-language transcription of mix3 was wrong.
+
+[Per-clip results](p53jk-taglish.csv) · [Worker receipts](p53jk-jobs.csv) · [Forced stall](p53jk-stall.csv)
+
+Use the Nemotron command in P5.3i on each checkout with identical PCM and settings. For the stall probe, delay the first call to the measured feed by five seconds on mix3 only. Run Realtime with cases `banana mix3 mix4 mix5 mix19 mix25 mix28 mix35`. The injected wait is confined to the isolated harness.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

@@ -1,0 +1,145 @@
+run,mode,trial,clip,job,group,bucket,matched,reference,transcript,words,edits,exact,caption_ms,endpoint_ms,flush,longest
+base,native,2,mix0,1,mixed,short,1,Ano ang meaning ng offline?,Ano Ang meaning ng offline.,5,0,1,711,1143,,
+base,native,3,mix1,1,mixed,short,1,Paki-check ang latest changes sa project natin.,Paki check ang latest changes say Project natin.,8,1,0,729,399,,
+base,native,4,mix2,1,mixed,short,1,Ilang minutes ang one hour?,Ilang minutes Ang One Hour.,5,0,1,719,651,,
+base,native,5,mix3,1,mixed,short,1,"In the background, gumawa ng report sa expenses.","In the background, Gumaden reports a expenses.",8,4,0,534,523,,
+base,native,6,mix4,1,mixed,short,1,Paki-review ang last commit ko.,Paki review Ang last commit ko.,6,0,1,735,390,,
+base,native,7,mix5,1,mixed,short,1,What is the English word for salamat?,What is the English word for Salem ott?,7,2,0,1090,625,,
+base,native,8,mix6,1,mixed,short,1,Review my code changes tapos sabihin mo ang issues.,Review my code changes tap a sabbit in Moang ishuz.,9,6,0,723,1549,,
+base,native,9,mix7,1,mixed,short,1,Paano mo i-explain ang gravity in simple words?,Puano Moi explain angravity and simple words.,9,6,0,1107,1420,,
+base,native,10,mix8,1,mixed,short,1,What is the price ng ticket ngayon?,What is the price and ticket in gay in?,7,4,0,741,619,,
+base,native,11,mix9,1,mixed,short,1,"Wait, yung price lang muna.","Wait, Yang Price Lang Muna.",5,1,0,1047,523,,
+base,native,12,mix10,1,mixed,short,1,Can you check kung ready na yung report?,Can you check Congredi Na Yang report?,8,3,0,661,520,,
+base,native,13,mix11,1,mixed,short,1,Hindi ko sinabi na i-delete ang file.,Hindi Kosinabinai Delitang file.,8,6,0,739,554,,
+base,native,14,mix12,1,control,short,1,The young runner sang a long song.,The young runner sang a long song.,7,0,1,519,600,,
+base,native,15,mix13,1,control,short,1,Check the cash price in the store.,Check the cash price in the store.,7,0,1,732,483,,
+base,native,16,mix14,1,control,short,1,I know the meaning of offline.,I know the meaning of offline.,6,0,1,488,899,,
+base,native,17,mix15,1,control,short,1,Do not delete the file.,Do not delete the file.,5,0,1,718,467,,
+base,native,18,mix16,1,mixed,short,1,Ano ang difference between speed and distance?,Ano Ang difference between speed and distance.,7,0,1,1052,390,,
+base,native,19,mix17,1,mixed,short,1,Ilang seconds ang five minutes?,Ilang seconds ang five minutes.,5,0,1,1050,486,,
+base,native,20,mix18,1,mixed,short,1,Paki-send ang notes sa akin.,Paki Send Ang notes sa akin.,6,0,1,737,340,,
+base,native,21,mix19,1,mixed,short,1,Paki-open ang folder ko.,Pacy open Ang folder co.,5,2,0,1053,340,,
+base,native,22,mix20,1,control,short,1,I work at Smith and Company.,I work at Smith and Company.,6,0,1,494,404,,
+base,native,23,mix21,1,control,short,1,Do not cancel my order.,Do not cancel my order.,5,0,1,712,490,,
+base,native,24,mix22,1,control,short,1,Keep the spelling of Yang.,Keep the spelling of Yang.,5,0,1,714,391,,
+base,native,25,mix23,1,control,short,1,The meeting is at seven.,The meeting is at seven.,5,0,1,507,637,,
+base,native,26,mix24,1,mixed,short,1,Paki-check kung may changes sa branch.,Paki checkon may changes say branch.,7,3,0,712,565,,
+base,native,27,mix25,1,mixed,short,1,Ano ang status ng build natin?,Ano Ang status and build Naden?,6,2,0,710,470,,
+base,native,28,mix26,1,mixed,short,1,Please send the link sa akin.,Please send a links Akin.,6,3,0,729,570,,
+base,native,29,mix27,1,mixed,short,1,Ilang tasks ang pending today?,Elong Task Xang pending today.,5,3,0,1060,461,,
+base,native,30,mix28,1,mixed,short,1,Hindi pa ready ang report.,Hindi paredi ang report.,5,2,0,726,559,,
+base,native,31,mix29,1,mixed,short,1,Anong update sa meeting bukas?,And an update say meeting Bucas.,5,4,0,715,497,,
+base,native,32,mix30,1,mixed,transition,0,Pwede ba natin i-review the draft later?,We'd Von Ad and I review the draft later.,8,4,0,1171,463,,
+base,native,33,mix31,2,mixed,short,0,Can you explain bakit delayed ang order?,Can you explain back it delayed in order?,7,3,0,487,589,,
+base,native,34,mix32,2,control,short,1,Keep the word young in the title.,Keep the word young in the title.,7,0,1,713,528,,
+base,native,35,mix33,2,control,short,1,Do not send my report to anyone.,Do not send my report to anyone.,7,0,1,726,440,,
+base,native,36,mix34,2,control,short,1,Please tell me about Hong Kong.,Please tell me about Hong Kong.,6,0,1,720,824,,
+base,native,37,mix35,2,control,short,1,The total is thirty five dollars.,The total is thirty five dollars.,6,0,1,496,514,,
+base,realtime,2,mix0,2,mixed,short,1,Ano ang meaning ng offline?,Ano Ang meaning ng offline.,5,0,1,762,438,42,108
+base,realtime,3,mix1,2,mixed,short,1,Paki-check ang latest changes sa project natin.,Paki check ang latest changes say Project Naden.,8,2,0,735,476,63,157
+base,realtime,4,mix2,2,mixed,short,1,Ilang minutes ang one hour?,Ilang minutes Ang One hour.,5,0,1,762,793,44,111
+base,realtime,5,mix3,2,mixed,short,1,"In the background, gumawa ng report sa expenses.","In the background, Guma Den reports a expenses.",8,4,0,645,494,51,124
+base,realtime,6,mix4,2,mixed,short,1,Paki-review ang last commit ko.,Paki review Ang last commit ko.,6,0,1,757,509,69,95
+base,realtime,7,mix5,2,mixed,short,1,What is the English word for salamat?,What is the English word for Salamat?,7,0,1,727,834,49,123
+base,realtime,8,mix6,2,mixed,short,1,Review my code changes tapos sabihin mo ang issues.,Review my code changes tap a sabbit in Moang ishues.,9,6,0,771,474,87,123
+base,realtime,9,mix7,2,mixed,short,1,Paano mo i-explain ang gravity in simple words?,Puano Moi explain angravity and simple words.,9,6,0,1046,1404,44,105
+base,realtime,10,mix8,2,mixed,short,1,What is the price ng ticket ngayon?,What is the price and ticket in gayon?,7,3,0,783,600,43,97
+base,realtime,11,mix9,2,mixed,short,1,"Wait, yung price lang muna.","Wait, Yang Price Lang Muna.",5,1,0,1045,448,54,146
+base,realtime,12,mix10,2,mixed,short,1,Can you check kung ready na yung report?,Can you check Congredi Na Young report?,8,3,0,817,556,89,135
+base,realtime,13,mix11,2,mixed,short,1,Hindi ko sinabi na i-delete ang file.,Hindi Kosinabinai Delitang file.,8,6,0,704,393,45,96
+base,realtime,14,mix12,2,control,short,1,The young runner sang a long song.,The young runner sang a long song.,7,0,1,500,415,41,97
+base,realtime,15,mix13,2,control,short,1,Check the cash price in the store.,Check the cash price in the store.,7,0,1,721,445,55,99
+base,realtime,16,mix14,2,control,short,1,I know the meaning of offline.,I know the meaning of offline.,6,0,1,602,682,309,140
+base,realtime,17,mix15,2,control,short,1,Do not delete the file.,Do not delete the file.,5,0,1,732,624,65,248
+base,realtime,18,mix16,2,mixed,short,1,Ano ang difference between speed and distance?,Ano Ang difference between speed and distance.,7,0,1,1142,499,51,177
+base,realtime,19,mix17,2,mixed,transition,0,Ilang seconds ang five minutes?,Ilang seconds ang five minutes.,5,0,1,718,499,94,100
+base,realtime,20,mix18,3,mixed,short,1,Paki-send ang notes sa akin.,Paki Send Ang notes sa akin.,6,0,1,718,405,65,104
+base,realtime,21,mix19,3,mixed,short,1,Paki-open ang folder ko.,Pacy open ang folder co.,5,2,0,1100,657,111,257
+base,realtime,22,mix20,3,control,short,1,I work at Smith and Company.,I work at Smith and Company.,6,0,1,594,516,99,160
+base,realtime,23,mix21,3,control,short,1,Do not cancel my order.,Do not cancel my order.,5,0,1,828,619,62,144
+base,realtime,24,mix22,3,control,short,0,Keep the spelling of Yang.,Keep the spelling of Yang.,5,0,1,805,659,89,235
+base,realtime,25,mix23,3,control,short,1,The meeting is at seven.,The meeting is at seven.,5,0,1,466,434,63,141
+base,realtime,26,mix24,3,mixed,short,1,Paki-check kung may changes sa branch.,Paki checkon may changes say branch.,7,3,0,759,486,57,109
+base,realtime,27,mix25,3,mixed,short,1,Ano ang status ng build natin?,Ano Ang status and build Nadin?,6,2,0,861,552,199,265
+base,realtime,28,mix26,3,mixed,short,1,Please send the link sa akin.,Please send a links Akin.,6,3,0,1024,712,84,298
+base,realtime,29,mix27,3,mixed,short,1,Ilang tasks ang pending today?,Elong Task Xang pending today.,5,3,0,718,622,124,208
+base,realtime,30,mix28,3,mixed,short,1,Hindi pa ready ang report.,Hindi paredi ang report.,5,2,0,705,770,68,276
+base,realtime,31,mix29,3,mixed,short,1,Anong update sa meeting bukas?,And an update say meeting Bucas.,5,4,0,735,456,55,101
+base,realtime,32,mix30,3,mixed,short,1,Pwede ba natin i-review the draft later?,We'd Von Ad and I review the draft later.,8,4,0,1056,546,122,129
+base,realtime,33,mix31,3,mixed,short,1,Can you explain bakit delayed ang order?,Can you explain back it delayed in order?,7,3,0,550,641,42,107
+base,realtime,34,mix32,3,control,short,1,Keep the word young in the title.,Keep the word young in the title.,7,0,1,724,570,170,138
+base,realtime,35,mix33,3,control,short,1,Do not send my report to anyone.,Do not send my report to anyone.,7,0,1,734,607,96,190
+base,realtime,36,mix34,3,control,short,1,Please tell me about Hong Kong.,Please tell me about Hong Kong.,6,0,1,774,681,114,227
+base,realtime,37,mix35,3,control,short,1,The total is thirty five dollars.,The total is thirty five dollars.,6,0,1,644,591,200,195
+next,native,2,mix0,1,mixed,short,1,Ano ang meaning ng offline?,Ano Ang meaning ng offline.,5,0,1,734,426,,
+next,native,3,mix1,1,mixed,short,1,Paki-check ang latest changes sa project natin.,Paki check ang latest changes say Project natin.,8,1,0,714,405,,
+next,native,4,mix2,1,mixed,short,1,Ilang minutes ang one hour?,Ilang minutes Ang One Hour.,5,0,1,709,582,,
+next,native,5,mix3,1,mixed,short,1,"In the background, gumawa ng report sa expenses.","In the background, Gumaden reports a expenses.",8,4,0,490,436,,
+next,native,6,mix4,1,mixed,short,1,Paki-review ang last commit ko.,Paki review Ang last commit ko.,6,0,1,725,383,,
+next,native,7,mix5,1,mixed,short,1,What is the English word for salamat?,What is the English word for salamat?,7,0,1,719,484,,
+next,native,8,mix6,1,mixed,short,1,Review my code changes tapos sabihin mo ang issues.,Review my code changes tap a sabbit in Moang ishuse.,9,6,0,728,503,,
+next,native,9,mix7,1,mixed,short,1,Paano mo i-explain ang gravity in simple words?,Puano Moi explain angravity and simple words.,9,6,0,1084,1365,,
+next,native,10,mix8,1,mixed,short,1,What is the price ng ticket ngayon?,What is the price and ticket in gayon?,7,3,0,727,576,,
+next,native,11,mix9,1,mixed,short,1,"Wait, yung price lang muna.","Wait, Yang Price Lang Muna.",5,1,0,1049,483,,
+next,native,12,mix10,1,mixed,short,1,Can you check kung ready na yung report?,Can you check Congredi Na Yang report?,8,3,0,647,537,,
+next,native,13,mix11,1,mixed,short,1,Hindi ko sinabi na i-delete ang file.,Hindi Kosinabinai Delitang file.,8,6,0,723,354,,
+next,native,14,mix12,1,control,short,1,The young runner sang a long song.,The young runner sang a long song.,7,0,1,474,404,,
+next,native,15,mix13,1,control,short,1,Check the cash price in the store.,Check the cash price in the store.,7,0,1,715,420,,
+next,native,16,mix14,1,control,short,1,I know the meaning of offline.,I know the meaning of offline.,6,0,1,496,469,,
+next,native,17,mix15,1,control,short,1,Do not delete the file.,Do not delete the file.,5,0,1,710,451,,
+next,native,18,mix16,1,mixed,short,1,Ano ang difference between speed and distance?,Ano Ang difference between speed and distance.,7,0,1,1046,386,,
+next,native,19,mix17,1,mixed,short,1,Ilang seconds ang five minutes?,Ilang seconds ang five minutes.,5,0,1,1063,487,,
+next,native,20,mix18,1,mixed,short,1,Paki-send ang notes sa akin.,Paki Send Ang notes sa akin.,6,0,1,719,346,,
+next,native,21,mix19,1,mixed,short,1,Paki-open ang folder ko.,Paki open Ang folder co.,5,1,0,1059,332,,
+next,native,22,mix20,1,control,short,1,I work at Smith and Company.,I work at Smith and Company.,6,0,1,492,367,,
+next,native,23,mix21,1,control,short,1,Do not cancel my order.,Do not cancel my order.,5,0,1,711,484,,
+next,native,24,mix22,1,control,short,1,Keep the spelling of Yang.,Keep the spelling of Yang.,5,0,1,712,389,,
+next,native,25,mix23,1,control,short,1,The meeting is at seven.,The meeting is at seven.,5,0,1,492,366,,
+next,native,26,mix24,1,mixed,short,1,Paki-check kung may changes sa branch.,Paki checkon may changes say branch.,7,3,0,714,401,,
+next,native,27,mix25,1,mixed,short,1,Ano ang status ng build natin?,Ano Ang status ng build natin?,6,0,1,709,456,,
+next,native,28,mix26,1,mixed,short,1,Please send the link sa akin.,Please send a links Akin.,6,3,0,723,552,,
+next,native,29,mix27,1,mixed,short,1,Ilang tasks ang pending today?,Elong Task Xang pending today.,5,3,0,1048,445,,
+next,native,30,mix28,1,mixed,short,1,Hindi pa ready ang report.,Hindi pa ready ang report.,5,0,1,730,563,,
+next,native,31,mix29,1,mixed,short,1,Anong update sa meeting bukas?,And an update say meeting Bucas.,5,4,0,709,382,,
+next,native,32,mix30,1,mixed,short,0,Pwede ba natin i-review the draft later?,We'd Von Ad and I review the draft later.,8,4,0,1073,463,,
+next,native,33,mix31,1,mixed,transition,0,Can you explain bakit delayed ang order?,Can you explain back it delayed in order?,7,3,0,499,580,,
+next,native,34,mix32,2,control,short,1,Keep the word young in the title.,Keep the word young in the title.,7,0,1,713,436,,
+next,native,35,mix33,2,control,short,1,Do not send my report to anyone.,Do not send my report to anyone.,7,0,1,734,427,,
+next,native,36,mix34,2,control,short,1,Please tell me about Hong Kong.,Please tell me about Hong Kong.,6,0,1,737,440,,
+next,native,37,mix35,2,control,short,1,The total is thirty five dollars.,The total is thirty five dollars.,6,0,1,479,502,,
+next,realtime,2,mix0,2,mixed,short,1,Ano ang meaning ng offline?,Ano Ang meaning ng offline.,5,0,1,747,441,41,137
+next,realtime,3,mix1,2,mixed,short,1,Paki-check ang latest changes sa project natin.,Paki check ang latest changes say Project Naden.,8,2,0,737,459,44,98
+next,realtime,4,mix2,2,mixed,short,1,Ilang minutes ang one hour?,Ilang minutes Ang One hour.,5,0,1,717,736,41,95
+next,realtime,5,mix3,2,mixed,short,1,"In the background, gumawa ng report sa expenses.","In the background, Guma Den reports a expenses.",8,4,0,553,472,42,110
+next,realtime,6,mix4,2,mixed,short,1,Paki-review ang last commit ko.,Paki review Ang last commit ko.,6,0,1,721,446,48,100
+next,realtime,7,mix5,2,mixed,short,1,What is the English word for salamat?,What is the English word for Salamat?,7,0,1,726,821,46,109
+next,realtime,8,mix6,2,mixed,short,1,Review my code changes tapos sabihin mo ang issues.,Review my code changes tap a sabbit in Moang ishues.,9,6,0,731,482,95,118
+next,realtime,9,mix7,2,mixed,short,1,Paano mo i-explain ang gravity in simple words?,Puano Moi explain angravity and simple words.,9,6,0,1157,1420,46,114
+next,realtime,10,mix8,2,mixed,short,1,What is the price ng ticket ngayon?,What is the price and ticket in gay in?,7,4,0,724,658,43,104
+next,realtime,11,mix9,2,mixed,short,1,"Wait, yung price lang muna.","Wait, Yang Price Lang Muna.",5,1,0,1041,480,91,141
+next,realtime,12,mix10,2,mixed,short,1,Can you check kung ready na yung report?,Can you check Congredi Na Young report?,8,3,0,703,569,101,101
+next,realtime,13,mix11,2,mixed,short,1,Hindi ko sinabi na i-delete ang file.,Hindi Kosinabinai Delitang file.,8,6,0,699,408,53,99
+next,realtime,14,mix12,2,control,short,1,The young runner sang a long song.,The young runner sang a long song.,7,0,1,543,442,46,101
+next,realtime,15,mix13,2,control,short,1,Check the cash price in the store.,Check the cash price in the store.,7,0,1,722,496,39,113
+next,realtime,16,mix14,2,control,short,1,I know the meaning of offline.,I know the meaning of offline.,6,0,1,551,433,84,109
+next,realtime,17,mix15,2,control,short,1,Do not delete the file.,Do not delete the file.,5,0,1,721,504,47,90
+next,realtime,18,mix16,2,mixed,short,1,Ano ang difference between speed and distance?,Ano Ang difference between speed and distance.,7,0,1,1141,440,52,91
+next,realtime,19,mix17,2,mixed,short,0,Ilang seconds ang five minutes?,Ilang seconds ang five minutes.,5,0,1,717,472,85,91
+next,realtime,20,mix18,2,mixed,short,1,Paki-send ang notes sa akin.,Paki Send Ang notes sa akin.,6,0,1,717,382,43,113
+next,realtime,21,mix19,2,mixed,short,1,Paki-open ang folder ko.,Paki open ang folder co.,5,1,0,1143,443,48,117
+next,realtime,22,mix20,2,control,short,1,I work at Smith and Company.,I work at Smith and Company.,6,0,1,543,414,43,101
+next,realtime,23,mix21,2,control,short,1,Do not cancel my order.,Do not cancel my order.,5,0,1,815,508,81,93
+next,realtime,24,mix22,2,control,transition,0,Keep the spelling of Yang.,Keep the spelling of Yang.,5,0,1,722,469,40,94
+next,realtime,25,mix23,3,control,short,1,The meeting is at seven.,The meeting is at seven.,5,0,1,555,412,40,113
+next,realtime,26,mix24,3,mixed,short,1,Paki-check kung may changes sa branch.,Paki checkon may changes say branch.,7,3,0,717,451,41,99
+next,realtime,27,mix25,3,mixed,short,1,Ano ang status ng build natin?,Ano Ang status and build Nadin?,6,2,0,719,446,97,97
+next,realtime,28,mix26,3,mixed,short,1,Please send the link sa akin.,Please send a links Akin.,6,3,0,724,604,42,120
+next,realtime,29,mix27,3,mixed,short,1,Ilang tasks ang pending today?,Elong Task Xang pending today.,5,3,0,724,441,84,109
+next,realtime,30,mix28,3,mixed,short,1,Hindi pa ready ang report.,Hindi pa ready ang report.,5,0,1,700,599,40,102
+next,realtime,31,mix29,3,mixed,short,1,Anong update sa meeting bukas?,And an update say meeting Bucas.,5,4,0,717,427,45,113
+next,realtime,32,mix30,3,mixed,short,1,Pwede ba natin i-review the draft later?,We'd Von Ad and I review the draft later.,8,4,0,1148,445,78,104
+next,realtime,33,mix31,3,mixed,short,1,Can you explain bakit delayed ang order?,Can you explain back it delayed in order?,7,3,0,540,621,45,98
+next,realtime,34,mix32,3,control,short,1,Keep the word young in the title.,Keep the word young in the title.,7,0,1,726,426,87,99
+next,realtime,35,mix33,3,control,short,1,Do not send my report to anyone.,Do not send my report to anyone.,7,0,1,722,489,44,107
+next,realtime,36,mix34,3,control,short,1,Please tell me about Hong Kong.,Please tell me about Hong Kong.,6,0,1,727,439,42,97
+next,realtime,37,mix35,3,control,short,1,The total is thirty five dollars.,The total is thirty five dollars.,6,0,1,548,467,91,107

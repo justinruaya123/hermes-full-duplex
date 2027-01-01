@@ -48,6 +48,9 @@
 | P5.3g | [Opt-in local Taglish pronunciation check](docs/DUPLEX_BENCH.md#p53f-and-p53g) during pauses with Nemotron INT8. | Collect consented speech from multiple bilingual speakers. Check proper names and negation before expanding coverage. |
 | P5.3h | [Prepare a short opening for longer explanations](docs/DUPLEX_BENCH.md#p53h-and-p53i) in the shared talker. | Listen for unnatural pauses at the join and measure audible speaker onset. |
 | P5.3i | [Compare a bilingual streaming adapter with Nemotron](docs/DUPLEX_BENCH.md#p53h-and-p53i) on the same synthetic audio. | Verify real Taglish speech before offering another default recognizer. |
+| P5.3j | [Bound Realtime backlog and isolate consecutive trials](docs/DUPLEX_BENCH.md#p53j-and-p53k). | Track tail latency during MLX stalls and retest interruption under saturation. |
+| P5.3k | [Improve opted-in Nemotron Taglish spelling](docs/DUPLEX_BENCH.md#p53j-and-p53k). | Validate with unscripted speech, project names and mixed-language negatives before widening corrections. |
+| Native Desktop | [Talk to Hermes, Voice devices, /new, remote project routing and native streaming rows](integrations/hermes-desktop-c9943081db.patch). | Verify with a second connected device and repeat after Desktop updates. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

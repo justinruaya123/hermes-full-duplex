@@ -225,15 +225,29 @@ registerProcessor('voice-frames', Frames)`
 function snapshot() {
   const {profile, focusedSessionId, focusedSessionOwner, cwd, connectionId} = host.state
   const owner = focusedSessionOwner?.get()
-  const chat = focusedSessionOwner && !owner ? null : focusedSessionId.get()
+  const runtime = focusedSessionId.get()
+  const stored = host.state.focusedStoredSessionId?.get()
+  // Hermes reserves 'new' for a pinned, empty primary composer. A
+  // temporarily unresolved stored session must never target that draft.
+  const draft = !!owner && !runtime && !stored
+  const chat = focusedSessionOwner && !owner ? null : draft ? 'new' : runtime
   const name = owner?.profile ?? profile.get()
   const connection = owner?.connectionId ?? connectionId?.get()
-  const stored = chat && host.state.focusedStoredSessionId?.get()
   const folder = cwd.get()
   const project = folder && !/^\/(?:Users\/[^/]+)?\/?$/.test(folder) ? folder : stored || chat
   const scope = JSON.stringify([connection, name, project])
   const label = project===stored || project===chat ? '' : project?.split('/').filter(Boolean).pop()
-  return {name, chat, stored, label, scope, connection, key: JSON.stringify([scope,stored || chat])}
+  return {name, chat, stored, draft, label, scope, connection, key: JSON.stringify([scope,stored || chat])}
+}
+
+// The audio device and the selected project are independent. A remote
+// project can use the Mac helper, never its own gateway for media.
+function remoteChat(owner) {
+  return !!owner.connection && owner.connection!=='local'
+}
+
+function audioProfile(owner) {
+  return remoteChat(owner) ? 'default' : owner.name
 }
 
 function devices(ctx,profile) {
@@ -287,9 +301,9 @@ async function inspect(ctx, owner) {
   const query = params => route.connectionId
     ? host.requestProfile(route, 'model.options', params, 30000, {spawnPriority:'foreground'})
     : host.request('model.options', params)
-  let profileModel = !owner.chat
+  let profileModel = !owner.chat || owner.draft
   const params = {explicit_only:true}
-  const models = owner.chat ? query({...params,session_id:owner.chat}).catch(error => {
+  const models = !profileModel ? query({...params,session_id:owner.chat}).catch(error => {
     // A restored tab can outlive the gateway's live session. Only ask its own
     // route for a profile model, and identify that choice before consent.
     const missing = (error?.data?.reason ?? error?.message) === 'not_found'
@@ -501,6 +515,11 @@ function gatewayReady() {
 }
 
 async function startVoice(ctx,owner,prefs) {
+  if (remoteChat(owner)) {
+    if (!prefs.talker || !['nemotron','parakeet'].includes(prefs.asr) || !['heart','mac'].includes(prefs.voice)) {
+      throw Error('Choose a saved talker, local streaming recognition and Heart or macOS speech on this Mac.')
+    }
+  }
   // Inherit the active chat model only when explicitly configured to do so.
   const heart=prefs.voice==='heart'
   if (heart && (!prefs.talker || !streamingASR(prefs.asr))) throw Error('Kokoro Heart needs a streaming recognizer and a saved conversation model.')
@@ -513,11 +532,15 @@ async function startVoice(ctx,owner,prefs) {
   try {pair=JSON.parse(prefs.talker)} catch { /* handled below */ }
   if (!Array.isArray(pair) || pair.length!==2 || pair.some(x=>typeof x!=='string' || !x.trim()) ||
       ['auto','default'].includes(pair[0])) throw Error('Choose a conversation model in Full Duplex settings.')
-  const route=await localRoute(owner)
-  const profile=route.targetProfile || owner.name
-  const live=profile==='default' && owner.name==='default' && streamingASR(prefs.asr) && (heart || prefs.voice==='mac')
+  const remote=remoteChat(owner)
+  const route=remote ? (await host.profileRoutes(owner.connection)).find(r=>
+    r.profile===owner.name && r.connectionId===owner.connection && r.mode==='remote') : await localRoute(owner)
+  if (!route) throw Error('Reconnect this chat’s device before starting voice.')
+  const profile=remote ? 'default' : route.targetProfile || owner.name
+  const live=profile==='default' && audioProfile(owner)==='default' && streamingASR(prefs.asr) && (heart || prefs.voice==='mac')
     ? await LiveStream.connect(ctx) : null
   try {
+    if (remote && !live) throw Error('Remote chats require this Mac’s local voice helper.')
     if (prefs.asr==='deepgram' && profile==='default' && !live) {
       throw Error('Deepgram Live needs the local helper, a saved conversation model and Heart or macOS speech.')
     }
@@ -572,10 +595,12 @@ class Voice {
   preview(user,assistant='') {
     this.transcript=user || assistant ? {user,assistant} : null
   }
-  lineFor(sessionId,storedId) {
-    if (!this.transcript || !sessionId || sessionId!==this.owner.chat ||
-        (storedId && this.owner.stored && storedId!==this.owner.stored) || !this.current()) return null
-    return this.transcript
+  lineFor(sessionId,storedId,spoken) {
+    // The composer uses its runtime ID until the stored session loads.
+    const chat=sessionId ?? (storedId ? null : 'new')
+    if (chat!==this.owner.chat || !this.current() ||
+        (storedId && storedId!==sessionId && this.owner.stored && storedId!==this.owner.stored)) return null
+    return this.transcript || (spoken ? {assistant:spoken} : null)
   }
   post(path, body, onPreview) {
     if (!this.current()) throw Error('Voice session ended.')
@@ -624,7 +649,7 @@ class Voice {
     }
   }
   loadTerms() {
-    if (this.gated && this.prefs.hints && this.owner.stored) {
+    if (this.gated && this.prefs.hints && this.owner.stored && this.prefs.route?.mode!=='remote') {
       this.post('/terms',{chat:this.owner.stored,profile:this.owner.name}).then(({confirmed,terms,title,phrases,spelled,corrections})=>{
         if (!this.current() || this.termsEpoch) return
         this.localTerms = confirmed || terms
@@ -1137,7 +1162,9 @@ class Voice {
       this.show({state:'Listening',caption:this.hint})
       return
     }
-    if (hint || decision==='answer') return handoff()
+    // The remote composer owns context and persistence. Never look up a
+    // remote session ID in this Mac's database or send speculative drafts.
+    if (hint || decision==='answer' || (native && (this.owner.draft || this.prefs.route?.mode==='remote'))) return handoff()
     if (goal && this.work) return delegate(goal,'explicit')
     this.holdNotices = false
     this.preview(text)
@@ -1758,7 +1785,7 @@ function RecognitionCheck({ctx,app}) {
 }
 
 function Settings({ctx, app}) {
-  const profile = useValue(host.state.profile)
+  const profile = useValue(host.state.focusedSessionProfile || host.state.profile) || snapshot().name
   const chat = useValue(host.state.focusedSessionId)
   const connection = useValue(host.state.connectionId)
   const [prefs, setPrefs] = useState(() => preferences(ctx,profile))
@@ -1791,6 +1818,7 @@ function Settings({ctx, app}) {
   let warning = error
   if (info) try { prepare(info,prefs,true) } catch (e) { warning = e.message }
   return h('section',{style:{display:'grid',gap:18,maxWidth:520,padding:16,fontSize:14}},
+    !app.nativeTalk && h('p',{role:'alert'},'This Desktop build needs the Full Duplex voice provider integration.'),
     !app.nativeTalk && h(DeviceSettings,{ctx,profile,app,key:profile}),
     select('Conversation model','talker',models),
     h('label',null,h('input',{type:'checkbox',checked:!!prefs.shortcuts,
@@ -1869,23 +1897,26 @@ function useVoice(app) {
 }
 
 function voiceProvider(app,ctx) {
-  const key=()=> 'talk.' + snapshot().name
+  const key=()=> 'talk.' + audioProfile(snapshot())
   const active=()=>Boolean(app.state.state || app.state.checking)
   return {
     name:'Full Duplex',
-    renderTranscript(sessionId,storedId) {
-      return h(LiveLine,{app,sessionId,storedId})
+    renderTranscript(sessionId,storedId,Rows) {
+      return Rows ? h(LiveLine,{app,sessionId,storedId,Rows}) : null
     },
     renderSettings(Field) {
-      const profile=snapshot().name
-      return h(DeviceSettings,{key:profile,ctx,profile,Field,app})
+      const owner=snapshot()
+      const profile=audioProfile(owner)
+      return h('div',null,h(DeviceSettings,{key:profile,ctx,profile,Field,app}),
+        remoteChat(owner) ? h('p',null,'Audio stays on this Mac. Change models on the local profile.') :
+          h(Settings,{key:owner.scope,ctx,app}))
     },
     matches({connectionId,profile}) {
       const owner=snapshot()
-      return owner.connection==='local' && (!connectionId || connectionId===owner.connection) &&
+      return !!owner.connection && (!connectionId || connectionId===owner.connection) &&
         (!profile || profile===owner.name)
     },
-    enabled:()=>ctx.storage.get(key(),Boolean(preferences(ctx,snapshot().name).talker)),
+    enabled:()=>ctx.storage.get(key(),Boolean(preferences(ctx,audioProfile(snapshot())).talker)),
     setEnabled(value) {
       if (!value) app.stop()
       ctx.storage.set(key(),value)
@@ -1896,24 +1927,19 @@ function voiceProvider(app,ctx) {
       app.listeners.add(fn)
       return ()=>app.listeners.delete(fn)
     },
-    toggle:()=> active() ? app.stop() : app.check()
+    toggle:sessionId=>{
+      if (active()) return app.stop()
+      if (!sessionId || sessionId===snapshot().chat) return app.check()
+    }
   }
 }
 
 function Controls({app}) {
-  const state = useVoice(app)
-  const active = Boolean(state.state || state.checking)
-  const title = active ? 'End Live voice' : 'Live voice'
-  return h('button',{type:'button','aria-label':title,'aria-pressed':active,title,
-    onClick:()=>active ? app.stop() : app.check(),
-    style:{display:'inline-flex',alignItems:'center',justifyContent:'center',gap:4,
-      padding:active?0:'0 9px',minWidth:30,height:30,borderRadius:15,flexShrink:0,
-      font:'inherit',fontSize:13,fontWeight:500,whiteSpace:'nowrap',
-      border:'none',cursor:'pointer',background:active?'var(--ui-text, #666)':'var(--ui-bg-secondary, rgba(128,128,128,.12))',
-      color:active?'var(--ui-bg, white)':'inherit'}},
-    h('svg',{width:18,height:18,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',
-      strokeWidth:2,strokeLinecap:'round','aria-hidden':true},
-      h('path',{d:active?'M6 6H18V18H6Z':'M3 10v4m4.5-8v12M12 3v18m4.5-13v8M21 10v4'})),active?null:'Live')
+  return h('button',{type:'button','aria-label':'End call',title:'End call',onClick:()=>app.stop(),
+    style:{display:'grid',placeItems:'center',width:30,height:30,borderRadius:15,flexShrink:0,
+      border:'none',cursor:'pointer',background:'var(--ui-text, #666)',color:'var(--ui-bg, white)'}},
+    h('svg',{width:18,height:18,viewBox:'0 0 24 24',fill:'currentColor','aria-hidden':true},
+      h('rect',{x:6,y:6,width:12,height:12,rx:2})))
 }
 
 function speechText(text,boundary) {
@@ -1921,24 +1947,16 @@ function speechText(text,boundary) {
   return h('span',null,text.slice(0,boundary),h('span',{style:{opacity:0.54}},text.slice(boundary)))
 }
 
-function LiveLine({app,sessionId,storedId}) {
-  const {boundary}=useVoice(app)
-  useEffect(()=>{
-    app.inline ??= new Set()
-    app.inline.add(sessionId)
-    return ()=>{app.inline.delete(sessionId)}
-  },[app,sessionId])
-  const line=app.voice?.lineFor(sessionId,storedId)
+function LiveLine({app,sessionId,storedId,Rows}) {
+  const {boundary,state,caption}=useVoice(app)
+  const line=app.voice?.lineFor(sessionId,storedId,state==='Speaking' && caption)
   if (!line) return null
-  return h('div',{'data-slot':'live-voice-transcript',style:{
-    marginBlock:'1em',borderInlineStart:'2px solid var(--ui-border, #8886)',paddingInlineStart:14,
-    lineHeight:1.55,overflowWrap:'anywhere',whiteSpace:'pre-wrap'}},
-    h('div',{style:{opacity:0.72}},line.user),
-    line.assistant && h('div',{style:{marginTop:6}},speechText(line.assistant,boundary)))
+  const assistant=line.assistant || (state==='Speaking' && caption)
+  return h(Rows,{user:line.user,assistant:assistant ? speechText(assistant,boundary) : null})
 }
 
 function Strip({app}) {
-  const inline=app.voice?.transcript && app.inline?.has(app.voice.owner.chat)
+  const inline=app.nativeTalk && (app.voice?.transcript || app.state.state==='Speaking')
   const {error, state, caption, boundary, checking, local, level=0} = useVoice(app)
   if (!error && !state && !checking) return null
   return h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',fontSize:13}},
@@ -1993,6 +2011,7 @@ function nativeDesk(app) {
   }
   async function writeExchange(voice,body,isLast) {
     const {owner,ctx}=voice
+    if (owner.draft || voice.prefs.route?.mode==='remote') return
     const item=find(owner.chat)
     const chat=owner.stored
     try {
@@ -2244,7 +2263,7 @@ function nativeDesk(app) {
       other && recover(other,voice,route)])
   }
   async function recover(item,voice,route) {
-    if (item.syncing) return
+    if (item.syncing || item.owner.draft) return
     const owner=item.owner
     item.checked=Date.now()
     const id=owner.stored || owner.chat
@@ -2419,12 +2438,12 @@ function session(ctx) {
       app.show({checking:true})
       let live
       try {
-        const prefs=preferences(ctx,owner.name)
+        const prefs=preferences(ctx,audioProfile(owner))
         const result=await startVoice(ctx,owner,prefs)
         live=result.live
         const info=result.info
         if (owner === app.owner && owner.key === snapshot().key) {
-          const choice=speechChoice(info,prefs)
+          const choice=speechChoice(info,remoteChat(owner) ? {...prefs,earlyReply:false} : prefs)
           if (choice.offer) return app.begin(choice.offer,live)
           app.show(choice)
         }
@@ -2538,7 +2557,6 @@ export default {
     })
     app.nativeTalk=typeof ctx.registerVoiceProvider==='function'
     if (app.nativeTalk) ctx.registerVoiceProvider(voiceProvider(app,ctx))
-    else ctx.register({id:'voice',area:COMPOSER_AREAS.actions,render:()=>h(Controls,{app})})
     ctx.register({id:'speech',area:COMPOSER_AREAS.top,render:()=>h(Strip,{app})})
     ctx.registerSettingsPage({id:'settings',title:'Full Duplex',render:()=>h(Settings,{ctx,app})})
   }

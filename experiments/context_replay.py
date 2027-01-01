@@ -236,11 +236,17 @@ async def external(path, names, asr, hints, wait, series, terms, history=False, 
                 if answers:
                     log('clock', time_ns() // 1_000_000)
 
+                clear_sent = cleared = False
+
                 async def play():
+                    nonlocal clear_sent
                     for i in range(0, len(b), 1920):
                         await ws.send(json.dumps(dict(type='input_audio_buffer.append',
                                                       audio=base64.b64encode(b[i:i+1920]).decode())))
                         await asyncio.sleep(max(0, start+(i+1920)/48000-monotonic()))
+                    # A slow recognizer can be processing earlier packets.
+                    # Send a barrier only after the entire silence allowance.
+                    clear_sent = True
                     await ws.send('{"type":"input_audio_buffer.clear"}')
 
                 feeder = asyncio.create_task(play())
@@ -256,6 +262,12 @@ async def external(path, names, asr, hints, wait, series, terms, history=False, 
                             if kind.endswith('transcription.delta') and not first:
                                 log('partial')
                                 first = True
+                            if kind == 'input_audio_buffer.cleared':
+                                cleared = True
+                                if not final:
+                                    log('rejected')
+                                    break
+                                continue
                             if answers and final:
                                 if kind == 'response.output_audio.delta' and not played:
                                     pcm = base64.b64decode(event['delta'], validate=True)
@@ -276,21 +288,34 @@ async def external(path, names, asr, hints, wait, series, terms, history=False, 
                                 cued = True
                             if kind.endswith('transcription.completed'):
                                 log('final' if answers else 'committed', event['transcript'])
-                                if answers:
-                                    feeder.cancel()
+                                feeder.cancel()
                                 final = True
                             if kind == 'response.created' and final:
                                 await ws.send(json.dumps(dict(type='response.cancel',
                                                               response_id=event['response']['id'])))
                             if kind == 'response.done' and final:
                                 break
-                            if kind == 'input_audio_buffer.cleared':
-                                log('rejected')
-                                break
                 finally:
                     feeder.cancel()
                     await asyncio.gather(feeder, return_exceptions=True)
                 log("timing", feed_timing(frames))
+                if not cleared:
+                    await clear_audio(ws, clear_sent)
+
+
+async def clear_audio(ws, sent=False):
+    """Fence a replay clip after timing, including any queued trailing silence."""
+    async with asyncio.timeout(25):
+        if not sent:
+            await ws.send('{"type":"input_audio_buffer.clear"}')
+        while True:
+            event = json.loads(await ws.recv())
+            if event['type'] == 'input_audio_buffer.cleared':
+                return
+            if event['type'] == 'error':
+                raise RuntimeError(event['error']['code'])
+            if event['type'] != 'input_audio_buffer.speech_started':
+                raise RuntimeError('Unexpected event between clips: ' + event['type'])
 
 
 async def main():

@@ -249,10 +249,25 @@ class Spellings:
 LITERAL = re.compile(r'["“”`/@_]|\w\.\w|\b(?:literal|verbatim|spell|quote|filename|password|token|secret)\b', re.I)
 
 
-def taglish(text):
+def taglish(text, protected=()):
     """Conservative spelling and word boundaries in opted-in mixed speech."""
     if LITERAL.search(text):
         return text
+
+    # Repair function words only inside a mixed construction. A pinned
+    # spelling takes precedence even when it sounds like a particle.
+    if re.search(r'\bang\b', text, re.I):
+        keep = {w for term in protected for w in term.lower().split()}
+        if 'pacy' not in keep:
+            text = re.sub(r'^Pacy (?=(?:open|check|review|read|show|save|copy) ang\b)',
+                          'Paki ', text, flags=re.I)
+        if 'paredi' not in keep:
+            text = re.sub(r'\b([Hh]indi) paredi (?=ang\b)', r'\1 pa ready ', text)
+        if not keep.intersection({'and', 'naden'}):
+            text = re.sub(r'^(Ano ang \w+) and (\w+) naden(?=[.?!]?$)',
+                          r'\1 ng \2 natin', text, flags=re.I)
+        if 'say' not in keep and re.match(r'^paki[ -]\w+ ang ', text, re.I):
+            text = re.sub(r'\bsay (?=\w+ (?:natin|namin|nila|ko|mo)\b)', 'sa ', text, flags=re.I)
 
     # Require a separate Filipino marker. Do not globally replace English
     # homophones, infer a missing verb, or add or remove a negation.

@@ -8,7 +8,8 @@ Talk to Hermes while it works. Interrupt a reply without losing the task.
 
 ```mermaid
 flowchart LR
-    V["Live voice"] <--> P["Duplex plugin · one speaker"]
+    V["Talk to Hermes · Voice settings"] <--> P["Duplex plugin · one speaker"]
+    P -->|Provisional speech only| Rows["Native spoken lines above the focused call controls"]
     P <-->|Fast answers and spoken summaries| M["One talker"]
     P <-->|Final requests and public updates| H["Selected Hermes chat"]
     T["Typed requests"] --> H
@@ -69,7 +70,10 @@ The integrated Desktop build offers Full Duplex in Voice → Call Type. Talk to 
 flowchart TD
     Settings["Check Mac and Titan"] --> Advice["Pressure snapshot and private endpoint probe"]
     Advice -.->|User chooses| Config
-    Toggle["Talk to Hermes"] --> Profile{"Local profile and speech ready?"}
+    Toggle["Talk to Hermes"] --> Owner{"Selected chat or pinned draft"}
+    Owner -->|Local| Profile{"Local profile and speech ready?"}
+    Owner -->|Remote project · text and public events only| Device["Local default helper required"]
+    Device --> Socket
     Profile -->|Saved talker| Config["Read provider and model from settings"]
     Profile -->|Inherit| Catalog["Resolve chat model through Hermes"]
     Config -->|Mac default profile, streaming ASR and macOS or Heart| Socket["Authenticated loopback WebSocket"]
@@ -429,7 +433,8 @@ flowchart LR
     F["Freefall voice-only client"] <--> E["Optional Freefall adapter"]
     E <--> R["Local Realtime WebSocket"]
     C["Other Realtime client"] <--> R
-    R <--> V["One external voice session"]
+    R <--> Q["Bounded input queue · wait for capacity"]
+    Q <--> V["One external voice session"]
     B --> L["One active local call"]
     V --> L
     V -.->|Verified local speech before first text| Early["Up to three feeds split into 80 ms halves"]
@@ -562,6 +567,10 @@ A separate local opt-in runs multilingual Whisper Base on a copy of the current 
 **R63 · P5.3h and P5.3i, D9 and D11.** The shared talker can prepare a substantial opening before an explanation starting with “because”, “although”, “whereas”, “even though” or “so that”. Wait for the complete connector and its following space. Require five words before it and skip quoted or parenthesized leads. The local renderer runs privately. The full reply must still pass the original validation and prefix checks. Neither the public text nor the turn deadline changes. Each client queues at most one following phrase. Cancellation still invalidates the response.
 
 The bilingual experiment substitutes a local Whisper Turbo prefix decoder at the verified PCM pipe in isolated, synthetic recognition probes only. It uses the same owner check and endpoint logic. It cannot draft answers or change the active provider in an installed call. [Measurements and limitations](DUPLEX_BENCH.md#p53h-and-p53i).
+
+**R64 · P5.3j and P5.3k, D8, D9 and D11.** Preserve the 32-event input queue and bounded WebSocket reader. Backpressure replaces disconnect on saturation. The existing provider deadlines still apply. Disconnect retires the receiver, consumer, synthesis and session. A replay drains its clear receipt after each measured turn. Only the optional local spelling layer changes for Nemotron. Short grammatical repairs reuse the current hypothesis. No additional model is scheduled.
+
+Hermes Desktop `c9943081db` supplies the chat owner and creates a native session for Talk in a draft. If a call is already running, the reserved `new` address may receive a committed turn only while the primary composer remains an empty draft. Unresolved stored sessions cannot become drafts. The focused composer pins both native spoken rows above its call controls. While history loads, the composer may supply the active runtime ID in place of the stored ID. Reject a different runtime or a conflicting stored ID. Partials update in place and clear on return to listening without writing to the spoken-line store. Direct local answers retain their existing chat receipts. For another device, require the configured Mac audio helper and send committed turns through the selected composer's own queue. A profile or device change ends capture. See [measured results and limits](DUPLEX_BENCH.md#p53j-and-p53k).
 
 ## Freefall
 

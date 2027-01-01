@@ -1003,6 +1003,7 @@ class Nemotron:
         self.playback = False
         self.short_stop = None
         self.taglish = False
+        self.protected = ()
         self.check = None
         self.drafting = False
         self.provisional = None
@@ -1063,7 +1064,7 @@ class Nemotron:
                 from .pronunciation import taglish
             else:
                 from pronunciation import taglish
-            return taglish(reply)
+            return taglish(reply, self.protected)
         return reply
 
     async def feed(self, data, end):
@@ -1404,6 +1405,7 @@ async def start_turn(request, cloud=None, remote=None):
             turn.engine.hints = titan_hints(request)
         if request.asr == "nemotron":
             turn.engine.taglish = request.taglish
+            turn.engine.protected = request.terms + request.phrases + request.spelled
             if request.taglish_check:
                 if not request.taglish or not request.semantic or not turn.engine.reference:
                     raise HTTPException(409, "Use Taglish spelling, semantic turns and Voice ID for audio checks.")

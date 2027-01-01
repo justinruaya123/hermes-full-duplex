@@ -651,15 +651,11 @@ test('a rejected tap and a completed echo both leave the current voice alone',as
   } finally {if(!original)delete Uint8Array.prototype.toBase64}
 })
 
-test('the duplex button has a visible Live label beside the native waveform',()=>{
+test('the composer leaves call entry to Talk to Hermes and keeps one end control',()=>{
+  assert.doesNotMatch(source,/area:COMPOSER_AREAS.actions/)
   const render=Function('useState','useEffect','h',source.replace('export default','const plugin =')+
     '\nreturn Controls')(s=>[s],()=>{},(type,props,...children)=>({type,props,children}))
-  const idle=render({app:{state:{}}})
-  assert.ok(idle.children.includes('Live'))
-  assert.equal(idle.props['aria-label'],'Live voice')
-  const active=render({app:{state:{state:'Listening'}}})
-  assert.equal(active.props['aria-label'],'End Live voice')
-  assert.ok(!active.children.includes('Live'))
+  assert.equal(render({app:{state:{state:'Listening'}}}).props['aria-label'],'End call')
 })
 
 test('quiet Nemotron input can reach Voice ID without claiming transcription',async()=>{
