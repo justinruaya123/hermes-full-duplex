@@ -1,0 +1,11 @@
+run,event,job,model,calls,chars,seconds
+base,result,1,gpt-6.2-sol,1,20205,88.68
+base,result,2,gpt-6.2-sol,1,20273,85.49
+next,result,1,gpt-6.2-sol,1,19556,87.87
+next,result,2,gpt-6.2-sol,1,20067,86.08
+nemo,result,1,gpt-6.2-sol,1,20022,84.4
+nemo,result,2,gpt-6.2-sol,1,19618,84.85
+nemo,result,3,gpt-6.2-sol,1,20633,89.58
+whisper-native,result,1,gpt-6.2-sol,1,18555,80.5
+whisper-native,result,2,gpt-6.2-sol,1,20829,88.98
+whisper-realtime,result,1,gpt-6.2-sol,1,20103,84.83

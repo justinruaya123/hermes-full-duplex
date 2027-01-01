@@ -1559,8 +1559,13 @@ def stream_spoken(events, instruction, prepare):
             line = json.loads(match[1] + '"').lstrip()
         except ValueError:
             continue
-        for split in re.finditer(r'[.!?;,:…][”’"]?\s+(?=\S)', line):
+        # Let a substantial opening claim render while its explanation
+        # streams. Require a whole connector, never just a token prefix.
+        boundaries = r'[.!?;,:…][”’"]?\s+(?=\S)| (?=(?:because|although|whereas|even though|so that) )'
+        for split in re.finditer(boundaries, line):
             lead = line[:split.start() + len(split[0].rstrip())]
+            if split[0] == ' ' and (len(lead.split()) < 5 or re.search(r'["“”()]', lead)):
+                continue
             if ((len(lead) < 14 and len(lead.split()) < 2) or (split[0][0] in ',;:' and len(lead.split()) < 5)
                     or ABBREVIATION.search(lead)):
                 continue

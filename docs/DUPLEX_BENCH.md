@@ -998,6 +998,50 @@ Across all 24 mixed prompts, both clients rose from 4 to 7 exact transcripts. No
 
 **Reproduction.** Follow [the P5.3e commands](#p53d-and-p53e) for synthetic Samantha PCM, synthetic Voice ID, local Nemotron INT8, Smart Turn, Qwen4-35B-A3B and Kokoro Heart. Use the same generated PCM on both revisions, copying only the new case definitions into the old replay driver. Leave Taglish spelling and early replies enabled on both builds for answers. Add `DUPLEX_TAGLISH_CHECK=1` on the candidate only, including holds. Use a single mixed-language series with `DUPLEX_EARLY_REPLY=0` and `--cases banana mix{0..35}` on each build. Run holds on the revised build with `--cases banana pause{0..15}`. Each load replay starts real tool-free GPT-6.2 Sol children through the Hermes lifecycle service. No operator voiceprint, microphone, speaker playback, Freefall or remote ASR participates.
 
+### P5.3h and P5.3i
+
+**Kokoro Heart.** On six fixed explanations, the first playable piece took **257 ms** median to synthesize, down from **489 ms** for a whole first sentence. Every one of the 18 paired renders improved. A single warm worker alternated render order and used the same text three times. Every follow-on render finished within the duration of its opening, with at least 1,255 ms to spare in isolation. [Fixed-text timings](p53hi-heart.csv) measure warmed synthesis alone. Splitting requires more work overall. No test here establishes how the join sounds over speakers.
+
+**End to end.** Compare `bb1f5b9` with the revised code on the same Mac using [the P5.3e clocks](#p53d-and-p53e). All figures below are milliseconds. First answer audio starts at the last active 10 ms speech frame and ends when validated audio reaches the muted Desktop playback callback or the Realtime client. It excludes listener cues and physical output. Render time runs from the start to the end of the first synthesis. Qwen can overlap with that render. [All answer trials](p53hi-answers.csv) include warmups, job transitions and the generated text.
+
+| Path | Median render | Median first audio | Under 1 s | Slowest first audio | Ice explanation |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop baseline | 266.5 | 859.5 | 7/10 | 1,803 | 1,803 |
+| Desktop revised | 296.5 | 892.5 | 8/10 | 1,179 | 991 |
+| Realtime baseline | 279.5 | 1,025.5 | 4/10 | 1,328 | 1,328 |
+| Realtime revised | 251 | 866 | 7/10 | 1,115 | 828 |
+
+Ten questions per client had continuous Hermes load on both builds. The first banana warmup and the week question that crossed a worker boundary are excluded. Both revisions transcribed all 24 trials exactly after normalization. There were 26 talker requests at baseline and 25 after the change. The Desktop ice answer reused its draft only on the revised run, and Qwen's wording varied. Its first render fell from 866 to 316 ms. The Realtime ice render fell from 654 to 282 ms. Short replies have little to split, and the Desktop median increased by 33 ms. The generated explanation of ice misstated the weight of displaced water on both revisions. The exact scores measure transcripts only.
+
+**Bilingual streaming experiment.** The comparison uses the same synthetic Samantha PCM, synthetic Voice ID, Smart Turn, listener, local Taglish spelling and client transports. Both paths ran without project vocabulary. The test compares the existing Nemotron INT8 setup with the optional P5.3g CPU check against a single local MLX Whisper Large v3 Turbo recognizer. This measures the two configurations as used, without isolating the contribution of the CPU check. The recognition series used no talker calls or answer playback.
+
+The isolated adapter uses [Whisper’s Tagalog language token](https://github.com/openai/whisper/blob/main/whisper/tokenizer.py) with a generic bilingual prompt. Like other [streaming adaptations of Whisper](https://github.com/ufal/whisper_streaming), it decodes incoming audio repeatedly. It emits a provisional result after at least 800 ms of verified input, refreshes after another 960 ms of input and decodes the entire received turn again on commit. It never has future audio. Unlike Nemotron it cannot reuse a streaming encoder state. This probe uses mlx-whisper 0.4.3 with an eight-second positional table in the isolated child. Longer trials fail explicitly. The experiment does not register a new Desktop provider.
+
+**Keep Nemotron INT8 as the default.** The [ASR records](p53hi-taglish.csv) include 36 prompts per client for Nemotron. Whisper completed Desktop. Its Realtime run has 27 usable comparisons. The table restricts each comparison to identical audio with continuous subagent load in both runs. Caption latency starts at speech onset, finalization at speech end. Both columns show medians in milliseconds. Word error rate counts insertions, substitutions and deletions against the reference word count.
+
+| Taglish clips | Exact | Word errors | Error rate | First caption | Finalization |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop Nemotron | 7/22 | 50/145 | 34.5% | 727.5 | 410.5 |
+| Desktop Whisper | 2/22 | 52/145 | 35.9% | 864.5 | 684 |
+| Realtime Nemotron | 7/18 | 38/121 | 31.4% | 768 | 439.5 |
+| Realtime Whisper | 1/18 | 43/121 | 35.5% | 860.5 | 702.5 |
+
+Whisper recovered “Ilang tasks ang pending today?” on Desktop, but both models still made substantial mixed-language errors. The English controls scored 12/12 versus 8/12 on Desktop and 7/7 versus 4/7 in Realtime, in Nemotron and Whisper order. Formatting accounts for three Desktop Whisper misses (“&”, “7” and “$35”). “Cash prize” for “cash price” was a substitution. Realtime Whisper produced two formatting differences and repeated “Do not delete the file.” No tools or tasks were invoked from these transcripts. One English synthetic voice is insufficient to establish natural Taglish accuracy.
+
+**Failed runs and coverage.** Realtime closed with code 1013 when the bounded audio queue filled. This happened at a 480 ms refresh and again at 960 ms. A slower refresh alone did not resolve the backlog. The 960 ms Desktop stream completed under two successful child jobs. The separate 960 ms Realtime attempt completed the warmup and `mix0` through `mix26` under a successful child before its next child hit HTTP 429. Later retries on the restarted Mac in Low Power Mode also overflowed, including a probe without a child. Keep the queue limit unchanged. Exclude incomplete and failed jobs, including the unverified Realtime results for `mix27` through `mix35`. Those nine rows appear only for Nemotron and are unpaired. Further exclude worker transitions from the matched table. Treat the Realtime numbers as conditional on successful service. They cannot establish sustained streaming reliability.
+
+**Reproduce.** Use the [P5.3e synthetic clip generator and answer schedule](#p53d-and-p53e), including the 36 current mix definitions. Enable `DUPLEX_EARLY_REPLY=1`, `DUPLEX_TAGLISH=1` and `DUPLEX_TAGLISH_CHECK=1` on both builds for the answer trials. Run the following probes separately on the revised build. The ASR comparison needs the existing local MLX Whisper environment and weights under `~/.hermes/voice/mlx-stt`. [Job receipts](p53hi-jobs.csv) use the run and job columns to identify each tool-free GPT-6.2 Sol child.
+
+```sh
+"$HERMES_PYTHON" -m experiments.heart_opening > heart.csv
+export DUPLEX_EARLY_REPLY=0 DUPLEX_TAGLISH=1
+DUPLEX_TAGLISH_CHECK=1 "$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" \
+  --asr nemotron --no-vocabulary --series --cases banana mix{0..35} > nemo.jsonl
+DUPLEX_TAGLISH_CHECK=0 "$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS_WRAPPER" \
+  --whisper-prefix --no-vocabulary --series --cases banana mix{0..35} > bilingual.jsonl
+"$HERMES_PYTHON" -m experiments.score_history nemo.jsonl bilingual.jsonl comparison.csv --pcm "$PCM"
+```
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.

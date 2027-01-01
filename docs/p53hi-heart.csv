@@ -1,0 +1,19 @@
+trial,sentence,lead,full_ms,lead_ms,tail_ms,lead_duration_ms
+1,Ice is less dense than liquid water because its crystal structure spaces the molecules further apart.,Ice is less dense than liquid water,613,272,416,2147
+1,Clouds look white from the ground because the droplets scatter many wavelengths of light.,Clouds look white from the ground,501,246,328,1686
+1,The deployment is waiting for approval because one integration check has failed.,The deployment is waiting for approval,461,274,276,2046
+1,I saved the changes locally so that you can compare the two versions before publishing.,I saved the changes locally,501,232,349,1616
+1,The car is still moving slowly although the engine has stopped running.,The car is still moving slowly,407,295,252,1568
+1,The first request was served locally whereas the next one went to the remote server.,The first request was served locally,474,267,299,1884
+2,Ice is less dense than liquid water because its crystal structure spaces the molecules further apart.,Ice is less dense than liquid water,619,284,415,2147
+2,Clouds look white from the ground because the droplets scatter many wavelengths of light.,Clouds look white from the ground,500,236,324,1685
+2,The deployment is waiting for approval because one integration check has failed.,The deployment is waiting for approval,482,275,280,2046
+2,I saved the changes locally so that you can compare the two versions before publishing.,I saved the changes locally,502,229,361,1616
+2,The car is still moving slowly although the engine has stopped running.,The car is still moving slowly,399,228,259,1568
+2,The first request was served locally whereas the next one went to the remote server.,The first request was served locally,477,258,297,1884
+3,Ice is less dense than liquid water because its crystal structure spaces the molecules further apart.,Ice is less dense than liquid water,628,283,416,2147
+3,Clouds look white from the ground because the droplets scatter many wavelengths of light.,Clouds look white from the ground,496,233,326,1686
+3,The deployment is waiting for approval because one integration check has failed.,The deployment is waiting for approval,469,269,279,2046
+3,I saved the changes locally so that you can compare the two versions before publishing.,I saved the changes locally,509,235,343,1618
+3,The car is still moving slowly although the engine has stopped running.,The car is still moving slowly,409,224,252,1568
+3,The first request was served locally whereas the next one went to the remote server.,The first request was served locally,465,256,293,1884

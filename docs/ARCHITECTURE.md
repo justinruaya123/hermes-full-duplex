@@ -134,7 +134,7 @@ flowchart TD
     Control -->|Stop task| Interrupt["Interrupt only the bound foreground turn"]
     Control -->|No| Edit["Check short edits against this turn and recent chat"]
     Edit --> Reply["Foreground reply or approved handoff"]
-    Reply -->|Qwen with pinned Mac output or Heart| Lead["Prepare one local phrase during generation"]
+    Reply -->|Qwen with pinned Mac output or Heart| Lead["R63 · prepare one opening clause during generation"]
     Lead --> Check{"Complete public answer validated?"}
     Check -->|No| Discard["Discard audio and report failure or route to chat"]
     Check -.->|Validated phrase| Preview
@@ -511,7 +511,7 @@ Use the [cached listener sounds](PREDICTIVE_BACKCHANNELS.md#signal-path) to ackn
 ```mermaid
 flowchart LR
     Q[One Qwen stream] --> S[Public say field]
-    S --> L[First clause or terminal token]
+    S --> L[R63 · opening claim, punctuation or terminal token]
     L --> C{Exact validated clip in this call?}
     C -->|No| H[One private Heart render]
     C -->|Yes| G
@@ -558,6 +558,10 @@ R61 originally allowed two snapshots and two provisional provider requests per t
 **R62 · P5.3f and P5.3g, D9 and D11.** Keep two cheap decoder snapshots but permit one provisional Qwen request per verified utterance. A clause needs terminal punctuation. Skip long holds and likely opening phrases. For a question without a comma, require ten quiet frames, a positive completion decision and the final word in the live partial. These checks only decide whether to spend a speculative request. They never extend the turn. Realtime starts a fresh budget on verified speech so queued silence cannot erase a committed draft. R61’s exact request comparison and ordinary committed path still apply.
 
 A separate local opt-in runs multilingual Whisper Base on a copy of the current verified pause, with at most two attempts on a turn and no playback. Skip a busy CPU decoder or a window outside 0.5 to under 8 seconds. Resumed speech invalidates the result. At finalization use only ready evidence aligned to a neighboring word. Require a matching consonant sequence and a small Filipino vocabulary for each replacement. Keep the original on ambiguity or a missed deadline. This check cannot set the endpoint, rewrite chat history or call a tool. [P5.3f and P5.3g measurements](DUPLEX_BENCH.md#p53f-and-p53g).
+
+**R63 · P5.3h and P5.3i, D9 and D11.** The shared talker can prepare a substantial opening before an explanation starting with “because”, “although”, “whereas”, “even though” or “so that”. Wait for the complete connector and its following space. Require five words before it and skip quoted or parenthesized leads. The local renderer runs privately. The full reply must still pass the original validation and prefix checks. Neither the public text nor the turn deadline changes. Each client queues at most one following phrase. Cancellation still invalidates the response.
+
+The bilingual experiment substitutes a local Whisper Turbo prefix decoder at the verified PCM pipe in isolated, synthetic recognition probes only. It uses the same owner check and endpoint logic. It cannot draft answers or change the active provider in an installed call. [Measurements and limitations](DUPLEX_BENCH.md#p53h-and-p53i).
 
 ## Freefall
 

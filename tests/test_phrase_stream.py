@@ -83,3 +83,28 @@ class PhraseStreamTests(unittest.TestCase):
         events = [event('{"say":"' + line + '"}'), event(reason="stop")]
         self.assertEqual(api.stream_spoken(events, "", seen.append), line)
         self.assertEqual(seen, ["Water expands when it freezes,"])
+
+    def test_opening_claim_is_prepared_as_the_explanation_arrives(self):
+        seen = []
+        claim = "Clouds look white from the ground"
+
+        def tokens():
+            yield event('{"say":"' + claim + ' becau')
+            self.assertEqual(seen, [])
+            yield event('se the')
+            self.assertEqual(seen, [claim])
+            yield event(' droplets scatter light."}')
+            yield event(reason='stop')
+
+        text = api.stream_spoken(tokens(), '', seen.append)
+        self.assertEqual(text, claim + " because the droplets scatter light.")
+        self.assertEqual(seen, [claim])
+
+    def test_do_not_split_short_or_quoted_connectors(self):
+        for line in ['It works because of gravity.', 'I can explain the word because.',
+                     'We should talk about whether it works.',
+                     'The phrase you need is “because I said so.”']:
+            seen = []
+            events = [event('{"say":"' + line + '"}'), event(reason='stop')]
+            self.assertEqual(api.stream_spoken(events, '', seen.append), line)
+            self.assertEqual(seen, [line])

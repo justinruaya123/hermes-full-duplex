@@ -183,7 +183,7 @@ async def external(path, names, asr, hints, wait, series, terms, history=False, 
         for exchange in HISTORY:
             voice.learn(*exchange)
     else:
-        voice.phrases = PHRASES
+        voice.phrases = PHRASES if terms else []
 
     async def no_reply(*args):
         await asyncio.Event().wait()
@@ -301,8 +301,12 @@ async def main():
     from dashboard.titan import MODELS
     parser.add_argument('--asr', choices=['nemotron', *MODELS], default='nemotron')
     parser.add_argument('--ws', type=Path)
+    parser.add_argument('--whisper-prefix', action='store_true',
+                        help='Compare local bilingual MLX prefixes on short synthetic speech only')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--history', action='store_true', help='Use only completed synthetic exchanges')
+    group.add_argument('--no-vocabulary', action='store_true',
+                       help='Remove project hints from paired ASR tests')
     group.add_argument('--project', action='store_true', help='Swap Deepgram for Parakeet in the project vocabulary')
     parser.add_argument('--cases', choices=LINES | PROJECT_LINES | TAGLISH | ANSWERS | PAUSES, nargs='+', default=list(LINES))
     parser.add_argument('--hints', action='store_true')
@@ -311,6 +315,14 @@ async def main():
     parser.add_argument('--answers', action='store_true',
                         help='Run the real Qwen talker and muted Heart answers on synthetic inputs')
     args = parser.parse_args()
+    worker = nullcontext()
+    if args.whisper_prefix:
+        from experiments.whisper_prefix import replay_worker
+        if (args.mode == 'generate' or args.asr != 'nemotron' or args.history or args.project
+                or args.hints or args.answers or os.getenv('DUPLEX_EARLY_REPLY') == '1'
+                or os.getenv('DUPLEX_TAGLISH_CHECK') == '1'):
+            parser.error('Whisper prefix requires plain local ASR trials without drafts or sidecar')
+        worker = replay_worker(api)
     measurement = nullcontext()
     if args.answers:
         from experiments.response_replay import instrument
@@ -319,7 +331,7 @@ async def main():
         from dotenv import load_dotenv
         from dashboard.realtime import HOME
         load_dotenv(HOME / ".env", override=False)
-    terms = [] if args.history else PROJECT_TERMS if args.project else TERMS
+    terms = [] if args.history or args.whisper_prefix or args.no_vocabulary else PROJECT_TERMS if args.project else TERMS
     path = args.folder
     if args.mode == 'generate':
         from experiments.acoustic_bias import synth
@@ -336,9 +348,9 @@ async def main():
     ref = api.voice_reference([api.voice_vector(api.voiced_segment((path/(n+'.pcm')).read_bytes(), 12))
                                for n in ('enroll1', 'enroll2', 'enroll3', 'check')])
     try:
-        with patch.object(api, 'load_voice', return_value=ref), measurement:
+        with patch.object(api, 'load_voice', return_value=ref), measurement, worker:
             if args.mode == 'native':
-                context = stored_terms(api) if args.history else dict(confirmed=terms, phrases=PHRASES)
+                context = stored_terms(api) if args.history else dict(confirmed=terms, phrases=PHRASES if terms else [])
                 await native(path, args.ws.resolve().as_uri(), *TALKER, 0,
                              dict(terms=context['confirmed'], phrases=context['phrases'],
                                   corrections=context.get('corrections', []), spelled=context.get('spelled', []),

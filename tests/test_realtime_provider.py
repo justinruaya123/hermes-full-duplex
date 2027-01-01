@@ -115,6 +115,26 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e['delta'] for e in events if e['type'] == 'response.output_audio_transcript.delta'],
                          [line])
 
+    async def test_prepared_opening_keeps_every_word_and_renders_only_the_tail(self):
+        from unittest.mock import AsyncMock
+
+        await self.start()
+        lead = 'Clouds look white from the ground'
+        rest = 'because the droplets scatter light.'
+        line = lead + ' ' + rest
+        wav = await self.engine.render(lead)
+        self.engine.answer = AsyncMock(return_value={'text': line, 'lead': {'text': lead, 'audio': wav}})
+        self.engine.render = AsyncMock(return_value=wav)
+        await self.send('input_audio_buffer.append', audio=sample(320))
+        await self.send('input_audio_buffer.commit')
+        await self.until('conversation.item.input_audio_transcription.completed')
+        await self.send('response.create')
+        events = await self.until('response.done')
+        self.engine.render.assert_awaited_once_with(rest)
+        self.assertEqual(events[-1]['response']['status'], 'completed')
+        self.assertEqual(''.join(e['delta'] for e in events
+                                 if e['type'] == 'response.output_audio_transcript.delta'), line)
+
     async def test_manual_requires_final_then_create_and_has_one_caption(self):
         await self.start()
         await self.send('input_audio_buffer.append', audio=sample(320))

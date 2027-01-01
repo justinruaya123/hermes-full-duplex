@@ -46,6 +46,8 @@
 | P5.3e | [Opt-in early Qwen replies](docs/DUPLEX_BENCH.md#p53d-and-p53e) with silent Heart preparation and exact final-request matching. | Reduce discarded provider calls and long answers. Measure first audible speech and interruptions on the Mac speakers. |
 | P5.3f | [One speculative Qwen request per verified utterance](docs/DUPLEX_BENCH.md#p53f-and-p53g). Preserve a reusable draft across Realtime silence. | Reduce remaining misses on chat spelling changes without weakening final request checks. Measure long replies on speakers. |
 | P5.3g | [Opt-in local Taglish pronunciation check](docs/DUPLEX_BENCH.md#p53f-and-p53g) during pauses with Nemotron INT8. | Collect consented speech from multiple bilingual speakers. Check proper names and negation before expanding coverage. |
+| P5.3h | [Prepare a short opening for longer explanations](docs/DUPLEX_BENCH.md#p53h-and-p53i) in the shared talker. | Listen for unnatural pauses at the join and measure audible speaker onset. |
+| P5.3i | [Compare a bilingual streaming adapter with Nemotron](docs/DUPLEX_BENCH.md#p53h-and-p53i) on the same synthetic audio. | Verify real Taglish speech before offering another default recognizer. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
 The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 does not close them.

@@ -165,7 +165,10 @@ test('Talk to Hermes uses one scoped provider with an explicit return to stock',
   assert.equal(provider.matches({}),false)
 })
 
-test('phrases play in order, one receipt, and interruption drops pending audio',async t=>{
+for(const [voice,first,rest] of [
+  ['mac','The Moon reflects sunlight.','The visible part changes.'],
+  ['heart','Clouds look white from the ground','because the droplets scatter light.'],
+]) test(voice+' phrases play in order, one receipt, and interruption drops pending audio',async t=>{
   const {app}=setup()
   await app.check()
   const v=app.voice, played=[], saved=[]
@@ -180,8 +183,8 @@ test('phrases play in order, one receipt, and interruption drops pending audio',
   }
   v.desk.save=(_,body)=>saved.push(body)
   v.post=async()=>({audio:'tail'})
-  const first='The Moon reflects sunlight.'
-  const text=first+' The visible part changes.'
+  v.prefs.voice=voice
+  const text=first+' '+rest
   for(const stop of [false,true]){
     played.length=0
     await v.speak(text,v.revision,null,'Why?',null,{text:first,audio:'lead'})
