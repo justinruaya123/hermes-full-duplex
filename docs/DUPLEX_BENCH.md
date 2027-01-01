@@ -1069,6 +1069,8 @@ A separate installed-model probe used Nemotron INT8 with Smart Turn, without cha
 
 Renderer tests simulate a stalled start, continuous unverified input during playback, an over-limit verified utterance and a provider timeout. Loopback tests cover speaker rejection followed by a successful turn on the same Realtime connection. No network settings were changed.
 
+See [R65a · Target speaker extraction](TARGET_SPEAKER.md) for the follow-up M2 comparison using six local filters with the same CAM++ gate and Nemotron decoder.
+
 ### Alternatives on this Mac
 
 - [Parakeet MLX 0.8.2](https://pypi.org/project/parakeet-mlx/) with [TDT 0.6B v3](https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3), local bfloat16 inference, streaming context (56, 3), depth 1. With 160 ms feeds the warm 3,224 ms padded clip took 22,290 ms with seven edits in seven words. With 640 ms feeds it took 4,666 ms with five edits. The second 640 ms clip took 3,759 ms for 2,891 ms of audio. The two warm clips had 11 edits over 14 words. This is a small rejection test for this streaming configuration. Do not generalize to other contexts, an offline decoder or a dedicated streaming checkpoint.
