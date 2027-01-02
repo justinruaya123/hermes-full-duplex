@@ -1,7 +1,8 @@
 manifest_version: 2
 name: hermes-full-duplex
-version: 0.2.3
+version: 0.3.0
 kind: backend
-description: Interruptible conversation in the Hermes Desktop composer.
+description: Interruptible voice and an optional, locally reviewed Freefall link.
 platforms: [macos]
 capabilities: []
+provides_tools: [freefall_scroll, freefall_task]

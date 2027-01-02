@@ -4,17 +4,19 @@ Talk to Hermes while it works. Interrupt a spoken answer without cancelling the 
 
 [Architecture](docs/ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [First usable release](https://github.com/justinruaya123/hermes-full-duplex/issues/3)
 
-This is a Hermes Desktop plugin for Mac. Hermes owns tasks and playback. A separately configurable fast model handles conversation. Voice and background analysis run without computer use. The optional stock Freefall connection comes last.
+This is a Hermes Desktop plugin for Mac. Hermes owns tasks and playback. A separately configurable fast model handles conversation. Voice and background analysis run without computer use. The optional [Freefall bridge](docs/REALTIME_PROVIDER.md#bring-a-freefall-task-into-hermes) lets Hermes help with the current Freefall task in chat and mirrors voice controls while Hermes is minimized.
 
 ## Review the design
 
 Download [the standalone HTML](https://raw.githubusercontent.com/justinruaya123/hermes-full-duplex/main/docs/index.html) and open it locally. Use the comment controls beside each section, then **Export notes** to share Markdown. Notes stay in the browser until you export them. The Markdown file is the source of the architecture decisions.
 
-## Voice and background analysis · 0.2.3
+## Voice and background analysis · 0.3.0
 
-On the integrated Mac build, open **Settings → Voice → Conversation → Call Type → Full Duplex**. Select **Microphone** and **Audio output** independently. Both default to the system device. Device changes apply to the next call. Under the same selector choose the conversation model, recognition, playback and Voice ID. For this Mac use the saved talker, local Nemotron and Kokoro Heart.
+On the integrated Mac build, enable Full Duplex in **Settings → Plugins**, then open **Settings → Voice → Conversation → Call Type → Full Duplex**. Select **Microphone** and **Audio output** independently. Both default to the system device. Device changes apply to the next call. Under the same selector choose the conversation model, recognition, playback and Voice ID. For this Mac use the saved talker, local Nemotron and Kokoro Heart.
 
-Use **Talk to Hermes** in the composer, including in a fresh **/new** chat. The square ends capture. Dictation, Send, Stop task, Queue and Steer retain their existing behavior. Switching to a built-in call type puts Hermes in charge of the next call. There is no separate Live button.
+**Talk to Hermes** works in a new chat, while typing a draft and during a running turn. Join mid-turn to hear where the task stands, changed progress at a pause and the final result. The same button becomes a red phone to end voice. The square still stops the running chat turn. Dictation, Send, Queue, Steer and the subagent roster stay in place.
+
+The **Freefall** monitor beside Talk starts or reuses the Hermes call and opens **Freefall for Hermes**. Its Live switch controls that call. The planner uses Qwen 4 through Hermes Hub. Closing Freefall keeps the call going. Update the original app in Applications as usual. The [managed client](docs/REALTIME_PROVIDER.md#managed-freefall-client) checks that version each time you link. Optional suggestions and one-step scroll previews start off.
 
 The [combined Desktop patch](integrations/hermes-desktop-c9943081db.patch) targets Hermes `c9943081db`. Apply it from the Hermes source root with `git apply --check` first, then `git apply`, and build Desktop using that checkout's build instructions. It adds the provider slot, Voice settings and streaming transcript together. An unmodified Desktop or an update without this slot still uses its built-in engines. Check **Settings → Plugins → Full Duplex** for a missing integration warning. The earlier patches for `a6a7059` are historical and do not stack with this one.
 

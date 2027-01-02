@@ -9,6 +9,60 @@ from dashboard import plugin_api as api
 
 
 class IsolationTests(unittest.IsolatedAsyncioTestCase):
+
+    async def test_isolated_retry_needs_raw_support_strong_gain_and_no_playback(self):
+        for raw, clean, playing, accepted in [
+            (.35, .55, False, True), (.31, .51, False, True), (.15, .70, False, False),
+            (.36, .49, False, False), (.48, .51, False, False),
+            (.35, .55, True, False),
+        ]:
+            with self.subTest(raw=raw, clean=clean, playing=playing):
+                engine = api.Nemotron()
+                engine.reference = api.VoiceReference([1., 0.], [.3] * 256)
+                engine.rejected = True
+                engine.playback = playing
+                engine.isolator = lambda pcm, end: b'y' * len(pcm)
+                engine.decode = AsyncMock(return_value='hello')
+                engine.isolated_prefix.extend(b'z' * 10240)
+                engine.pending.extend(b'r' * 10240)
+                def vector(pcm):
+                    score = clean if len(pcm) == 40960 and pcm.endswith(b'y') else raw
+                    return [score, (1-score**2)**.5]
+                with patch.object(api, 'voice_vector', vector), \
+                        patch.object(api, 'matches', lambda r, v, threshold=.42: v[0] >= threshold), \
+                        patch.object(api, 'voiced_segment', lambda pcm, n: pcm), \
+                        patch.object(api, 'speech_window', lambda *args: (args[0], False)):
+                    await engine.feed(b'x' * 30720, False)
+                self.assertEqual(engine.started, accepted)
+                self.assertEqual(engine.rejected, not accepted)
+                if accepted:
+                    engine.decode.assert_awaited_once_with(b'y' * 30720, False)
+                    self.assertFalse(engine.pending or engine.isolated_prefix)
+                else:
+                    engine.decode.assert_not_awaited()
+                await engine.close()
+
+    async def test_isolated_playback_match_can_only_lower_gain_once(self):
+        for raw, clean, expected in [(.35, .55, 1), (.19, .8, 0), (.45, .51, 0)]:
+            with self.subTest(raw=raw, clean=clean):
+                engine = api.Nemotron()
+                engine.reference = [1.]
+                engine.rejected = engine.playback = True
+                engine.on_duck = AsyncMock()
+                engine.isolator = lambda pcm, end: b'y' * len(pcm)
+                engine.decode = AsyncMock()
+                with (patch.object(api, 'speech_window', lambda pcm, *_: (pcm, False)),
+                      patch.object(api, 'voiced_segment', lambda pcm, n: pcm),
+                      patch.object(api, 'matches', lambda r, v, threshold: v[0] >= threshold),
+                      patch.object(api, 'voice_vector', lambda pcm: [clean if pcm.endswith(b'y') else raw])):
+                    for end in (False, False, True):
+                        self.assertFalse(await engine.feed(b'x' * 24576, end))
+                self.assertEqual(engine.on_duck.await_count, expected)
+                self.assertFalse(engine.started)
+                self.assertTrue(engine.rejected)
+                engine.decode.assert_not_awaited()
+                await engine.close()
+
     async def test_raw_admission_runs_in_parallel_and_only_clean_audio_is_decoded(self):
         from threading import Event
 

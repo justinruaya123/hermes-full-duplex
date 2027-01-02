@@ -1243,3 +1243,105 @@ A previous [matched replay](PREDICTIVE_BACKCHANNELS.md) held the pipeline consta
 ## Next matched run
 
 Require successful clean answers first. Use a question-only control before every timed block. Separate time to first filler from time to first useful sound. Compare the default browser speech path with generated WAV. Drain or isolate in-flight work per trial. Keep native chat actions disabled for benchmark clips and test delegation separately in a disposable chat. Score both incoming listener sounds and outgoing acknowledgments during real enrolled speech. For the proposed targets, collect at least 100 eligible samples per condition before reporting p95.
+
+### P5.3p through P5.3r
+
+Local, opt-in trial on the M2 Air on battery in Low Power Mode. See [R67 and R68](ARCHITECTURE.md#d9--listen-during-playback). The microphone and TTS were not used. No live subagent was scheduled. Use the synthetic set from the room replay above with Scicom enabled on both builds, and omit vocabulary and drafts. Two longer baseline attempts hit a late delta at the clear barrier and were excluded. The shorter paired Realtime order was room0 (warm-up), 0, 5, 3, 4, 10, 5, 0. The native Desktop controller used the same first six cases through Node with simulated capture and the loopback helper.
+
+| Realtime metric | c8b0be8 | P5.3r |
+| --- | ---: | ---: |
+| Clean first caption from speech onset, ms | 1011, 825, 1885, 1986 | 777, 771, 784, 776 |
+| Clean median first caption | 1448 ms | 777 ms |
+| Clean exact, ignoring punctuation and case | 4/4 | 4/4 |
+| Other speaker 6 dB quieter | No commit | No commit |
+| Equal voices, first caption from clip start | 4595 ms | 1587 ms |
+| Equal voices, exact final | No | No |
+| Daniel alone | Rejected | Rejected |
+
+These small sequential runs had very different CPU stalls. One wire-frame advance accounts for at most 40 ms per shifted probe. Do not attribute the whole median difference to the change. In a separate 160 ms packet replay the equal-level onset passed at 1440 ms instead of 2720 ms. The transcript still lost words and confused “ripe” with “white.” The similar synthetic Karen voice alone still passed the ordinary raw gate at 960 ms. Keep the filter experimental. Neither of the voiceprints proves the user authorized a command.
+
+Native produced both clean transcripts correctly, with first captions at 756 and 902 ms from speech onset after warm-up. The quieter competing voice produced an incorrect “white banana” and the equal-volume turn was rejected. Daniel alone was rejected. The unanswered acoustic checks are the built-in microphone, speaker echo, a nearby live voice, and short interruptions with the user's own enrollment.
+
+### AC power, gateway responsiveness and simultaneous work
+
+M2 Air, 16 GB. A local gateway watchdog recorded two exits following three missed event-loop probes each. The two samples ended in different locations, one importing tool settings and one checking a control-socket peer. Neither establishes the cause of the entire stall. The first replay on AC saw warning-level memory pressure as Nemotron and Heart warmed, 34 of 35 successful two-second health checks, and a native transcription timeout. Its child was cancelled during cleanup. The gateway process survived.
+
+In a separate unpaced direct Nemotron test with 160 ms chunks, the same four clips took 13.14, 13.25, 13.75 and 14.06 seconds with the original cache and 13.79, 13.15, 13.24 and 13.08 seconds with a 96 MiB reusable buffer limit. The end-of-clip free cache fell from 511 to 95–96 MiB with 772 MiB of active allocations. All four text outputs were unchanged, including mistakes. CPU-only did not complete a first clip within 45 seconds. This is a memory improvement. No reliable speedup was established. Keep the same INT8 weights and Metal execution.
+
+**Paired diagnostic.** One real tool-free GPT-6.2 Sol child completed in 89.97 seconds, with one API call and a 20,420-character result. All eight replay trials reported RUNNING throughout. Used the generated speaker fixture, Scicom, Nemotron, local Voice ID, a warmed Heart renderer and simulated playback. No microphone, speaker output, answer generation or personal enrollment was involved. The shortened diagnostic replay selected room0, room1, room4 and room10 in that order. It extended only the native harness wait after the input loop from 3.5 to 18 seconds to collect late events. Production timeouts were unchanged. The gateway answered all 63 health probes with a 9.3 ms median and 1,395 ms maximum. This does not prove gateway recovery or a latency pass.
+
+| Generated speech | Native first partial / outcome | Realtime first partial / outcome |
+| --- | --- | --- |
+| Target alone | 2,256 ms / correct at 6,889 ms | 2,212 ms / correct at 6,749 ms |
+| Other speaker 18 dB quieter | 3,197 ms / rejected | 2,008 ms / “rite banana” |
+| Equal level | 4,779 ms / rejected | 2,071 ms / “white banana” |
+| Other speaker alone | No partial / rejected | No partial / rejected |
+
+All times here start at clip start, including 324 ms of leading silence on the target clips. Each cell is one trial. Both mixed speech cases remain failures on both paths. Do not relax speaker thresholds from these data. The built-in microphone, speaker echo, personal enrollment and barge-in still need a separate acoustic run.
+
+### R70 · Local playback interruption, January 2, 2027
+
+Synthetic playback on the Mac with the installed Nemotron model, CAM++ and Scicom. Temporary Samantha reference and speech, Daniel competing speech. The target was “Okay, but what about the moon again?” Audio was fed in 160 ms packets including 320 ms of leading silence. The first run held the competing voice constant and recorded the first admitted decoder return. The second measured the new gain signal and reduced the simulated speaker contribution to 6% from the following packet. The two runs used the same input until the signal. These are helper timings. The old Desktop could additionally restore volume on an interim “Okay”.
+
+| Condition | First admitted decoder return, fixed mix | Gain signal, feedback run | Final text in both runs |
+| --- | ---: | ---: | --- |
+| Warm target, two trials | 906 / 909 ms | 813 / 822 ms | Full target |
+| Target + 0.20 × Daniel PCM | 1,479 ms | 848 ms | Full target |
+| Target + 0.40 × Daniel PCM | 2,279 ms | 1,334 ms | Lost opening “Okay” |
+| Daniel alone | None | None | Empty |
+| Standalone “Okay” | 909 ms | 826 ms | Okay |
+
+The mix factors scale the sample amplitudes directly. They are not calibrated room levels. Each mixed condition has one sample per run. This replay excludes device output latency, physical echo, the user's voice and background jobs. The event timing does not measure when the answer actually stops. Native renderer tests exercise partial acknowledgment, continuation, restoration, stale events and the four-second expiry separately.
+
+### R76 · First answer and repeated audio
+
+January 2, 2027, M2 Air on AC, 16 GB. [Per-turn data](r76-answer-times.csv). The native replay drove the Desktop controller in Node and the actual local WebSocket helper. The second replay drove the local Realtime WebSocket. Both used identical paced Samantha clips, temporary synthetic CAM++ and Scicom enrollment, local Nemotron INT8, Smart Turn, predictive listening, Qwen 4 via the configured Hermes Hub provider and Kokoro Heart. No project vocabulary, Taglish sidecar, personal voiceprint, live chat, subagent, microphone or speaker output. The first prompt follows voice warm-up in a fresh helper process. It includes the first talker request and excludes application and microphone startup.
+
+Times in milliseconds from the end of speech (last active 10 ms input frame) to the first useful answer WAV at simulated playback or first Realtime answer PCM packet. Waiting cues never count. Warm medians use 11 turns per path. First answers have one sample per cell. Compare small sequential runs as diagnostics. Network delays, wording and synthesis lengths vary.
+
+| Path | First before | First with observer warm-up | Warm before | Warm after | Warm endpoint before → after | Exact transcripts before → after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 3644 | 1079 | 1454 | 1340 | 505 → 500 | 11/12 → 11/12 |
+| Realtime | 2885 | 1139 | 1493 | 1473 | 531 → 528 | 11/12 → 11/12 |
+
+A direct Qwen trace saw 1,583 ms between the first response headers and body consumption. Profiling showed lazy plugin discovery on Hermes' HTTP response hook. R76 prepares the observer registry on the authenticated call's background warm-up path. No preflight inference is needed. Two initial native harness attempts failed during Python environment relaunch before producing audio. All compared runs used the same installed interpreter with lazy installs disabled. The standalone workers now default to that setting. On both paths, “Why does ice float?” became “Why does ice flow?” in both builds. That answer and the subsequent contextual follow-up remain in the timings. Native used 14 requests for 12 answers in both builds, Realtime used 12 for 12. The opt-in draft policy still incurs misses.
+
+**Combined replay before the waiting cue fix.** With observer warm-up and audio reuse installed, we repeated the original 12 clips per path. The release rows below use the new standalone runner. All values are milliseconds. Caption starts at speech onset, Heart is the duration of the first render and the other response clocks start at speech end. Private work can overlap the endpoint, so stage times do not add.
+
+| Path | First answer | Warm caption median | Warm endpoint median | Warm token median | Warm Heart median | Warm answer median | Slowest warm answer | Exact |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 1184 | 762 | 506 | 975 | 321 | 1502 | 2176 | 11/12 |
+| Realtime | 1215 | 786 | 517 | 1079 | 332 | 1560 | 5106 | 11/12 |
+
+**Tail latency.** The last two Realtime turns took 5106 and 3674 ms to produce answer audio. Their transcription commits alone took 3747 and 3669 ms after speech, with the longest individual input processing calls taking 1105 and 822 ms. The second turn had already prepared its answer privately before commit. These values localize the delay to input processing without proving a particular hardware or scheduling cause. All samples remain in the table. Warm medians for the combined replay increased by 48 ms native and 67 ms Realtime relative to baseline, despite faster first turns. This sample does not establish a general warm latency improvement.
+
+**Native waiting cue.** On the sky question the 546 ms waiting cue and the answer arrived in the same millisecond. Playback of the answer waited another 567 ms. After an exact draft match, Desktop now receives its existing preview signal when validation and commitment are both ready. In a separate slow renderer trial we delayed delivery of longer Heart clips by 550 ms. Before the change, answer playback followed reply delivery by 324 ms. Afterward the validated caption arrived 187 ms after commitment, no waiting cue played and audio followed reply delivery by 15 ms. This is one paired scheduling probe with different generated sentences. It does not measure general synthesis speed.
+
+**Check after the cue fix.** Fresh sessions, one replay per path, four clips each. All eight transcripts matched. The table shows milliseconds from speech end to first answer audio and the two final transcription timings. These confirmed rows are a shorter diagnostic and remain separate from the 12-clip results.
+
+| Path | Banana | Sky | Season | Banana repeated | Season / repeat commit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native | 1326 | 1308 | 1321 | 1101 | 496 / 792 |
+| Realtime | 1113 | 1361 | 1456 | 953 | 551 / 846 |
+
+**Spoken interruption.** Both paths recognized “Stop” and cancelled simulated playback four times each. After one warm-up per path, median cancellation was 464 ms native and 472 ms Realtime from the end of the word (904 and 912 ms from its onset). This separate replay used a pre-rendered Moon answer and synthetic Voice ID without Scicom. It measures controller cancellation, excluding physical device buffers and echo.
+
+**Separate repeat test.** Replay banana, week, ocean twice per path. Compare original and final builds. All 24 transcriptions matched after case and punctuation normalization. For the six repeat turns across both paths, median Heart rendering fell from 202 ms to below 1 ms and median answer delivery from 1175.5 to 1036.5 ms. All six still queried Qwen. Fresh process first answers were 2913 → 1339 ms native and 3689 → 1142 ms Realtime. These are deliberate exact repeats, so the savings depend on actual wording.
+
+**Freefall boundary.** A separate native replay used a fixture listing Brave Browser as visible, Finder as frontmost and Notes as open. The controller reported Brave correctly and delivered first audio in 3255 → 1657 ms. “Bring Brave to the front” reached the intercepted Freefall handoff in 1067 → 1127 ms. “Yes” with an explicitly staged, delivered confirmation reached it in 1320 → 1317 ms. Neither action went to chat. One trial each. No screen reads, clicks, live Accessibility check or Freefall execution were included.
+
+**Reproduce the answer replay.** Use an empty clip directory for generation, the Hermes voice Python environment, the installed Scicom assets and the Node ws module. The script sends synthetic text to the selected Qwen provider. No live worker is required. The CSV labels initial and candidate refer to the first table. The release rows use both changes. The repeat runs are controlbase and controlfinal.
+
+```sh
+export HERMES_DISABLE_LAZY_INSTALLS=1 DUPLEX_EARLY_REPLY=1 DUPLEX_TAGLISH=0
+export DUPLEX_TEST_PROVIDER=hub-eeei
+"$HERMES_PYTHON" -m experiments.context_replay generate "$PCM"
+for mode in native realtime
+do
+    "$HERMES_PYTHON" -m experiments.context_replay "$mode" "$PCM" --ws "$WS" \
+        --isolate --no-vocabulary --answers --cases banana week ocean math sky \
+        preference boil change ice shorten season banana > "$mode.jsonl"
+    "$HERMES_PYTHON" -m experiments.response_replay "$mode.jsonl" "$PCM" \
+        "$mode.csv" --standalone "$mode"
+done
+```

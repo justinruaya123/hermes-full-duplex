@@ -106,6 +106,17 @@ class Spellings:
             first = self.index.get(signature(self.phones(left)))
             if first and (first.lower(), second.lower()) in self.pairs:
                 return first, second
+            # One changed sound needs the exact second word of a unique
+            # name. A stand-alone near match remains ordinary dictation.
+            if right == second.lower() and len(left) >= 4:
+                names = [a for a, b in self.pairs if b == right]
+                heard = signature(self.phones(left))
+                if len(names) == 1 and len(heard) >= 4 and heard not in self.index:
+                    target = signature(self.phones(names[0]))
+                    if (len(target) == len(heard) and heard[:2] == target[:2]
+                            and self.index.get(target) == self.terms[names[0]]
+                            and sum(a != b for a, b in zip(heard, target)) == 1):
+                        return self.terms[names[0]], second
         # The boundary consonant can be spelled differently on either side.
         if len(left) >= 5 and (left[:-1], second.lower()) in self.pairs:
             tail = self.phones(left)

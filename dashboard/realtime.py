@@ -160,11 +160,21 @@ def warm_imports(predictive=False):
                 load()
 
 
+def warm_session(predictive=False):
+    """Off the audio loop, after authentication. No provider or model requests."""
+    warm_imports(predictive)
+    # Hermes discovers enabled plugins lazily on the first HTTP response.
+    # Ask the same question early. Only real responses invoke observers.
+    with suppress(Exception):
+        import_module("hermes_cli.plugins").has_hook("llm_http_response")
+
+
 class EarlyReply:
     """At most one private answer in flight. Only the committed request can claim it."""
 
     def __init__(self):
-        self.task = self.question = self.final = self.claimed = None
+        self.task = self.claimed = self.preview = None
+        self.question = self.final = self.lead = None
         self.attempted = False
 
     def begin(self):
@@ -174,7 +184,7 @@ class EarlyReply:
     def discard(self):
         # A request already sent may still finish. Do not kill a shared Heart
         # renderer mid-frame, or surface errors for an abandoned hypothesis.
-        self.question = self.final = None
+        self.question = self.final = self.lead = None
 
     async def close(self):
         self.discard()
@@ -207,8 +217,18 @@ class EarlyReply:
                                      messages=[*settings["messages"][-6:], dict(role="user", content=text)])
         self.attempted = True
         question = self.question
+
+        async def preview_claimed(line):
+            # A matching committed request can retire its waiting cue while
+            # Heart finishes. An abandoned or still-private draft stays silent.
+            if self.question is question:
+                self.lead = line
+            elif self.claimed is question and self.preview:
+                await self.preview(line)
+
         self.task = asyncio.create_task(phrase_reply(
-            question, voice, resolve, private=lambda: self.question is question or self.claimed is question))
+            question, voice, resolve, on_validated=preview_claimed,
+            private=lambda: self.question is question or self.claimed is question))
         self.task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
 
     def commit(self, text):
@@ -221,20 +241,28 @@ class EarlyReply:
 
     async def answer(self, question, voice, resolve, preview=None):
         if self.final and self.question == question:
-            task = self.task
-            self.claimed = self.question
+            task, validated = self.task, self.lead
+            self.claimed, self.preview = self.question, preview
             self.discard()
             try:
-                return await task
+                if validated and preview and not task.done():
+                    await preview(validated)
+                reply = await task
             except Exception:
                 pass  # Retry the confirmed request through the normal path.
+            else:
+                # Only the matching final turn can promote a whole, validated line.
+                lead = reply.get("lead")
+                if isinstance(voice, HeartVoice) and lead and lead["text"] == reply["text"]:
+                    voice.remember(lead["text"], lead["audio"])
+                return reply
             finally:
-                self.claimed = None
+                self.claimed = self.preview = None
         self.discard()
         return await phrase_reply(question, voice, resolve, preview)
 
 
-async def phrase_reply(question, voice, resolve, preview=None, *, private=None):
+async def phrase_reply(question, voice, resolve, preview=None, *, private=None, on_validated=None):
     """Prepare one clause privately while the provider finishes its JSON."""
     loop = asyncio.get_running_loop()
     audio = lead = None
@@ -256,7 +284,9 @@ async def phrase_reply(question, voice, resolve, preview=None, *, private=None):
         text = reply.get("text", "")
         if audio and (text == lead or text.startswith(lead + " ")):
             # Only publish after the entire public answer passed validation.
-            if preview and not private:
+            if private and on_validated:
+                await on_validated(lead)
+            elif preview and not private:
                 await preview(lead)
             wav = await asyncio.wrap_future(audio)
             if not private and isinstance(voice, HeartVoice) and text == lead:
@@ -290,7 +320,7 @@ def speaker_slot():
 
 
 async def session(ws, key):
-    if ws.request.path != "/live":
+    if ws.request.path not in ("/live", "/freefall", "/freefall/follow", "/freefall/request"):
         return await ws.close(1008)
     try:
         async with asyncio.timeout(5):
@@ -298,6 +328,18 @@ async def session(ws, key):
                 return await ws.close(1008)
     except (ConnectionClosed, ValueError, TypeError, TimeoutError):
         return await ws.close(1008)
+
+    if ws.request.path in ("/freefall", "/freefall/follow", "/freefall/request"):
+        if __package__:
+            from . import freefall_panel
+        else:
+            import freefall_panel
+        api.require_enabled()
+        if ws.request.path == "/freefall/request":
+            return await freefall_panel.request(ws)
+        if ws.request.path == "/freefall/follow":
+            return await freefall_panel.connect(ws, follow=True)
+        return await freefall_panel.connect(ws)
 
     with speaker_slot() as acquired:
         if not acquired:
@@ -310,7 +352,7 @@ async def active_session(ws):
     spelling = None
     cloud = remote = None
     early = EarlyReply()
-    settings = draft_id = None
+    settings = draft_id = duck_id = None
     pending = set()
     warming = None
     voice = MacVoice() if MAC_LIB.is_dir() else None
@@ -334,7 +376,14 @@ async def active_session(ws):
         except ConnectionClosed:
             pass
 
-    async def recognize(packet, pcm):
+    async def recognize(packet, pcm, index):
+        if packet.id == duck_id and not packet.end:
+            engine = api.lookup(packet.id).engine
+            if not engine.started:
+                async def duck():
+                    await ws.send(json.dumps({"id": index, "duck": True}))
+
+                engine.on_duck = duck
         result = await api.feed_packet(packet, pcm)
         text = result.get("text" if packet.end else "partial")
         if spelling and text:
@@ -350,7 +399,7 @@ async def active_session(ws):
         return result
 
     async def dispatch(action, data, index):
-        nonlocal settings, draft_id
+        nonlocal settings, draft_id, duck_id
         nonlocal turn_id, warming, voice, playback, spelling, cloud, remote
         if action == "recognition.check" and data == {"profile": "default"} and playback is None:
             return await titan.check(await asyncio.to_thread(ready))
@@ -390,7 +439,7 @@ async def active_session(ws):
         if action == "session.warm":
             result = {} if cloud or remote else await api.warm()
             if warming is None:
-                warming = asyncio.create_task(asyncio.to_thread(warm_imports, data.get("predictive") is True))
+                warming = asyncio.create_task(asyncio.to_thread(warm_session, data.get("predictive") is True))
             return result
         if action == "turn.start":
             request = api.Start(**data)
@@ -402,6 +451,9 @@ async def active_session(ws):
                 cloud.scope = data.get("scope")
             result = await api.start_turn(request, cloud, remote)
             turn_id = result["id"]
+            # Older clients expect exactly one reply per PCM packet.
+            duck_id = (turn_id if expected == "nemotron" and request.playback
+                       and data.get("early_duck") is True else None)
             early.begin()
             settings = data.get("early") if expected == "nemotron" and playback == "heart" else None
             draft_id = turn_id if settings else None
@@ -460,7 +512,7 @@ async def active_session(ws):
                     break
                 packet = api.Packet(id=turn_id, sequence=sequence, end=bool(end), audio="")
                 decoding = asyncio.create_task(
-                    respond(index, recognize(packet, frame[HEADER.size:]))
+                    respond(index, recognize(packet, frame[HEADER.size:], index))
                 )
                 if end:
                     turn_id = None
@@ -536,4 +588,6 @@ async def main():
 
 
 if __name__ == "__main__":
+    # Keep the standalone voice worker in its installed runtime during discovery.
+    os.environ.setdefault("HERMES_DISABLE_LAZY_INSTALLS", "1")
     asyncio.run(main())

@@ -1722,3 +1722,350 @@ test('a timed out talker stays open without resending the failed instruction as 
   assert.deepEqual(messages.map(m=>m.content),['What color is a banana?'])
   assert.deepEqual(sent,[])
 })
+
+test('an opening acknowledgment keeps verified speech quiet until the follow-up resolves',async t=>{
+  for(const opening of ['Okay','Okay,','Mm-hmm.']){
+    const {voice,send,sent,requests}=stopTrial(t)
+    const playing=voice.player
+    await send({verified:true})
+    await send({verified:true,partial:opening,quiet:0})
+    assert.equal(voice.player,playing)
+    assert.equal(playing.volume,0.06)
+    assert.equal(voice.revision,0)
+    await send({verified:true,partial:'Okay, but what about the Moon',quiet:0})
+    assert.equal(voice.player,null)
+    assert.equal(voice.revision,1)
+    assert.deepEqual([sent,requests],[[],[]])
+  }
+})
+
+test('a verified acknowledgment can be the first partial and still resume the same reply',async t=>{
+  const {voice,send,sent,requests}=stopTrial(t)
+  const playing=voice.player
+  await send({verified:true,partial:'Okay',quiet:0})
+  assert.equal(playing.volume,0.06)
+  await send({text:'Okay.'})
+  assert.equal(voice.player,playing)
+  assert.equal(playing.volume,1)
+  assert.equal(voice.revision,0)
+  assert.deepEqual([sent,requests],[[],[]])
+})
+
+test('the first voice match quiets only the current player, even if recognition is blocked',async t=>{
+  const {voice}=stopTrial(t)
+  const player=voice.player
+  const turn=voice.turn
+  let progress,finish
+  voice.live.request=async (path,body,notify)=>path==='/start'?{id:'x'}:new Promise(resolve=>{
+    progress=notify
+    finish=resolve
+  })
+  const pending=voice.send(turn,[new Int16Array(512)],false)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(player.volume,1)
+  progress({duck:true})
+  assert.equal(player.volume,.06)
+  assert.equal(voice.revision,0)
+  voice.player={...player,volume:1}
+  progress({duck:true})
+  assert.equal(voice.player.volume,1)
+  finish({})
+  await pending
+})
+
+test('a provisional volume drop cannot keep an unverified turn alive',async t=>{
+  const {voice,send,requests,sent}=stopTrial(t)
+  const turn=voice.turn
+  const player=voice.player
+  const request=voice.live.request
+  voice.live.request=(path,body,notify)=>{
+    if(path==='/chunk') notify?.({duck:true})
+    return request(path,body)
+  }
+  await send({})
+  assert.equal(player.volume,.06)
+  turn.offset=125
+  await send({})
+  assert.equal(voice.turn,null)
+  assert.equal(player.volume,1)
+  assert.equal(voice.revision,0)
+  assert.deepEqual([sent,requests],[[],[]])
+})
+
+test('joining a busy chat reads one scoped live update, with no prompt or repeat',async t=>{
+  const {app,voice,sent,calls,event}=fixture()
+  t.after(()=>app.stop())
+  const spoken=[]
+  voice.speak=async(_,rev,note)=>{spoken.push(note.line);note.delivered()}
+  let status={tool:'reading files',todo:{current:'Compare sources',done:2,total:5},stepsDone:4}
+  app.progress={session:'live-a',read:()=>status}
+  await app.desk.join()
+  assert.equal(spoken.length,1)
+  assert.match(spoken[0],/reading files|Compare sources/)
+  assert.match(app.desk.context(app.owner).result,/2 of 5/)
+  assert.deepEqual([sent,calls],[[],[]])
+  app.desk.progress(Date.now()+61000)
+  assert.equal(spoken.length,1)
+  status={stepsDone:6,tool:'editing files'}
+  app.desk.progress(Date.now()+62000)
+  assert.match(spoken[1],/editing files/)
+  await event('message.complete',{text:'The report is ready.'})
+  app.desk.progress(Date.now()+120000)
+  assert.equal(spoken.at(-1),'The report is ready.')
+})
+
+test('a queued progress update waits for an open floor and yields to the answer',async t=>{
+  const {app,voice,event}=fixture()
+  t.after(()=>app.stop())
+  const spoken=[]
+  voice.speak=async(_,rev,note)=>{spoken.push(note.line);note.delivered()}
+  voice.turn={id:2}
+  app.progress={session:'live-a',read:()=>({tool:'reading files',stepsDone:2})}
+  app.desk.join()
+  assert.deepEqual(spoken,[])
+  await event('message.complete',{text:'All checks passed.'})
+  voice.turn=null
+  voice.notice()
+  assert.deepEqual(spoken,['All checks passed.'])
+})
+
+test('never borrows a different session, pending prompt, private trace or inactive progress',async t=>{
+  const {app,voice}=fixture()
+  t.after(()=>app.stop())
+  const spoken=[]
+  voice.speak=async(_,rev,note)=>{spoken.push(note.line);note.delivered()}
+  app.progress={session:'other',read:()=>({tool:'reading files'})}
+  app.desk.join()
+  app.progress={session:'live-a',read:()=>null}
+  app.desk.join()
+  assert.deepEqual(spoken,[])
+  app.progress={session:'live-a',read:()=>({waiting:true,commentary:'<think>private</think>Do this.'})}
+  app.desk.join()
+  assert.equal(spoken.length,1)
+  assert.doesNotMatch(spoken[0],/private|Do this/)
+  assert.match(spoken[0],/input|decision|waiting/i)
+})
+
+test('joining mid-turn does not let the last completed chat answer stand in for progress',async t=>{
+  const {app,voice,event}=fixture()
+  t.after(()=>app.stop())
+  voice.speak=async(_,rev,note)=>note.delivered()
+  await event('message.complete',{text:'Private old recipe.'})
+  await event('message.start',{turn_id:'new'})
+  app.progress={session:'live-a',read:()=>({tool:'browsing the web',stepsDone:0})}
+  assert.doesNotMatch(JSON.stringify(app.desk.context(app.owner)),/recipe/)
+})
+
+test('a reply that lands during call startup survives the handshake and wins over progress',async t=>{
+  const {app,host,ctx,voice,calls}=fixture()
+  t.after(()=>app.stop())
+  const {linkWindows}=Function('host',source+'\nreturn {linkWindows}')(host)
+  const receive=linkWindows({...ctx,addEventListener(){},onDispose(){}},app,{},{})
+  const spoken=[]
+  voice.speak=async(_,rev,note)=>{spoken.push(note.line);note.delivered()}
+  app.voice=null
+  app.show({checking:true})
+  await receive({session_id:'live-a',type:'message.complete',payload:{text:'The green route is faster.'}})
+  app.voice=voice
+  voice.show({state:'Listening'})
+  app.progress={session:'live-a',read:()=>({tool:'reading files'})}
+  app.desk.join()
+  voice.notice()
+  voice.notice()
+  assert.deepEqual(spoken,['The green route is faster.'])
+  assert.deepEqual(calls,[])
+  assert.equal(app.desk.context(app.owner).state,'completed')
+})
+
+test('an approval during call startup is voiced once without speaking the argument or authorizing it',async t=>{
+  const {app,voice,event,calls,sent}=fixture()
+  t.after(()=>app.stop())
+  const spoken=[]
+  voice.speak=async(_,rev,note)=>{spoken.push(note.line);note.delivered()}
+  app.voice=null
+  app.show({checking:true})
+  await event('approval.request',{prompt_id:'approval',text:'secret command'})
+  app.voice=voice
+  voice.show({state:'Listening'})
+  app.desk.join()
+  voice.notice()
+  assert.equal(spoken.length,1)
+  assert.match(spoken[0],/input|approve/i)
+  assert.doesNotMatch(spoken[0],/secret/)
+  assert.deepEqual([sent,calls],[[],[]])
+})
+
+test('progress reports the latest public sentence once and ignores raw tool counts',async t=>{
+  const {app,voice,calls,sent}=fixture()
+  t.after(()=>app.stop())
+  const spoken=[]
+  voice.speak=async(_,rev,note)=>{spoken.push(note.line);note.delivered()}
+  let status={stepsDone:1,commentary:'<think>Private. Reasoning.</think>I checked the times. The train arrives at four.'}
+  app.progress={session:'live-a',read:()=>status}
+  app.desk.join()
+  assert.deepEqual(spoken,['The train arrives at four.'])
+  status={stepsDone:3}
+  app.desk.progress(Date.now()+25000)
+  status={stepsDone:9}
+  app.desk.progress(Date.now()+50000)
+  assert.deepEqual(spoken,['The train arrives at four.'])
+  assert.deepEqual([sent,calls],[[],[]])
+})
+
+test('a mid-turn check-in with no useful detail is brief, even as the tool count changes',async t=>{
+  const {app,voice}=fixture()
+  t.after(()=>app.stop())
+  const spoken=[]
+  voice.speak=async(_,rev,note)=>{spoken.push(note.line);note.delivered()}
+  const status={stepsDone:1}
+  app.progress={session:'live-a',read:()=>status}
+  app.desk.join()
+  status.stepsDone=9
+  app.desk.progress(Date.now()+40000)
+  assert.equal(spoken.length,1)
+  assert.doesNotMatch(spoken[0],/step|tool|[0-9]/i)
+})
+
+for (const phase of ['playing','heard','waiting']) {
+  test('parent repeats the current check-in while a child works · '+phase,async t=>{
+    const {app,voice,event}=fixture()
+    t.after(()=>app.stop())
+    const spoken=[]
+    const text='I’m checking both routes.'
+    voice.speak=async(_,rev,note)=>{
+      spoken.push(note.line)
+      if (phase==='playing' && spoken.length===1) {
+        voice.playingNotice=note
+        voice.show({state:'Speaking',caption:note.line})
+      } else note.delivered()
+    }
+    if (phase==='waiting') voice.detector.loud=true
+    app.progress={session:'live-a',read:()=>({commentary:text})}
+    app.desk.join()
+    await event('subagent.start',{subagent_id:'child'})
+    await event('message.complete',{text})
+    voice.detector.loud=false
+    voice.playingNotice=null
+    voice.show({state:'Listening'})
+    voice.notice()
+    assert.deepEqual(spoken,[text])
+    await event('subagent.complete',{subagent_id:'child',status:'completed'})
+    await event('message.start',{turn_id:'next'})
+    await event('message.complete',{text:'Blue is faster by nine minutes.',turn_id:'next'})
+    assert.deepEqual(spoken,[text,'Blue is faster by nine minutes.'])
+    await event('message.start',{turn_id:'new'})
+    await event('message.complete',{text,turn_id:'new'})
+    assert.equal(spoken.length,3)
+  })
+}
+
+test('voice joining an already released turn notices its active child once without reading goals or old chat',async t=>{
+  const {app,voice,host,event,sent,calls}=fixture()
+  t.after(()=>app.stop())
+  voice.prefs.route={profile:'local'}
+  const spoken=[]
+  voice.speak=async(_,rev,note)=>{spoken.push(note.line);note.delivered()}
+  host.requestProfile=async(_,method,{session_id})=>method==='subagent.list'
+    ?{subagents:[{subagent_id:'in-flight',status:'running',goal:'Private worker goal',last_tool:'secret_path'}]}
+    :{session_id,rows:[{role:'assistant',row_id:19,timestamp:1,text:'An earlier reply.'}]}
+  app.progress={session:'live-a',read:()=>null}
+  app.desk.join()
+  await app.desk.sync()
+  await app.desk.sync(true)
+  assert.equal(spoken.length,1)
+  assert.match(spoken[0],/background/)
+  assert.doesNotMatch(spoken[0],/Private|worker goal|secret|earlier/)
+  assert.equal(app.desk.context(app.owner).state,'running')
+  await event('subagent.complete',{subagent_id:'in-flight',status:'completed'})
+  await event('message.start',{turn_id:'summary'})
+  await event('message.complete',{text:'The blue route wins.',turn_id:'summary'})
+  assert.equal(spoken.length,2)
+  assert.equal(spoken[1],'The blue route wins.')
+  assert.deepEqual([calls,sent],[[],[]])
+})
+
+test('a finished child or new parent answer cannot trigger a stale background check-in',async t=>{
+  const {app,voice,host}=fixture()
+  t.after(()=>app.stop())
+  voice.prefs.route={profile:'local'}
+  const spoken=[]
+  voice.speak=async(_,rev,note)=>{spoken.push(note.line);note.delivered()}
+  let active=false
+  host.requestProfile=async(_,method,{session_id})=>method==='subagent.list'
+    ?{subagents:[{subagent_id:'id',status:active?'running':'completed'}]}
+    :{session_id,rows:active?[{role:'assistant',row_id:20,timestamp:Date.now()/1000+1,text:'Ready now.'}]:[]}
+  app.desk.join()
+  await app.desk.sync()
+  assert.deepEqual(spoken,[])
+  active=true
+  await app.desk.sync()
+  assert.deepEqual(spoken,['Ready now.'])
+})
+
+function linkedDesktop(){
+  const f=fixture()
+  const Panel=Function('host',source+'\nreturn FreefallPanel')(f.host)
+  const panel=f.app.panel=new Panel(f.app)
+  const packets=[]
+  panel.owner=f.voice.owner
+  panel.status='Opened'
+  panel.apps={front:['Finder'],visible:['Brave Browser'],open:['Maps']}
+  panel.send=p=>{packets.push(p);return true}
+  Object.assign(f.voice.prefs,{enrolled:true,hints:true})
+  f.voice.waitCue=()=>assert.fail('unnecessary waiting cue')
+  return {...f,panel,packets,requests:()=>packets.filter(p=>p.op==='navigate')}
+}
+
+test('app names bias local recognition and route by the model decision, never a word substitution',async()=>{
+  const {voice,app,requests,ctx,sent,panel}=linkedDesktop()
+  assert.ok(voice.speechTerms().includes('Brave'))
+  assert.deepEqual(voice.appPhrases(),['Brave Browser'])
+  voice.prefs.asr='deepgram'
+  assert.ok(!voice.speechTerms().includes('Brave'))
+  voice.prefs.asr='nemotron'
+  ctx.rest=async(_, {body})=>{
+    assert.match(body.workspace,/Brave Browser/)
+    return {route:'freefall',text:'untrusted replacement'}
+  }
+  await voice.answer('Open brief.',0)
+  assert.deepEqual(requests().map(x=>x.text),['Open brief.'])
+  assert.deepEqual(sent,[])
+  ctx.rest=async()=>({text:'Here’s the short version.'})
+  voice.speak=async()=>{}
+  await voice.answer('Keep it brief.',0)
+  assert.equal(requests().length,1)
+  panel.close()
+  assert.ok(!voice.speechTerms().includes('Brave'))
+  app.stop()
+})
+
+test('a delivered clarification accepts a verified reply once and gives Freefall the conversation separately',async()=>{
+  const {voice,app,requests,ctx,packets,sent}=linkedDesktop()
+  const Audio=globalThis.Audio
+  globalThis.Audio=class {play(){} pause(){} removeAttribute(){}}
+  try {
+    ctx.rest=async(path,{body})=>path==='/reply' ?
+      (body.messages.length===1 ? {text:'Open Brave Browser?'} : {route:'freefall'}) : {audio:'ok'}
+    await voice.answer('Turn on the browser.',0)
+    assert.ok(!voice.followup)
+    voice.player.onended()
+    assert.ok(voice.followup)
+    await voice.answer('Yes.',0)
+    await voice.answer('Yes.',0)
+    assert.equal(requests().length,1)
+    assert.equal(requests()[0].text,'Yes.')
+    assert.match(packets.find(x=>x.op==='context').text,/Open Brave Browser/)
+    assert.deepEqual(sent,[])
+  } finally {app.stop();globalThis.Audio=Audio}
+})
+
+test('a tool approval and a changed link both block voice dispatch',async()=>{
+  const {voice,app,requests,ctx,event,panel}=linkedDesktop()
+  ctx.rest=async()=>{panel.scope++;return {route:'freefall'}}
+  voice.speak=async()=>{}
+  await voice.answer('Switch to Maps.',0)
+  event('approval.request',{prompt_id:'one'})
+  await voice.answer('Yes.',0)
+  assert.equal(requests().length,0)
+  app.stop()
+})

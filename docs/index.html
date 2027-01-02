@@ -160,7 +160,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 <h3 id="r18--first-release">R18 · First release</h3>
 <p><strong>Agreed.</strong> Talk naturally with Hermes, interrupt it and ask a follow-up while a longer task runs. This must work with Freefall absent. Computer use can ship later without delaying the first voice release.</p>
 <h3 id="r19--two-controls-one-chat">R19 · Two controls, one chat</h3>
-<p><strong>Agreed.</strong> Place both controls beside the composer in every Hermes Desktop chat. Live voice starts the conversation. A separate computer icon controls desktop access. The selected executor is either Hermes Computer Use or the optional Freefall connector. Each shows its own state. Starting or stopping one leaves the other unchanged. The same chat, model choices and active task follow the user across these transitions.</p>
+<p><strong>Agreed.</strong> Use <strong>Talk to Hermes</strong> and one adjacent <strong>Freefall</strong> monitor toggle. Talk stays available during a running turn and while editing a draft. The same control ends voice without stopping work. The monitor links or disconnects the stock app on the local default profile. The microphone and the link work independently. Keep prompts, results, steering, queue controls and subagents in the native chat.</p>
 <table>
 <thead>
 <tr>
@@ -561,14 +561,25 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 <li>Confirm the observable outcome or report uncertainty. An emergency stop blocks further device work and releases held input immediately. A speech interruption alone never grants, retries or cancels an unrelated job.</li>
 </ol>
 <p><strong>Upstream plan.</strong> Prefer supported local controls and keep audio off MCP. Evaluate the installed engine before changing the fork. If a future native Live picker is required, keep the provider adapter separate from plugin policy. Test the candidate and last known working versions before promotion. On incompatibility, preserve voice and disable only the unavailable integration.</p>
-<h3 id="r30--launch-attach-and-quit">R30 · Launch, attach and quit</h3>
-<p><strong>Agreed.</strong> When Freefall is selected, use its own first-run experience. Attach if Freefall is already running. Otherwise launch it locally on click. Show what it could see before the user grants access. Turning computer use off revokes access immediately and quits Freefall only if Hermes launched it. Live voice continues unchanged.</p>
-<p><strong>First launch.</strong> Open <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallCore/Onboarding.swift#L3-L35">Freefall’s native onboarding</a>. Its optional <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/README.md#L105">first look</a> simulates scrolling without capturing a screen. Let Freefall handle agent selection, data recipients, macOS permissions, voice settings and optional practice. A real-screen practice run comes after consent and must make no clicks. Preserve completed setup on later launches. Leave Hermes Live voice in charge of conversation. Do not start a second speaker or enable another microphone automatically.</p>
-<p><strong>Source check.</strong> At <code>07f9462</code>, the <a href="https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallClient/ClientSession.swift#L572-L595">Mac client</a> starts capture when a session is created with capture enabled. Verify a launch path that keeps capture and app state private through preview. If the installed version cannot do this, present the scope and obtain consent before creating a session. If an independent Freefall session is already sharing, disclose that existing state. Turning off the connector must stop Hermes access without claiming an independent process stopped sharing.</p>
-<p><strong>Proposed.</strong> Record ownership of the specific process. If it restarts externally, treat it as independently owned. On denial, stop or disconnect, invalidate requests and release held input. Quit only an owned instance. Explain any failure to stop it. A process running in the background grants no access.</p>
+<h3 id="r30--launch-attach-and-quit">R30 · Launch and quit</h3>
+<p>R74 supersedes the original plan to attach to a running app. Close standalone Freefall before linking. Hermes checks the installed release and starts its own managed client. It leaves independently launched copies alone.</p>
+<p>Review the displays and the Qwen recipient before choosing Start. The managed client keeps Freefall’s screen disclosure and macOS permissions. The Live switch follows Talk to Hermes. Only Hermes captures and plays voice.</p>
+<p>Disconnecting closes the owned client and revokes the link. The call and any background work continue. An incompatible update leaves voice usable while Freefall waits for a compatible patch.</p>
 <h3 id="r31--whole-desktop-consent">R31 · Whole-desktop consent</h3>
 <p><strong>Agreed.</strong> Ask explicitly for the whole desktop. File, microphone and provider permissions remain independent. Screen consent alone cannot authorize a click, a file read or sending a screenshot to a model.</p>
 <p><strong>Proposed.</strong> Use an OS-controlled preview where available, or show the display names and bounds locally before granting access. No frame goes to Freefall, Hermes or a provider during preview. If Freefall would start capturing on launch, obtain consent before starting that capture path. Keep the profile-wide scope visible while active and recheck when a display is added. Keep actions disabled until the allowlist, approvals and emergency stop pass A5.</p>
+<h3 id="d12--hermes-and-stock-freefall">D12 · Hermes and stock Freefall</h3>
+<p><strong>Mac integration.</strong> The monitor starts Talk or joins the current call. Freefall for Hermes uses Qwen 4 and its Live switch controls the same call. Optional suggestions and scroll previews start off.</p>
+<div class="flow"><span>Talk to Hermes</span><i>→</i><span>Current turn</span><i>→</i><span>Update at a pause</span></div>
+<h3 id="r71--native-chat">R71 · Use the native chat</h3>
+<p>Ask Hermes about the latest user-created Freefall task. Share its title and status. Keep the result and subagents in the originating chat.</p>
+<h3 id="r72--one-scroll">R72 · One reviewed scroll</h3>
+<p>If enabled, check the marked point and approve one vertical scroll. A changed target, old frame or expired approval prevents dispatch. Uncertain results stop further scrolling until you reconnect.</p>
+<h3 id="r73--mid-turn">R73 · Join a running turn</h3>
+<p>Choose <strong>Talk to Hermes</strong> while a turn or background subagent is running. Hear a short check-in without posting a message. New progress waits for a pause. Decisions and the final answer take priority. The phone ends voice and the square stops the chat turn. Use the adjacent monitor to link Freefall independently. Minimize Hermes to see captions and interruption controls when linked.</p>
+<h3 id="r74--managed">R74 · Managed Freefall client</h3>
+<p>Update Freefall in Applications. On the next link Hermes builds a matching private client if needed. Hermes keeps the microphone and playback. Closing Freefall leaves the call running.</p>
+<p><strong>R75 · Session context.</strong> With memory enabled, the linked client shares app names and a short snapshot of the selected local chat. The talker can use Freefall for desktop requests while Hermes owns project work. Only the original final words become a device request. Voice cannot approve a tool.</p>
 <h2 id="research">Research</h2>
 <h3 id="r41--how-gpt-live-handles-steering">R41 · How GPT-Live handles steering</h3>
 <p><strong>Documented behavior.</strong> <a href="https://openai.com/index/continuous-voice-interaction-with-gpt-live/">GPT-Live-1’s architecture</a> keeps speech running while reasoning and tools run asynchronously. <a href="https://developers.openai.com/api/docs/guides/live-delegation">Client delegation</a> lets the application choose the worker, validate returned information and enforce permissions. Updating the live model’s context alone cannot change an already-running backend task.</p>
@@ -749,8 +760,8 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 </tr>
 <tr>
 <td><a href="https://github.com/justinruaya123/hermes-full-duplex/issues/8">P7</a></td>
-<td>Connect stock Freefall and mirror voice controls</td>
-<td>Test attach versus owned launch, consent, disable, disconnect, minimize and restore on two upstream revisions. No fork requirement, duplicate action, second speaker or model switch.</td>
+<td>Connect the Freefall engine and mirror voice controls</td>
+<td>Test refusal to attach, owned launch, consent, disable, disconnect, minimize and restore on two upstream revisions. No fork requirement, duplicate action, second speaker or model switch.</td>
 </tr>
 </tbody>
 </table>
@@ -788,7 +799,7 @@ blockquote{margin:16px 0;padding:18px 20px;border-left:3px solid var(--blue);bac
 </tr>
 <tr>
 <td>A5 · Device</td>
-<td>Test absent Freefall, launch vs attach, refusal, changed display, stale window, double dispatch and emergency stop</td>
+<td>Test absent Freefall, occupied app, owned launch, refusal, changed display, stale window, double dispatch and emergency stop</td>
 <td>Zero frames before consent. Quit only a plugin-launched instance. Zero unintended actions. Native practice posts no input. In a separate test, the approved fixture action occurs once and held input is released.</td>
 </tr>
 <tr>

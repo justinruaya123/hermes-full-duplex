@@ -17,16 +17,154 @@ index 4f66582..4be38e8 100644
        <ContribSlot area={COMPOSER_AREAS.top} />
      </ComposerSessionProvider>
    )
+diff --git a/apps/desktop/src/app/chat/composer/controls.test.tsx b/apps/desktop/src/app/chat/composer/controls.test.tsx
+index c25f2e8..5a38997 100644
+--- a/apps/desktop/src/app/chat/composer/controls.test.tsx
++++ b/apps/desktop/src/app/chat/composer/controls.test.tsx
+@@ -3,6 +3,7 @@ import { atom } from 'nanostores'
+ import { afterEach, describe, expect, it, vi } from 'vitest'
+
+ import type { ChatBarState } from '@/app/chat/composer/types'
++import { registerVoiceProvider } from '@/store/plugin-voice'
+ import { I18nProvider } from '@/i18n'
+ import { $hudMode } from '@/store/hud'
+ import { applyWakeStartResult, applyWakeStatus, resetWakeWordState } from '@/store/wake-word'
+@@ -293,3 +294,22 @@ describe('wake-word ear visibility', () => {
+     expect((ear as HTMLButtonElement).disabled).toBe(true)
+   })
+ })
++
++it.each([true, false])('keeps Talk beside the linked toggle while working in redesign %s', redesigned => {
++  const off = registerVoiceProvider({
++    name: 'Voice',
++    matches: () => true,
++    enabled: () => true,
++    active: () => false,
++    setEnabled: vi.fn(),
++    toggle: vi.fn(),
++    renderAccessory: () => <button>Freefall</button>
++  })
++  try {
++    renderControls({ busy: true, hasComposerPayload: false, redesigned })
++    expect(screen.getByRole('button', { name: 'Talk to Hermes' })).toBeTruthy()
++    expect(screen.getByRole('button', { name: 'Freefall' })).toBeTruthy()
++  } finally {
++    off()
++  }
++})
+diff --git a/apps/desktop/src/app/chat/composer/controls.tsx b/apps/desktop/src/app/chat/composer/controls.tsx
+index f5fb6c5..b94128d 100644
+--- a/apps/desktop/src/app/chat/composer/controls.tsx
++++ b/apps/desktop/src/app/chat/composer/controls.tsx
+@@ -27,6 +27,7 @@ import type { ConversationStatus } from './hooks/use-voice-conversation'
+ import { ModelPill } from './model-pill'
+ import { sendButtonDisabled } from './paused-reply'
+ import { ReasoningPill } from './reasoning-pill'
++import { usePluginCall } from './hooks/use-plugin-call'
+ import { StartVoiceButton } from './start-voice-button'
+ import { useTouchSendTap } from './touch-send-tap'
+ import type { ChatBarState, VoiceStatus } from './types'
+@@ -107,6 +108,7 @@ export function ComposerControls({
+   const { t } = useI18n()
+   const c = t.composer
+   const hudMode = useStore($hudMode)
++  const call = usePluginCall()
+
+   if (conversation.active) {
+     return <ConversationPill {...conversation} disabled={disabled} />
+@@ -172,6 +174,16 @@ export function ComposerControls({
+           {redesigned && <span className="min-w-0 flex-1" />}
+         </>
+       )}
++      {call.provider?.renderAccessory?.()}
++      {(call.enabled || call.active) && (
++        <StartVoiceButton
++          active={call.active}
++          compact
++          disabled={disabled && !call.active}
++          label={call.active ? c.endConversation : c.talkToHermes}
++          onStart={call.active ? () => call.provider?.toggle() : conversation.onStart}
++        />
++      )}
+       {renderSteerButton(busy, busyAction, onSteer, disabled, c.steer)}
+       {showQueueButton ? (
+         <Tip label={<TipKeybindLabel actionId="composer.queue" text={c.queueMessage} />} placement="control">
+@@ -189,16 +201,18 @@ export function ComposerControls({
+           </Button>
+         </Tip>
+       ) : null}
+-      <ComposerPrimaryAction
+-        busy={busy}
+-        canSubmit={canSubmit}
+-        disabled={disabled}
+-        hasComposerPayload={hasComposerPayload}
+-        onStartConversation={conversation.onStart}
+-        redesigned={redesigned}
+-        sendLabel={sendLabel}
+-        sendWhileDisabled={sendWhileDisabled}
+-      />
++      {(!call.enabled || busy || hasComposerPayload) && (
++        <ComposerPrimaryAction
++          busy={busy}
++          canSubmit={canSubmit}
++          disabled={disabled}
++          hasComposerPayload={hasComposerPayload}
++          onStartConversation={conversation.onStart}
++          redesigned={redesigned}
++          sendLabel={sendLabel}
++          sendWhileDisabled={sendWhileDisabled}
++        />
++      )}
+       {/* The way out of HUD mode, riding the controls row rather than floating
+           above the bar. The old chip lived in a 26px transparent strip reserved
+           over the composer (--hud-chip-strip), which under glass is bare
+@@ -235,9 +249,7 @@ function ComposerPrimaryAction({
+ }: ComposerPrimaryActionProps) {
+   const { t } = useI18n()
+   const showStop = busy && !hasComposerPayload
+-  const touchSend = useTouchSendTap(() =>
+-    recordAction(showStop ? 'composer.cancel' : 'composer.send', 'click')
+-  )
++  const touchSend = useTouchSendTap(() => recordAction(showStop ? 'composer.cancel' : 'composer.send', 'click'))
+
+   if (!redesigned && !busy && !hasComposerPayload) {
+     return <StartVoiceButton disabled={disabled} label={t.composer.startVoice} onStart={onStartConversation} />
 diff --git a/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.test.tsx b/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.test.tsx
-index 4519407..4b56e08 100644
+index 4519407..b0bc25a 100644
 --- a/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.test.tsx
 +++ b/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.test.tsx
 @@ -1,3 +1,4 @@
-+import { registerVoiceProvider } from '@/store/plugin-voice'
++import { $pluginVoice, registerVoiceProvider } from '@/store/plugin-voice'
  import { act, cleanup, renderHook } from '@testing-library/react'
  import type * as Nanostores from 'nanostores'
  import { afterEach, describe, expect, it, vi } from 'vitest'
-@@ -406,3 +407,41 @@ describe('useComposerVoice voice submission', () => {
+@@ -5,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
+ import { useComposerVoice } from './use-composer-voice'
+
+ const mocks = vi.hoisted(() => ({
++  messages: [] as unknown[],
+   cancelDictation: vi.fn(),
+   clearDraft: vi.fn(),
+   conversationSubmits: [] as Array<(text: string) => Promise<void>>,
+@@ -19,7 +21,7 @@ const mocks = vi.hoisted(() => ({
+ }))
+
+ vi.mock('@nanostores/react', () => ({
+-  useStore: (store: unknown) => store
++  useStore: (store: unknown) => (store === $pluginVoice ? $pluginVoice.get() : store)
+ }))
+
+ vi.mock('nanostores', async () => {
+@@ -103,7 +105,7 @@ vi.mock('../focus', () => ({
+ }))
+
+ vi.mock('../scope', () => ({
+-  useComposerScope: () => ({ $messages: { get: () => [] } }),
++  useComposerScope: () => ({ $messages: { get: () => mocks.messages } }),
+   useComposerSurfaceId: () => null
+ }))
+
+@@ -406,3 +408,110 @@ describe('useComposerVoice voice submission', () => {
      expect(onSteer).toHaveBeenCalledWith('Swap Paris for Rome', 'interrupt', { mode: 'live', spoken: true })
    })
  })
@@ -68,15 +206,93 @@ index 4519407..4b56e08 100644
 +    release()
 +  }
 +})
++
++it('joins work in progress, then detaches the status reader without submitting or interrupting', async () => {
++  const bindProgress = vi.fn(() => vi.fn())
++  const toggle = vi.fn()
++  const submit = vi.fn()
++  const release = registerVoiceProvider({
++    name: 'Voice',
++    matches: () => true,
++    active: () => false,
++    enabled: () => true,
++    setEnabled: vi.fn(),
++    toggle,
++    bindProgress
++  })
++  try {
++    const hook = renderHook(
++      ({ busy }) =>
++        useComposerVoice({
++          busy,
++          clearDraft: vi.fn(),
++          disabled: false,
++          focusInput: vi.fn(),
++          insertText: vi.fn(),
++          onSubmit: submit,
++          onTranscribeAudio: vi.fn(),
++          sessionId: 'turn',
++          sessionKey: 'turn',
++          target: 'main'
++        }),
++      { initialProps: { busy: true } }
++    )
++    await act(async () => hook.result.current.startConversation())
++    expect(toggle).toHaveBeenCalledWith('turn')
++    expect(submit).not.toHaveBeenCalled()
++    expect(bindProgress).toHaveBeenCalledWith('turn', expect.any(Function))
++    const read = (bindProgress.mock.calls[0] as unknown as [string, () => unknown])[1]
++    expect(read()).toMatchObject({ stepsDone: 0, tool: null })
++    const ask = { role: 'user', parts: [] }
++    const action = {
++      role: 'assistant',
++      parts: [{ type: 'tool-call', toolName: 'read_file', args: { path: 'private-path' } }]
++    }
++    mocks.messages = [
++      ask,
++      {
++        role: 'assistant',
++        interim: true,
++        parts: [
++          { type: 'reasoning', text: 'private reasoning' },
++          { type: 'text', text: 'I found a route. I’m checking the details.' }
++        ]
++      },
++      action
++    ]
++    expect(read()).toMatchObject({ commentary: expect.stringContaining('I’m checking the details.'), tool: 'reading files' })
++    expect(JSON.stringify(read())).not.toContain('private')
++    mocks.messages.push({ role: 'assistant', parts: [{ type: 'text', text: 'Unfinished draft.' }], pending: true })
++    expect(JSON.stringify(read())).not.toContain('Unfinished')
++    mocks.messages = [action, ask]
++    expect(read()).toMatchObject({ commentary: undefined, tool: null })
++    hook.rerender({ busy: false })
++    expect(read()).toBeNull()
++    hook.unmount()
++    expect(bindProgress.mock.results[0].value).toHaveBeenCalled()
++  } finally {
++    mocks.messages = []
++    release()
++  }
++})
 diff --git a/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.ts b/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.ts
-index 20fca38..877296c 100644
+index 20fca38..96b7eb9 100644
 --- a/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.ts
 +++ b/apps/desktop/src/app/chat/composer/hooks/use-composer-voice.ts
 @@ -1,3 +1,4 @@
-+import { providerFor } from '@/store/plugin-voice'
++import { $pluginVoice, providerFor } from '@/store/plugin-voice'
  import { useStore } from '@nanostores/react'
  import { computed } from 'nanostores'
  import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+@@ -21,7 +22,7 @@ import {
+   type VoiceLiveStatus
+ } from '@/lib/voice-live'
+ import { authFallbackNotice, engineShortName } from '@/lib/voice-live-copy'
+-import { type VoiceToolActivity, type VoiceTurnProgress } from '@/lib/voice-progress'
++import { voiceActivity, type VoiceToolActivity, type VoiceTurnProgress } from '@/lib/voice-progress'
+ import { clearWakeIndicator, syncWakeIndicatorWithVoice } from '@/lib/wake-indicator'
+ import type { BusyInputMode } from '@/store/busy-input-mode'
+ import { $voiceConversationStartRequest, isFreshDraftScope, takeVoiceConversationStart } from '@/store/composer'
 @@ -138,7 +139,7 @@ export function useComposerVoice({
  }: UseComposerVoiceArgs) {
    const { t } = useI18n()
@@ -86,7 +302,83 @@ index 20fca38..877296c 100644
    // This chat's agent (its status picks the engine, its config takes writes) and deferred actions' host.
    const { host: voiceActionHost, owner: voiceOwner } = useVoiceActionHost()
    // Where the voice's spoken lines are shown (store/voice-spoken-lines.ts): display only, they never
-@@ -404,6 +405,25 @@ export function useComposerVoice({
+@@ -301,8 +302,8 @@ export function useComposerVoice({
+   const seedLiveHistory = () => chatLiveHistory($messages.get())
+
+   /** The tool Hermes is running right now, for quiet progress in the voice. */
+-  const activeTool = (): null | VoiceToolActivity => {
+-    const last = $messages.get().findLast(m => m.role === 'assistant' && !m.hidden)
++  const activeTool = (messages = $messages.get()): null | VoiceToolActivity => {
++    const last = messages.findLast(m => m.role === 'assistant' && !m.hidden)
+     const running = last?.parts.findLast(part => part.type === 'tool-call' && part.result === undefined)
+
+     return running && running.type === 'tool-call'
+@@ -327,19 +328,24 @@ export function useComposerVoice({
+   }
+
+   /** How far the running turn has got, for the live voice's status notes. */
+-  const turnProgress = (): VoiceTurnProgress => {
++  const turnProgress = (publicOnly = false): VoiceTurnProgress => {
+     const messages = $messages.get()
+     const turn = messages.slice(messages.findLastIndex(m => m.role === 'user') + 1)
+     const assistant = turn.filter(m => m.role === 'assistant' && !m.hidden)
+     const stepsDone = assistant
+       .flatMap(m => m.parts)
+       .filter(p => p.type === 'tool-call' && p.result !== undefined).length
+-    const lastText = assistant.length ? chatMessageText(assistant[assistant.length - 1]).trim() : ''
++    // A tool row can follow a public update. Never fall back to an older
++    // turn, the current answer draft, hidden rows or reasoning parts.
++    const last = publicOnly
++      ? assistant.findLast(m => m.interim && chatMessageText(m).trim())
++      : assistant.at(-1)
++    const lastText = last ? chatMessageText(last).trim() : ''
+     const todos =
+       (sessionId ? $todosBySession.get()[sessionId] : undefined)?.filter(t => t.status !== 'cancelled') ?? []
+
+     return {
+-      commentary: lastText.split(/(?<=[.!?])\s+/).at(-1) || undefined,
++      commentary: (publicOnly ? lastText.slice(0, 1800) : lastText.split(/(?<=[.!?])\s+/).at(-1)) || undefined,
+       stepsDone,
+       todo: todos.length
+         ? {
+@@ -348,10 +354,24 @@ export function useComposerVoice({
+             total: todos.length
+           }
+         : undefined,
+-      tool: activeTool()
++      tool: activeTool(publicOnly ? turn : messages)
+     }
+   }
+
++  // A call may begin after admission. Reuse the live conversation's progress
++  // reader, omitting tool arguments, raw output and unfinished response deltas.
++  const voicePlugin = useStore($pluginVoice)
++  const readProgress = useRef(turnProgress)
++  readProgress.current = turnProgress
++  useLayoutEffect(() => {
++    if (!sessionId || target !== 'main' || !voicePlugin?.bindProgress) return
++    return voicePlugin.bindProgress(sessionId, () => {
++      if (!busyRef.current || !voicePlugin.matches({ connectionId, profile })) return null
++      const { tool, ...status } = readProgress.current(true)
++      return { ...status, tool: tool && voiceActivity(tool.name), waiting: !!pendingVoicePrompt(sessionId) }
++    })
++  }, [connectionId, profile, sessionId, target, voicePlugin])
++
+   const wakePausedRef = useRef(false)
+   // Resolves once the in-flight wake.pause round-trip completes (mic released by
+   // the wake listener). The conversation awaits this before opening its own mic
+@@ -384,7 +404,9 @@ export function useComposerVoice({
+             ...(signIn && {
+               action: {
+                 label: t.composer.voiceEngineSignIn(signIn.account),
+-                onClick: retainVoiceAction(voiceActionHost, held => signInForLiveEngine(signIn.provider, held ?? undefined))
++                onClick: retainVoiceAction(voiceActionHost, held =>
++                  signInForLiveEngine(signIn.provider, held ?? undefined)
++                )
+               }
+             })
+           })
+@@ -404,6 +426,28 @@ export function useComposerVoice({
    // agent's status first: another agent's engine, or chained by default, must never start. The
    // read is a pending start: a teardown meanwhile, a disabled composer or another owner drops it.
    const activateConversation = useCallback(() => {
@@ -99,20 +391,23 @@ index 20fca38..877296c 100644
 +        handoffRef.current = token
 +        // Use the native draft route, including its pinned project and device.
 +        // The provider checks the created runtime is still focused before capture.
-+        void onStartVoiceChat('').then(created => {
-+          if (created && provider === providerFor({ profile, connectionId }) && !provider.active()) {
-+            provider.toggle(created)
-+          }
-+        }).catch(error => notifyError(error, t.desktop.createSessionFailed)).finally(() => {
-+          if (handoffRef.current === token) handoffRef.current = null
-+        })
++        void onStartVoiceChat('')
++          .then(created => {
++            if (created && provider === providerFor({ profile, connectionId }) && !provider.active()) {
++              provider.toggle(created)
++            }
++          })
++          .catch(error => notifyError(error, t.desktop.createSessionFailed))
++          .finally(() => {
++            if (handoffRef.current === token) handoffRef.current = null
++          })
 +      }
 +      return
 +    }
      const owner = voiceActionHost.owner()
      const status = voiceLiveStatusFor(owner)
 
-@@ -433,7 +453,7 @@ export function useComposerVoice({
+@@ -433,7 +477,7 @@ export function useComposerVoice({
            handoffRef.current = null
          }
        })
@@ -121,12 +416,35 @@ index 20fca38..877296c 100644
 
    // "Call again" on a retained end notice: made each render, so the notice holds the agent its
    // call ended on.
+@@ -622,8 +666,7 @@ export function useComposerVoice({
+     // (voice_turn_route.VOICE_LIVE_ASIDE_NOTE: the voice already replied).
+     onAside: onSteerHidden
+       ? onCall(
+-          (text: string) =>
+-            sendSpokenAside(() => onSteerHidden(text.replace(/\s+/g, ' ').trim(), spokenAside('live'))),
++          (text: string) => sendSpokenAside(() => onSteerHidden(text.replace(/\s+/g, ' ').trim(), spokenAside('live'))),
+           DROPPED_ASIDE
+         )
+       : undefined,
+@@ -637,7 +680,11 @@ export function useComposerVoice({
+     // A live voice's steer_hermes, marked spoken: its correction row continues the voice turn (and is
+     // where the redirected answer starts: live-voice-corrections.ts).
+     onSteer: onSteer
+-      ? onCall((text: string, steerMode: 'interrupt' | 'steer' = 'interrupt') => onSteer(text, steerMode, spokenAside('live')), false)
++      ? onCall(
++          (text: string, steerMode: 'interrupt' | 'steer' = 'interrupt') =>
++            onSteer(text, steerMode, spokenAside('live')),
++          false
++        )
+       : undefined,
+     beginSpokenLine,
+     // Dispatched only while the composer still resolves to the call's agent: a dropped submit was
 diff --git a/apps/desktop/src/app/chat/composer/hooks/use-plugin-call.ts b/apps/desktop/src/app/chat/composer/hooks/use-plugin-call.ts
 new file mode 100644
-index 0000000..40840df
+index 0000000..51cfb51
 --- /dev/null
 +++ b/apps/desktop/src/app/chat/composer/hooks/use-plugin-call.ts
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,18 @@
 +import { useStore } from '@nanostores/react'
 +import { useSyncExternalStore } from 'react'
 +
@@ -140,8 +458,10 @@ index 0000000..40840df
 +export function usePluginCall() {
 +  const provider = useStore($pluginVoice)
 +  const scope = useComposerScope()
-+  const active = useSyncExternalStore(provider?.subscribe ?? noop, provider?.active ?? inactive, inactive)
-+  return active && scope.target === 'main' && provider?.matches(scope)
++  const available = scope.target === 'main' && provider?.matches(scope) ? provider : null
++  const active = useSyncExternalStore(available?.subscribe ?? noop, available?.active ?? inactive, inactive)
++  const enabled = useSyncExternalStore(available?.subscribe ?? noop, available?.enabled ?? inactive, inactive)
++  return { active, enabled, provider: available }
 +}
 diff --git a/apps/desktop/src/app/chat/composer/hooks/use-voice-live-prewarm.ts b/apps/desktop/src/app/chat/composer/hooks/use-voice-live-prewarm.ts
 index e4fc8c6..14b2708 100644
@@ -161,32 +481,196 @@ index e4fc8c6..14b2708 100644
        prewarmVoiceLive({ connectionId, profile }, () => chatLiveHistory($messages.get()))
      }
    }, [$messages, connectionId, enabled, profile])
+diff --git a/apps/desktop/src/app/chat/composer/portal/portal-actions.test.tsx b/apps/desktop/src/app/chat/composer/portal/portal-actions.test.tsx
+index 4841b0f..7dbc713 100644
+--- a/apps/desktop/src/app/chat/composer/portal/portal-actions.test.tsx
++++ b/apps/desktop/src/app/chat/composer/portal/portal-actions.test.tsx
+@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+ import { MemoryRouter } from 'react-router'
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
++import { registerVoiceProvider } from '@/store/plugin-voice'
+ import { I18nProvider } from '@/i18n'
+ import { $shellChoice } from '@/store/shell-variant'
+
+@@ -48,3 +49,66 @@ describe('PortalPrimaryActions', () => {
+     expect(base.onQueue).toHaveBeenCalledTimes(1)
+   })
+ })
++
++it.each([
++  [false, false],
++  [true, false],
++  [true, true],
++  [false, true]
++])('offers one Talk button next to the provider toggle (busy %s, draft %s)', (busy, draft) => {
++  const start = vi.fn(),
++    stop = vi.fn()
++  const off = registerVoiceProvider({
++    name: 'Full Duplex',
++    matches: () => true,
++    enabled: () => true,
++    active: () => false,
++    setEnabled: vi.fn(),
++    toggle: vi.fn(),
++    renderAccessory: () => <button>Freefall</button>
++  })
++  try {
++    wrap(
++      <PortalPrimaryActions
++        {...base}
++        busy={busy}
++        hasComposerPayload={draft}
++        onStartConversation={start}
++        onStop={stop}
++      />
++    )
++    const talk = screen.getByRole('button', { name: 'Talk to Hermes' })
++    expect(screen.getAllByRole('button', { name: 'Freefall' })).toHaveLength(1)
++    fireEvent.click(talk)
++    expect(start).toHaveBeenCalledOnce()
++    expect(stop).not.toHaveBeenCalled()
++    if (busy) {
++      fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
++      expect(stop).toHaveBeenCalledOnce()
++    }
++  } finally {
++    off()
++  }
++})
++
++it('ending the call during work never uses Stop', () => {
++  const stop = vi.fn(),
++    end = vi.fn()
++  const off = registerVoiceProvider({
++    name: 'Voice',
++    matches: () => true,
++    enabled: () => true,
++    active: () => true,
++    setEnabled: vi.fn(),
++    toggle: end
++  })
++  try {
++    wrap(<PortalPrimaryActions {...base} busy hasComposerPayload={false} onStop={stop} />)
++    expect(screen.queryByLabelText('Talk to Hermes')).toBeNull()
++    fireEvent.click(screen.getByRole('button', { name: 'End voice conversation' }))
++    expect(end).toHaveBeenCalledOnce()
++    expect(stop).not.toHaveBeenCalled()
++  } finally {
++    off()
++  }
++})
 diff --git a/apps/desktop/src/app/chat/composer/portal/portal-actions.tsx b/apps/desktop/src/app/chat/composer/portal/portal-actions.tsx
-index 0d2dfc3..969fca8 100644
+index 0d2dfc3..01dec21 100644
 --- a/apps/desktop/src/app/chat/composer/portal/portal-actions.tsx
 +++ b/apps/desktop/src/app/chat/composer/portal/portal-actions.tsx
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
++import { IconPhoneOff } from '@tabler/icons-react'
 +import { usePluginCall } from '../hooks/use-plugin-call'
  import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 
  import { Button } from '@/components/ui/button'
-@@ -57,6 +58,7 @@ export function PortalPrimaryActions({
+@@ -38,9 +40,8 @@ interface PortalPrimaryActionsProps {
+ }
+
+ /**
+- * The right edge: one 36px primary circle (brand-blue Send ↑ while there is a payload, the
+- * high-contrast Talk / Stop circle otherwise), plus the two flat icon buttons a live turn earns —
+- * Queue when there is text to park, Steer where the session supports it.
++ * Keep Talk and the provider accessory reachable while composing or working.
++ * Stop still belongs to the turn. The handset ends the call independently.
+  */
+ export function PortalPrimaryActions({
+   busy,
+@@ -57,6 +58,8 @@ export function PortalPrimaryActions({
    const { t } = useI18n()
    const c = t.composer
    // Mint the live engine's session grant while the user reaches for Talk.
 +  const pluginCall = usePluginCall()
++  const talkLabel = pluginCall.active ? c.endConversation : c.talkToHermes
    const prewarmVoice = useVoiceLivePrewarm(!disabled && !busy)
 
    const touchSend = useTouchSendTap(() => recordAction('composer.send', 'click'))
-@@ -167,7 +169,7 @@ export function PortalPrimaryActions({
+@@ -91,6 +94,43 @@ export function PortalPrimaryActions({
+
+   return (
+     <>
++      {pluginCall.provider?.renderAccessory?.()}
++      {(pluginCall.enabled || pluginCall.active || (!busy && !hasComposerPayload)) && (
++        <Tip
++          delayDuration={PORTAL_TIP_DELAY}
++          hoverable
++          label={<TipKeybindLabel actionId="composer.voice" text={talkLabel} />}
++          placement="control"
++        >
++          <Button
++            aria-label={talkLabel}
++            aria-pressed={pluginCall.active}
++            variant={busy || hasComposerPayload || pluginCall.active ? 'ghost' : 'default'}
++            size="icon"
++            className={cn(
++              busy || hasComposerPayload || pluginCall.active ? GHOST_ICON_BTN : PRIMARY_ICON_BTN,
++              !busy && !hasComposerPayload && !pluginCall.active && 'portal-composer-talk',
++              pluginCall.active && 'text-destructive'
++            )}
++            disabled={disabled && !pluginCall.active}
++            onClick={event =>
++              primaryClick(event, () => {
++                recordAction('composer.voice', 'click')
++                if (pluginCall.active) pluginCall.provider?.toggle()
++                else onStartConversation()
++              })
++            }
++            onFocus={prewarmVoice}
++            onPointerCancel={touchPress.onPointerCancel}
++            onPointerDown={touchPress.onPointerDown}
++            onPointerEnter={prewarmVoice}
++            onPointerUp={touchPress.onPointerUp}
++            type="button"
++          >
++            {pluginCall.active ? <IconPhoneOff className={iconSize.sm} /> : <AudioLines className={iconSize.sm} />}
++          </Button>
++        </Tip>
++      )}
+       {busy && canSteer && onSteer && (
+         <Tip delayDuration={PORTAL_TIP_DELAY} hoverable label={c.steer} placement="control">
+           <Button
+@@ -167,34 +207,7 @@ export function PortalPrimaryActions({
              <Codicon name="arrow-up" size="1rem" />
            </Button>
          </Tip>
 -      ) : (
-+      ) : pluginCall ? null : (
-         <Tip
-           delayDuration={PORTAL_TIP_DELAY}
-           hoverable
+-        <Tip
+-          delayDuration={PORTAL_TIP_DELAY}
+-          hoverable
+-          label={<TipKeybindLabel actionId="composer.voice" text={c.talkToHermes} />}
+-          placement="control"
+-        >
+-          <Button
+-            aria-label={c.talkToHermes}
+-            className={cn(PRIMARY_ICON_BTN, 'portal-composer-talk')}
+-            disabled={disabled}
+-            onClick={event =>
+-              primaryClick(event, () => {
+-                recordAction('composer.voice', 'click')
+-                onStartConversation()
+-              })
+-            }
+-            onFocus={prewarmVoice}
+-            onPointerCancel={touchPress.onPointerCancel}
+-            onPointerDown={touchPress.onPointerDown}
+-            onPointerEnter={prewarmVoice}
+-            onPointerUp={touchPress.onPointerUp}
+-            type="button"
+-          >
+-            <AudioLines className={iconSize.sm} />
+-          </Button>
+-        </Tip>
+-      )}
++      ) : null}
+     </>
+   )
+ }
 diff --git a/apps/desktop/src/app/chat/composer/portal/portal-voice-options-menu.tsx b/apps/desktop/src/app/chat/composer/portal/portal-voice-options-menu.tsx
 index f71edb0..192a07d 100644
 --- a/apps/desktop/src/app/chat/composer/portal/portal-voice-options-menu.tsx
@@ -244,22 +728,60 @@ index f71edb0..192a07d 100644
            }}
          >
 diff --git a/apps/desktop/src/app/chat/composer/start-voice-button.tsx b/apps/desktop/src/app/chat/composer/start-voice-button.tsx
-index 4c03826..f3b345a 100644
+index 4c03826..6572c74 100644
 --- a/apps/desktop/src/app/chat/composer/start-voice-button.tsx
 +++ b/apps/desktop/src/app/chat/composer/start-voice-button.tsx
 @@ -1,3 +1,4 @@
-+import { usePluginCall } from './hooks/use-plugin-call'
++import { IconPhoneOff } from '@tabler/icons-react'
  import { Button } from '@/components/ui/button'
  import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
  import { Tip } from '@/components/ui/tooltip'
-@@ -34,6 +35,7 @@ export function StartVoiceButton({
-   const engine = useVoiceEngineName()
+@@ -24,14 +25,19 @@ import { useVoiceEngineName, VoiceEngineRows } from './voice-engine-rows'
+ export function StartVoiceButton({
+   disabled,
+   label,
+-  onStart
++  onStart,
++  compact = false,
++  active = false
+ }: {
++  compact?: boolean
++  active?: boolean
+   disabled: boolean
+   label: string
+   onStart: () => void
+ }) {
+   const { t } = useI18n()
+-  const engine = useVoiceEngineName()
++  const selected = useVoiceEngineName()
++  const engine = compact ? null : selected
    // Mint the live engine's session grant while the user reaches for the button.
    const prewarm = useVoiceLivePrewarm(!disabled)
-+  if (usePluginCall()) return null
 
-   return (
-     <span className="flex items-center">
+@@ -40,7 +46,13 @@ export function StartVoiceButton({
+       <Tip label={engine ? `${label} — ${engine}` : label} placement="control">
+         <Button
+           aria-label={label}
+-          className={cn(PRIMARY_ICON_BTN, engine && 'rounded-r-none')}
++          variant={compact ? 'ghost' : 'default'}
++          aria-pressed={compact ? active : undefined}
++          className={cn(
++            compact ? GHOST_ICON_BTN : PRIMARY_ICON_BTN,
++            active && 'text-destructive',
++            engine && 'rounded-r-none'
++          )}
+           disabled={disabled}
+           onClick={() => {
+             triggerHaptic('open')
+@@ -52,7 +64,7 @@ export function StartVoiceButton({
+           size="icon"
+           type="button"
+         >
+-          <AudioLines className={iconSize.sm} />
++          {active ? <IconPhoneOff className={iconSize.sm} /> : <AudioLines className={iconSize.sm} />}
+         </Button>
+       </Tip>
+       {engine ? (
 diff --git a/apps/desktop/src/app/settings/config-settings.test.tsx b/apps/desktop/src/app/settings/config-settings.test.tsx
 index f62912f..4d93934 100644
 --- a/apps/desktop/src/app/settings/config-settings.test.tsx
@@ -619,7 +1141,7 @@ index 26a5672..7ea2c87 100644
 +  return provider?.renderTranscript?.(session, stored, StreamingVoiceLines) ?? null
 +})
 diff --git a/apps/desktop/src/contrib/plugin.ts b/apps/desktop/src/contrib/plugin.ts
-index 0fa823e..eb72a03 100644
+index 0fa823e..68b8462 100644
 --- a/apps/desktop/src/contrib/plugin.ts
 +++ b/apps/desktop/src/contrib/plugin.ts
 @@ -1,3 +1,4 @@
@@ -627,30 +1149,51 @@ index 0fa823e..eb72a03 100644
  /**
   * The plugin authoring contract. A plugin is a file that default-exports a
   * `HermesPlugin`; it never touches the registry directly — it receives a
-@@ -118,6 +119,7 @@ export interface PluginContext {
+@@ -117,6 +118,9 @@ export interface PluginFileDialogOptions {
+ export interface PluginContext {
    /** The resolved plugin source tag, e.g. `'plugin:cost-meter'`. */
    readonly source: string
-   /** Register one contribution (id namespaced, source stamped). */
++  /** The composer presents the current provider's call and accessory buttons. */
++  readonly nativeVoiceControls?: boolean
 +  registerVoiceProvider?: (provider: VoiceProvider) => () => void
+   /** Register one contribution (id namespaced, source stamped). */
    register: (c: PluginContribution) => () => void
    /** Register several at once; the returned disposer removes all of them. */
-   registerMany: (cs: PluginContribution[]) => () => void
-@@ -395,6 +397,7 @@ export function createPluginContext(
+@@ -395,6 +399,8 @@ export function createPluginContext(
 
    return {
      source,
++    nativeVoiceControls: true,
 +    registerVoiceProvider: provider => track(registerVoiceProvider(provider)),
      register: c => track(registry.register(scope(c))),
      registerMany: cs => track(registry.registerMany(cs.map(scope))),
      registerSettingsPage: page => track(registry.register(scope(settingsPageContribution(page)))),
+diff --git a/apps/desktop/src/lib/voice-progress.ts b/apps/desktop/src/lib/voice-progress.ts
+index 2b5a7f4..723c7cd 100644
+--- a/apps/desktop/src/lib/voice-progress.ts
++++ b/apps/desktop/src/lib/voice-progress.ts
+@@ -49,6 +49,11 @@ export function voiceProgressKind(toolName: null | string): VoiceProgressKind {
+   return toolName ? progressRow(toolName)[0] : 'default'
+ }
+
++/** The registered voice receives the same activity wording, never tool arguments. */
++export function voiceActivity(name: string): string {
++  return progressRow(name)[1]
++}
++
+ /** A search query or the site being read: enough for "reading Hacker News now". */
+ function activityDetail(args: Record<string, unknown> | undefined): string {
+   const query = [args?.query, args?.q, args?.search_term].find(value => typeof value === 'string' && value.trim())
 diff --git a/apps/desktop/src/store/plugin-voice.test.ts b/apps/desktop/src/store/plugin-voice.test.ts
 new file mode 100644
-index 0000000..46ec59b
+index 0000000..6dafb5c
 --- /dev/null
 +++ b/apps/desktop/src/store/plugin-voice.test.ts
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,51 @@
++// @vitest-environment jsdom
 +import { expect, it, vi } from 'vitest'
 +
++import { installWindowStateBridge, setDocumentHidden } from '@/test/window-state'
 +import { providerFor, registerVoiceProvider, $pluginVoice } from './plugin-voice'
 +
 +it('uses only a matching composer and releases ownership on plugin reload', () => {
@@ -670,14 +1213,45 @@ index 0000000..46ec59b
 +  expect($pluginVoice.get()).toBeNull()
 +  expect(providerFor({ profile: 'home' })).toBeNull()
 +})
++
++it('mirrors native minimize even if the page stays visible and unsubscribes on reload', () => {
++  const bridge = installWindowStateBridge()
++  setDocumentHidden(false)
++  const onWindowVisibility = vi.fn()
++  const dispose = registerVoiceProvider({
++    name: 'Test',
++    matches: () => true,
++    active: () => false,
++    enabled: () => true,
++    onWindowVisibility,
++    setEnabled: vi.fn(),
++    toggle: vi.fn()
++  })
++  try {
++    bridge.emit({ isMinimized: true, isVisible: false })
++    expect(onWindowVisibility).toHaveBeenLastCalledWith(true)
++    bridge.emit({ isMinimized: false, isVisible: true })
++    expect(onWindowVisibility).toHaveBeenLastCalledWith(false)
++    setDocumentHidden(true)
++    document.dispatchEvent(new Event('visibilitychange'))
++    expect(onWindowVisibility).toHaveBeenLastCalledWith(true)
++  } finally {
++    dispose()
++    setDocumentHidden(false)
++  }
++  expect(bridge.off).toHaveBeenCalledOnce()
++})
 diff --git a/apps/desktop/src/store/plugin-voice.ts b/apps/desktop/src/store/plugin-voice.ts
 new file mode 100644
-index 0000000..c38e715
+index 0000000..b5f3323
 --- /dev/null
 +++ b/apps/desktop/src/store/plugin-voice.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,57 @@
 +import { atom } from 'nanostores'
 +
++import { createRendererLoopPauseController } from '@/lib/renderer-loop-pause'
++
++import type { VoiceTurnProgress } from '@/lib/voice-progress'
 +import type { ReactNode } from 'react'
 +import type { StreamingVoiceLines } from '@/components/assistant-ui/thread/voice-spoken-lines'
 +import type { ConfigField } from '@/app/settings/config-field'
@@ -688,7 +1262,13 @@ index 0000000..c38e715
 +  name: string
 +  matches: (scope: Scope) => boolean
 +  renderTranscript?: (session: string | null, stored: string | null, Rows: typeof StreamingVoiceLines) => ReactNode
++  bindProgress?: (
++    sessionId: string,
++    read: () => (Omit<VoiceTurnProgress, 'tool'> & { tool: string | null; waiting: boolean }) | null
++  ) => () => void
++  renderAccessory?: () => ReactNode
 +  renderSettings?: (Field: typeof ConfigField) => ReactNode
++  onWindowVisibility?: (hidden: boolean) => void
 +  enabled: () => boolean
 +  active: () => boolean
 +  subscribe?: (listener: () => void) => () => void
@@ -704,8 +1284,17 @@ index 0000000..c38e715
 +  if ($pluginVoice.get()) {
 +    throw new Error('A voice provider is already registered')
 +  }
++  // Electron can minimize a call without delivering document.visibilitychange.
++  // Reuse the native window signal and release both listeners on unload.
++  const notify = provider.onWindowVisibility
++  let visibility: ReturnType<typeof createRendererLoopPauseController> | undefined
++  if (notify) {
++    visibility = createRendererLoopPauseController(() => notify(visibility?.isPaused() ?? false))
++    notify(visibility.isPaused())
++  }
 +  $pluginVoice.set(provider)
 +  return () => {
++    visibility?.dispose()
 +    if ($pluginVoice.get() === provider) {
 +      $pluginVoice.set(null)
 +    }

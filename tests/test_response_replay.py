@@ -1,10 +1,28 @@
 import unittest
 from types import SimpleNamespace
 
-from experiments.response_replay import measured_stream, response_rows
+from experiments.response_replay import measured_stream, response_rows, standalone_rows
 
 
 class ResponseReplayTests(unittest.TestCase):
+    def test_standalone_repeats_keep_first_answer_and_exclude_notices(self):
+        turn = [dict(event="clock", label="week", value=10000, ms=0),
+                dict(event="partial", ms=700),
+                dict(event="final", ms=2020, value="How many days?"),
+                dict(event="notice", ms=2100),
+                dict(event="token", wall_ms=12200),
+                dict(event="audio", ms=2390),
+                dict(event="finished", ms=3050, value="Seven days.")]
+        bounds = {"week": (300, 1600)}
+        rows = standalone_rows([{"event": "ready"}, *turn, *turn], bounds, "native")
+        self.assertEqual([r["bucket"] for r in rows], ["first", "warm"])
+        self.assertEqual([r["answer_ms"] for r in rows], [790, 790])
+        self.assertTrue(all(r["job"] is None for r in rows))
+        with self.assertRaises(ValueError):
+            standalone_rows(turn + turn[:-1], bounds, "native")
+        with self.assertRaises(ValueError):
+            standalone_rows(turn[:5] + turn[-1:], bounds, "native")
+
     def test_one_token_event_ignores_metadata_and_never_exposes_text(self):
         rows = []
         events = [SimpleNamespace(choices=[])]

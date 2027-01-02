@@ -86,6 +86,27 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
     async def send(self, kind, **kw):
         await self.ws.send(json.dumps({'type': kind, **kw}))
 
+    async def test_real_session_prepares_response_hooks_off_the_socket_loop(self):
+        from threading import Event
+        from unittest.mock import patch
+
+        started, release = Event(), Event()
+        self.engine = provider.Speech("test", "model")
+
+        def prepare(*args):
+            started.set()
+            release.wait(3)
+
+        with patch.object(provider.live, "warm_session", side_effect=prepare) as warm:
+            try:
+                await self.start()
+                self.assertTrue(await asyncio.to_thread(started.wait, 1))
+                await self.send("input_audio_buffer.clear")
+                await self.until("input_audio_buffer.cleared")
+                warm.assert_called_once()
+            finally:
+                release.set()
+
     async def test_slow_decoder_drains_burst_in_order_before_commit(self):
         await self.start()
         started, resume = asyncio.Event(), asyncio.Event()
@@ -786,6 +807,49 @@ class PersonalVocabularyTests(unittest.TestCase):
 
 
 class CadenceTests(unittest.IsolatedAsyncioTestCase):
+
+    async def test_isolated_caption_can_use_next_wire_frame_without_splitting_backlog(self):
+        from unittest.mock import AsyncMock
+        for queued in (False, True):
+            engine = Fixture()
+            session = provider.Session(None, engine)
+            session.emit = AsyncMock()
+            session.convert = lambda b: b
+            engine.feed = AsyncMock(side_effect=[
+                dict(verified=True, quiet=0, _isolating=True),
+                dict(verified=True, quiet=0, partial="Hi"),
+                dict(verified=True, quiet=0, partial="Hi"),
+            ])
+            audio = bytes(range(256)) * 60
+            await session.append(audio[:7680])
+            if queued:
+                session.events.put_nowait({"type": "input_audio_buffer.append"})
+            await session.append(audio[7680:9600])
+            self.assertEqual(session.preview, "" if queued else "Hi")
+            await session.append(audio[9600:])
+            chunks = [call.args[0] for call in engine.feed.await_args_list]
+            self.assertEqual(list(map(len, chunks)), [7680, 7680] if queued else [7680, 1920, 5760])
+            self.assertEqual(b"".join(chunks), audio)
+            self.assertEqual(session.clock, len(audio)//2)
+            await session.clear()
+            await session.append(bytes(1920))
+            self.assertFalse(session.preview)
+
+    async def test_isolation_skips_only_backlogged_packet_then_probes_before_next_boundary(self):
+        from unittest.mock import AsyncMock
+        session = provider.Session(None, Fixture())
+        session.emit = AsyncMock()
+        session.convert = lambda b: b
+        session.engine.feed = AsyncMock(return_value=dict(verified=True, quiet=0, _isolating=True))
+        await session.append(bytes(7680))
+        await session.append(bytes(7680))
+        for _ in range(12):
+            await session.append(bytes(1920))
+        sizes = [len(call.args[0]) for call in session.engine.feed.await_args_list]
+        self.assertEqual(sizes, [7680, 7680, 1920, 3840, 3840, 5760, 7680])
+        self.assertEqual(session.clock, 19200)
+        self.assertFalse(session.buffer)
+
     async def test_verified_first_caption_uses_half_feed_then_rejoins_clock(self):
         from unittest.mock import AsyncMock
         engine = Fixture()

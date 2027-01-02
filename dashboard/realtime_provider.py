@@ -110,6 +110,8 @@ class Speech:
         packet = api.Packet(id=self.turn, sequence=self.seq, audio="", end=end)
         self.seq += 1
         result = await api.feed_packet(packet, pcm)
+        if not end and getattr(turn.engine, "isolator", None) is not None:
+            result["_isolating"] = True
         # Auto-commit can leave queued silence ahead of the answer task.
         # Transfer the draft budget only after the next speaker check.
         if self.early and listening and turn.engine.started:
@@ -199,7 +201,8 @@ class Session:
         self.start = self.clock
         self.resampler = None
         self.preview = ""
-        self.halves_left = 0
+        self.caption_feeds = ()
+        self.caption_offset = 0
         self.pause_bytes = 0
         self.cued = False
         self.listener_error = False
@@ -271,12 +274,11 @@ class Session:
         if not raw or len(raw) % 2 or self.pending:
             raise ValueError
         self.buffer.extend(raw)
-        # Keep the initial speaker check and the steady decoder cadence at 160 ms.
-        # Split at most three verified feeds before first text. Always finish a
-        # half-started feed, but never split a full packet already on hand.
+        # Rejoin the 160 ms clock after the first caption or a backlog.
+        # Do not wait for the next frame when a complete packet is available.
         while self.buffer:
-            half = self.halves_left % 2 or (self.halves_left and len(self.buffer) < 7680)
-            size = 3840 if half else 7680
+            split = self.caption_feeds and self.events.empty() and len(self.buffer) < 7680
+            size = self.caption_feeds[0] if split else 7680 - self.caption_offset
             if self.pause_bytes and len(self.buffer) < 7680:
                 size = self.pause_bytes
             if len(self.buffer) < size:
@@ -285,7 +287,17 @@ class Session:
             data = bytes(self.buffer[:size])
             del self.buffer[:size]
             self.clock += size // 2
-            self.halves_left = max(0, self.halves_left - size // 3840)
+            if split:
+                self.caption_feeds = self.caption_feeds[1:]
+                self.caption_offset = (self.caption_offset + size) % 7680
+            else:
+                # Skip this pair only. A slow verifier often queues the first
+                # packet but the next two still have time for an early caption.
+                if self.caption_offset or len(self.caption_feeds) <= 2:
+                    self.caption_feeds = ()
+                else:
+                    self.caption_feeds = self.caption_feeds[:1] + self.caption_feeds[3:]
+                self.caption_offset = 0
             if self.response and not self.cue:
                 self.cued = True  # Never backchannel over a barge-in.
             result = await self.engine.feed(self.convert(data), False, bool(self.response and not self.cue))
@@ -297,9 +309,12 @@ class Session:
             words = result.get("partial", "").strip()
             if (not self.item and self.auto and self.asr == "nemotron" and not self.response
                     and result.get("verified") and result.get("quiet") == 0 and not words):
-                self.halves_left = 6
+                # Shift the first five probes forward one wire frame with
+                # isolation. Same 480 ms and six calls at most on either path.
+                self.caption_feeds = ((1920, 3840, 3840, 3840, 3840, 5760)
+                                      if result.get("_isolating") else (3840,) * 6)
             if words or result.get("quiet") or not result.get("verified"):
-                self.halves_left %= 2
+                self.caption_feeds = ()
             if result.get("verified"):
                 await self.started()
                 if self.auto and not self.cue and words and not CUE.fullmatch(words):
@@ -317,7 +332,8 @@ class Session:
             if (self.auto and self.asr == "nemotron" and self.item and not self.response
                     and result.get("verified") and result.get("complete") is not None
                     and 0 < remaining <= 3):
-                self.halves_left = 0
+                self.caption_feeds = ()
+                self.caption_offset = 0
                 self.pause_bytes = remaining * 1920
             limit = self.clock - self.start >= 31 * 24000
             if limit and not self.auto:
@@ -665,11 +681,13 @@ class Session:
                 pass  # A single cached cue is sufficient.
 
         workers = []
-        warm = None
+        warm = []
         try:
             await self.describe("session.created")
+            if isinstance(self.engine, Speech):
+                warm.append(asyncio.create_task(asyncio.to_thread(live.warm_session)))
             if getattr(self.engine, "predictive", False):
-                warm = asyncio.create_task(cache_cue())
+                warm.append(asyncio.create_task(cache_cue()))
             workers = [asyncio.create_task(receive()), asyncio.create_task(consume()),
                        asyncio.create_task(self.ws.wait_closed())]
             done, _ = await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
@@ -677,8 +695,7 @@ class Session:
                 task.result()
         finally:
             self.item = None
-            if warm:
-                workers.append(warm)
+            workers.extend(warm)
             for task in workers:
                 task.cancel()
             await asyncio.gather(*workers, return_exceptions=True)
@@ -756,4 +773,6 @@ async def main():
 
 
 if __name__ == "__main__":
+    # Keep the standalone voice worker in its installed runtime during discovery.
+    os.environ.setdefault("HERMES_DISABLE_LAZY_INSTALLS", "1")
     asyncio.run(main())

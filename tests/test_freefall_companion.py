@@ -196,3 +196,13 @@ build(Inert()).run(transport="stdio")
                 "state": "completed", "result": answer, "id": "child"}):
             self.assertEqual(await worker("Compare the vegetables."), lead)
             save.assert_awaited_once_with('child', answer)
+
+    async def test_bundled_freefall_simulation_is_not_a_live_action(self):
+        from types import SimpleNamespace
+        mcp = AsyncMock()
+        mcp.call_tool.return_value = SimpleNamespace(
+            is_error=False, structured_content={'result': ['scroll 250 150 0 360 (ok, simulated)']})
+        actions = self.mod.ScrollActions(mcp, lambda: self.mod.Target(
+            'profile', 'chat', 'window', 'frame', 500, 300), AsyncMock(return_value=True))
+        self.assertEqual(await actions.request('a', 'Scroll down.'), 'dry-run')
+        self.assertEqual(await actions.request('a', 'Scroll down.'), 'denied')

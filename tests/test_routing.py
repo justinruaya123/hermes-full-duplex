@@ -190,3 +190,21 @@ class NetworkErrors(unittest.TestCase):
         with self.assertRaises(api.HTTPException) as error:
             api.talk(q, resolve=lambda *_: (client, 'fast'))
         self.assertEqual(error.exception.detail, 'Voice model connection failed.')
+
+class LinkedRoute(unittest.TestCase):
+    def test_freefall_accepts_only_a_destination_and_only_while_linked(self):
+        client = Mock()
+        result = client.chat.completions.create.return_value
+        result.choices = [Mock(message=Mock(content='{"say":"[[FREEFALL]]"}'), finish_reason="stop")]
+        q = api.Question(provider="test", model="Qwen", native=True,
+                         messages=[dict(role="user", content="Find the itinerary")])
+        with patch("agent.auxiliary_client.resolve_provider_client", return_value=(client, "Qwen")):
+            with self.assertRaises(api.HTTPException):
+                api.reply(q)
+            q.workspace = '{"apps":{"front":["Travel"]}}'
+            self.assertEqual(api.reply(q), {"route":"freefall"})
+            prompt = client.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+            self.assertIn("Travel", prompt)
+            result.choices[0].message.content = '{"say":"[[FREEFALL]] click now"}'
+            with self.assertRaises(api.HTTPException):
+                api.reply(q)

@@ -2,6 +2,7 @@
 import asyncio
 import json
 import secrets
+import shutil
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from time import monotonic
@@ -67,10 +68,11 @@ class ScrollActions:
             data = getattr(receipt, "structured_content", None) or getattr(receipt, "structuredContent", None)
             error = getattr(receipt, "is_error", getattr(receipt, "isError", True))
             result = data.get("result") if isinstance(data, dict) else None
-            if error or result not in (["dry-run"], [line + " (ok)"]):
+            simulated = result in (["dry-run"], [line + " (ok, simulated)"])
+            if error or not (simulated or result == [line + " (ok)"]):
                 return "unknown"
             self.closed = False
-            return "dry-run" if result == ["dry-run"] else "ok"
+            return "dry-run" if simulated else "ok"
         finally:
             self.busy = False
 
@@ -81,7 +83,13 @@ async def stock_scroll_actions(target, approve, executable="freefall"):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
-    params = StdioServerParameters(command=executable, args=["mcp"])
+    if executable == "freefall" and not shutil.which(executable):
+        from dashboard.freefall_panel import BRAIN
+        if not BRAIN.is_file():
+            raise ProviderError("Install Freefall or supply its CLI path.")
+        params = StdioServerParameters(command=str(BRAIN), args=["-IB", "-m", "freefall", "mcp"])
+    else:
+        params = StdioServerParameters(command=executable, args=["mcp"])
     async with stdio_client(params) as (reader, writer):
         async with ClientSession(reader, writer) as mcp:
             await mcp.initialize()

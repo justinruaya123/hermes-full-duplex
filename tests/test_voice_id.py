@@ -171,3 +171,33 @@ class RoomSpeech(unittest.IsolatedAsyncioTestCase):
                 await engine.feed(bytes(30720), False)
             self.assertEqual(await engine.feed(b'', True), 'Finish the guide.')
             self.assertFalse(engine.rejected)
+
+class ShortDecision(unittest.IsolatedAsyncioTestCase):
+    async def test_only_bound_local_verified_decision_words_survive(self):
+        import numpy as np
+        for phrase, bound, matched, expected in [
+            ("Yes.", True, True, "Yes."), ("No.", True, True, "No."),
+            ("Yes.", False, True, ""), ("Yes.", True, False, ""),
+            ("Open Brave", True, True, ""), ("Stop task", True, True, "")
+        ]:
+            engine = api.Nemotron()
+            engine.reference = [1., 0.]
+            engine.short_reply = bound
+            scores = np.r_[np.zeros(6), np.ones(8), np.zeros(6)]
+            with patch.object(api, "speech_scores", return_value=scores), patch.object(
+                    api, "voice_vector", return_value=engine.reference), patch.object(
+                    api, "matches", return_value=matched), patch.object(
+                    engine, "decode", return_value=phrase) as decode:
+                self.assertEqual(await engine.feed(bytes(20480), True), expected)
+                if not bound or not matched:
+                    decode.assert_not_called()
+
+    async def test_weak_short_onset_can_recover_with_normal_owner_evidence(self):
+        engine = api.Nemotron()
+        engine.reference = [1., 0.]
+        with patch.object(api, "voiced_segment", lambda pcm, _: pcm), patch.object(
+                api, "voice_vector", side_effect=[[.36, .93], [.46, .89]]), patch.object(
+                api, "matches", lambda r, v, threshold=.42: v[0] >= threshold), patch.object(
+                engine, "decode", return_value="Open Brave"):
+            self.assertFalse(await engine.feed(bytes(14336), False))
+            self.assertEqual(await engine.feed(bytes(14336), False), "Open Brave")

@@ -17,7 +17,8 @@ flowchart LR
     H --> G{"Computer use approved?"}
     G -->|Hermes selected| A["Hermes Computer Use"]
     G -->|Freefall selected| F["Freefall connector"]
-    P <-.->|Minimized · captions and controls only| F
+    P <-.->|Minimized · captions and controls only| C["Mac companion · R69"]
+    C -->|Consent to open or link| F
 ```
 
 ### Try a conversation
@@ -51,7 +52,7 @@ flowchart LR
 
 ### R19 · Two controls, one chat
 
-**Agreed.** Place both controls beside the composer in every Hermes Desktop chat. Live voice starts the conversation. A separate computer icon controls desktop access. The selected executor is either Hermes Computer Use or the optional Freefall connector. Each shows its own state. Starting or stopping one leaves the other unchanged. The same chat, model choices and active task follow the user across these transitions.
+**Agreed.** Use **Talk to Hermes** and one adjacent **Freefall** monitor toggle. Talk stays available during a running turn and while editing a draft. The same control ends voice without stopping work. The monitor links or disconnects the stock app on the local default profile. The microphone and the link work independently. Keep prompts, results, steering, queue controls and subagents in the native chat.
 
 | Live voice | Computer use | What the user can do |
 | --- | --- | --- |
@@ -80,6 +81,7 @@ flowchart TD
     Config -->|Other supported setups| REST["Hermes voice routes"]
     Catalog --> REST
     Socket --> Mic["Selected microphone with playback reference"]
+    Socket -.->|R76 · during warm-up| Observers["Prepare Hermes response hooks off the audio loop"]
     REST --> Mic
     Profile -->|Missing Apple workers| Once["Offer available local speech for this session"]
     Once -->|Use once| Mic
@@ -88,6 +90,10 @@ flowchart TD
     Verify -->|Unknown| Hold
     Local -->|R66 · opted-in local Nemotron| Filter["Scicom C22_vbjp · fixed enrollment"]
     Filter --> Join["Match the same turn and PCM window"]
+    Verify -.->|R67 · uncertain retry, no playback| Retry{"CAM++ confirms stronger isolated speech?"}
+    Filter -.-> Retry
+    Retry -->|Yes, last 960 ms only| Join
+    Retry -->|No| Hold
     Verify -->|Eligible with isolation| Join
     Join -->|Isolated audio only| ASR
     Verify -->|Eligible without isolation| ASR["Hermes, Deepgram, local Whisper, Parakeet or Nemotron"]
@@ -96,6 +102,10 @@ flowchart TD
     Personal -.->|Same topic and unique match| Names
     Terms -.-> Names["Compare English pronunciations with selected project terms"]
     Verify -->|Short speaker match during playback| Duck["Lower volume and allow continuation"]
+    Verify -.->|R70 · local playback match before decoding| Gain["Lower current reply volume once"]
+    Join -.->|R70 · strong isolation evidence, gain only| Gain
+    Gain -->|Partial acknowledgment| Gain
+    Gain -->|Final acknowledgment or rejection| Continue
     Duck -->|Speech resumes| Monitor
     Duck -->|Still quiet| Short["Check final speech-only stop"]
     Short -->|Stop| Quiet
@@ -105,6 +115,7 @@ flowchart TD
     Bilingual -.->|Constrained final spelling| Names
     ASR -.->|Verified pause and opt-in| Draft["Up to two decoder snapshots and one Qwen draft"]
     Draft -.->|Exact final request required| Match["Reuse validated first phrase or answer normally"]
+    Match -.->|Complete public line only| Reuse["R76 · call-local Heart cache"]
     ASR -.->|Nemotron text| Names
     Names -.->|Optional supported spelling| Partial
     Window["Choose the next Nemotron window from decoder time per second of audio"] -.-> ASR
@@ -426,7 +437,7 @@ P5 in the local build. The same talker remains the baseline. Clear build, review
 | Transition | Expected behavior |
 | --- | --- |
 | Minimize during speech | Mirror the current caption and confirmed position. Keep playback continuous. Send no raw audio, full chat history or internal task context to Freefall. |
-| Press stop or mute in Freefall | Send the control to the same local session. Stop silences playback. Mute closes the microphone. Neither cancels the worker. |
+| Use the minimized controls | Interrupt silences current playback. End voice closes the microphone. Neither cancels the worker. |
 | Restore, switch chats or lose Freefall | Clear the old caption and invalidate stale controls. Continue once in the owning session. Keep the last active chat while minimized. |
 | Minimize with Freefall disabled | Keep local audio and a compact Hermes indicator with stop and mute. Never launch Freefall or enable computer access just because a window was minimized. |
 
@@ -446,11 +457,12 @@ flowchart LR
     Q <--> V["One external voice session"]
     B --> L["One active local call"]
     V --> L
-    V -.->|Verified local speech before first text| Early["Up to three feeds split into 80 ms halves"]
+    V -.->|Verified local speech before first text| Early["R68 · up to six early feeds in 480 ms, skip queued splits"]
     Early -.-> N
     V -.->|Scored pause near threshold| Pause["Recheck after 40, 80 or 120 ms"]
     Pause -.-> G
     L --> S["Shared speech code · Nemotron, Smart Turn, talker, Heart"]
+    L -.->|R76 · background| Hooks["Prepare response observers"]
     S --> G["Local Voice ID and endpoint detection"]
     Settings["Optional pre-call check"] -.->|Availability only| T
     G --> Align["R59 · align only the local decoder prefix"]
@@ -573,6 +585,10 @@ R61 originally allowed two snapshots and two provisional provider requests per t
 
 A separate local opt-in runs multilingual Whisper Base on a copy of the current verified pause, with at most two attempts on a turn and no playback. Skip a busy CPU decoder or a window outside 0.5 to under 8 seconds. Resumed speech invalidates the result. At finalization use only ready evidence aligned to a neighboring word. Require a matching consonant sequence and a small Filipino vocabulary for each replacement. Keep the original on ambiguity or a missed deadline. This check cannot set the endpoint, rewrite chat history or call a tool. [P5.3f and P5.3g measurements](DUPLEX_BENCH.md#p53f-and-p53g).
 
+**R76 · D9 and D11, first response.** On an authenticated voice connection, prepare the same Hermes HTTP response observer lookup that otherwise runs after the first model response headers arrive. Keep discovery on a worker thread. The helper can keep listening while this runs. A real response still invokes the usual hooks. The warm-up sends no voice, prompt, catalog query or test inference. Standalone workers default to disabling lazy dependency installation to keep the selected Python runtime stable.
+
+Once both R61's full request match and the complete response validation succeed, the matching native call can receive a lead preview to cancel its pending wait cue. Whichever arrives first remains private until the other condition holds. Playback still waits for the matching audio. A validated whole answer can enter R60's short audio cache. A partial lead, abandoned draft or changed context cannot populate it. A later reply uses the current conversation and still needs a new model result. Any reuse is limited to audio for the same exact line in the same call. [Synthetic measurements](DUPLEX_BENCH.md#r76--first-answer-and-repeated-audio).
+
 **R63 · P5.3h and P5.3i, D9 and D11.** The shared talker can prepare a substantial opening before an explanation starting with “because”, “although”, “whereas”, “even though” or “so that”. Wait for the complete connector and its following space. Require five words before it and skip quoted or parenthesized leads. The local renderer runs privately. The full reply must still pass the original validation and prefix checks. Neither the public text nor the turn deadline changes. Each client queues at most one following phrase. Cancellation still invalidates the response.
 
 The bilingual experiment substitutes a local Whisper Turbo prefix decoder at the verified PCM pipe in isolated, synthetic recognition probes only. It uses the same owner check and endpoint logic. It cannot draft answers or change the active provider in an installed call. [Measurements and limitations](DUPLEX_BENCH.md#p53h-and-p53i).
@@ -584,6 +600,10 @@ Hermes Desktop `c9943081db` supplies the chat owner and creates a native session
 **R65 · D9 · Room speech and recovery.** On enrolled streaming paths, verify the onset as usual. After an initial mismatch, require a stronger match and decode only the window used for the successful match. Recheck every 960 ms of subsequent audio. Two consecutive speech windows below the follow-up threshold discard the turn. A single weak window or silence cannot do this. The first window can contain overlapping voices. This check cannot isolate an individual voice in mixed audio or retract audio already streamed to a configured remote recognizer.
 
 **R66 · P5.3l–o · D9 and D11.** Both adapters use the same local Nemotron turn. With isolation enabled, run raw CAM++ admission and the enrolled Scicom CPU stream concurrently under the existing packet lock. The owner check, playback-only stop and 960 ms raw speaker checks keep their original thresholds. Before admission, hold at most 1.28 seconds of each signal plus the filter tail. If a different speaker was rejected, restart the filter on the verified window alone. No decoder sees the rejected prefix. Only the filtered branch supplies recognition, listener prediction and Taglish checks. Smart Turn uses the original local timing signal while the aligned difference stays at least 30 dB below the original speech energy. It switches to filtered timing for the rest of the turn once the difference crosses that threshold. This experimental threshold cannot admit speech or release raw audio to a recognizer. A failed filter fails the turn. Never resend raw speech in its place.
+
+**R67 · P5.3p–q · D9.** For an already rejected onset, only consider a second opinion when the raw match is at least 0.30 over a speech window of at least 640 ms, below the 0.50 retry threshold. Use up to 1.28 seconds of already isolated audio. Require at least twelve active frames, CAM++ at 0.50 or above and an improvement of at least 0.08. These are experimental settings. Only the latest 960 ms of that filtered window can enter the decoder. Keep filtered endpoint timing through the end of the recovered turn. This route is unavailable on playback, final packets, short stops, mid-turn speaker changes and remote recognition. A normal raw match still follows R66. Speaker verification cannot authorize actions.
+
+**R68 · P5.3r · D11.** After verified local speech without text, Scicom sessions schedule the next 480 ms in six pieces of 40, 80, 80, 80, 80 and 120 ms. Stop probing on text or quiet and rejoin the 160 ms clock. Already queued audio skips subdivisions. The existing scored pause deadline takes precedence. The initial verification clock, manual streams, model weights and the maximum number of early feeds stay unchanged.
 
 The filter owns one turn's recurrent state and shares only the model sessions. It bridges arbitrary PCM boundaries to 160-sample hops with a fixed 319-sample delay including the analysis window. A final flush drains the tail. No extra audio connection, inference provider or LLM is involved. Desktop can end over continuing room speech only on a fresh, verified, complete isolated pause with at least 14 observed quiet frames and the semantic deadline satisfied. Ordinary silence retains the existing fast path. Realtime uses the shared deadline on observed frames.
 
@@ -615,21 +635,80 @@ Serialize device actions across chats and workers. Do not transfer a desktop gra
 
 **Upstream plan.** Prefer supported local controls and keep audio off MCP. Evaluate the installed engine before changing the fork. If a future native Live picker is required, keep the provider adapter separate from plugin policy. Test the candidate and last known working versions before promotion. On incompatibility, preserve voice and disable only the unavailable integration.
 
-### R30 · Launch, attach and quit
+### R30 · Launch and quit
 
-**Agreed.** When Freefall is selected, use its own first-run experience. Attach if Freefall is already running. Otherwise launch it locally on click. Show what it could see before the user grants access. Turning computer use off revokes access immediately and quits Freefall only if Hermes launched it. Live voice continues unchanged.
+R74 supersedes the original plan to attach to a running app. Close standalone Freefall before linking. Hermes checks the installed release and starts its own managed client. It leaves independently launched copies alone.
 
-**First launch.** Open [Freefall’s native onboarding](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallCore/Onboarding.swift#L3-L35). Its optional [first look](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/README.md#L105) simulates scrolling without capturing a screen. Let Freefall handle agent selection, data recipients, macOS permissions, voice settings and optional practice. A real-screen practice run comes after consent and must make no clicks. Preserve completed setup on later launches. Leave Hermes Live voice in charge of conversation. Do not start a second speaker or enable another microphone automatically.
+Review the displays and the Qwen recipient before choosing Start. The managed client keeps Freefall’s screen disclosure and macOS permissions. The Live switch follows Talk to Hermes. Only Hermes captures and plays voice.
 
-**Source check.** At `07f9462`, the [Mac client](https://github.com/walidboulanouar/freefall/blob/07f946267b24154658c5506bef07ae13e83a074e/app/Sources/FreefallClient/ClientSession.swift#L572-L595) starts capture when a session is created with capture enabled. Verify a launch path that keeps capture and app state private through preview. If the installed version cannot do this, present the scope and obtain consent before creating a session. If an independent Freefall session is already sharing, disclose that existing state. Turning off the connector must stop Hermes access without claiming an independent process stopped sharing.
-
-**Proposed.** Record ownership of the specific process. If it restarts externally, treat it as independently owned. On denial, stop or disconnect, invalidate requests and release held input. Quit only an owned instance. Explain any failure to stop it. A process running in the background grants no access.
+Disconnecting closes the owned client and revokes the link. The call and any background work continue. An incompatible update leaves voice usable while Freefall waits for a compatible patch.
 
 ### R31 · Whole-desktop consent
 
 **Agreed.** Ask explicitly for the whole desktop. File, microphone and provider permissions remain independent. Screen consent alone cannot authorize a click, a file read or sending a screenshot to a model.
 
 **Proposed.** Use an OS-controlled preview where available, or show the display names and bounds locally before granting access. No frame goes to Freefall, Hermes or a provider during preview. If Freefall would start capturing on launch, obtain consent before starting that capture path. Keep the profile-wide scope visible while active and recheck when a display is added. Keep actions disabled until the allowlist, approvals and emergency stop pass A5.
+
+### R70 · D9 · Interrupting a spoken answer
+
+Desktop requests an interim gain event during enrolled local Nemotron playback. The helper can signal as soon as the existing raw speaker check passes, before waiting for separation and decoding. The event is scoped to the same packet, player and revision. It cannot complete the request, advance the conversation or affect a job. Older clients still receive a single packet reply.
+
+During overlap, a failed raw retry with at least 640 ms of evidence and similarity of at least 0.30 can use the R67 isolated check for **volume only**. This keeps the playback exclusion on R67 admission. A passing isolated match may lower playback to 6% once. Raw admission remains mandatory for ASR. The four-second unverified limit still applies. A partial acknowledgment keeps the gain down while the sentence develops. A final acknowledgment restores the current reply. A verified follow-up interrupts it. Short Stop and explicit task cancellation retain separate gates.
+
+### R69 · Freefall companion
+
+**Implemented on the Mac.** The monitor beside Talk to Hermes opens a separate authenticated channel. A link belongs to the local default profile. Switching local chats transfers control and invalidates pending previews. Switching profiles or selecting a remote project closes the link. Starting a voice call never starts Freefall.
+
+**Scope.** The local dialog names the displays and the Qwen recipient before opening the client or requesting voice. Freefall retains its own screen disclosure and macOS permissions. Scroll previews require an additional opt-in. The initial dialog takes no screenshot.
+
+**Ownership.** A private pipe links the panel to one managed copy. The original Freefall must be closed first. A display change or app exit breaks the link. A lost link leaves speech and Hermes work running.
+
+### D12 · Hermes and stock Freefall
+
+**Implemented for P7.2–P7.4.** Hermes owns one composer, the microphone and playback. Both side questions and task results stay in the initiating Hermes chat. The optional Mac panel only mirrors voice while minimized or reviews one device action. [Try the two controls](REALTIME_PROVIDER.md#mac-desktop-companion).
+
+```mermaid
+flowchart LR
+    Talk["Talk to Hermes"] --> Voice["Full Duplex"]
+    Chat["Selected Hermes chat"] -->|R73 · public progress and results| Voice
+    Voice -->|Committed request or steering| Chat
+    Chat <--> Jobs["Native tasks and subagents"]
+    Toggle["Freefall toggle"] --> Link["Local companion"]
+    Link -->|R74 · consent| Voice
+    Link -->|Check local release| Build["Managed client builder"]
+    Build --> Stock["Freefall for Hermes"]
+    Stock <-->|Live state and requests| Link
+    Link <-->|User task title and status| Stock
+    Chat -->|R75 · scoped public context| Link
+    Link -->|Session memory and committed desktop requests| Stock
+    Stock -->|App names within disclosure scope| Voice
+    Stock -->|Own child and session proof| Engine["Stock Freefall engine"]
+    Engine -->|Planner| Qwen["Hermes Hub · Qwen 4"]
+    Chat -->|R71 · ask about task| Link
+    Link -->|Opt-in help when input is needed| Side["Hermes side question without tools"]
+    Side -->|Advice in the original chat| Chat
+    Voice -->|Minimized caption| Link
+    Link -->|Interrupt or end matching call| Voice
+    Voice -->|Verified scroll request| Check["R72 · local one-step review"]
+    Chat -->|Request one scroll| Check
+    Check -->|Approved, target rechecked| MCP["Stock MCP"]
+    MCP --> Engine
+    MCP -->|Receipt and movement| Check
+```
+
+**R71 · Use the native chat.** The user can ask about Freefall by typing or speaking. The local tool reads only the most recent user task title and status. The title is untrusted text. It is capped at 500 characters. The connector checks the originating chat, the linked app's child process and its control socket. It excludes planner entries, notes, audio and screen pixels. An explicit spoken import can still append an editable draft. No extra composer button is needed.
+
+**R72 · One reviewed scroll.** Previews start off. A chat tool or final, enrolled speech can request one direction. The local review expires after 30 seconds. A unique approval is bound to that request, display layout and foreground window. Recheck a newer frame, the target and Freefall mode before dispatch. Verify the exact receipt and movement in the requested direction. Reject duplicate requests, stale frames, pending work and target changes. Disarm on uncertain outcomes. There is no atomic lock across apps. The separate P6 physical input gate remains open.
+
+**R73 · Join a running turn.** The native call control stays available during a turn and while a draft is present. Its hangup action ends voice alone. The plugin reuses the same progress snapshot as the built-in Live engine. It can read a public interim sentence, current checklist item, plain description of a tool or progress through a checklist. A tool row does not hide the last public update. Raw tool counts alone stay quiet. It does not read tool arguments, raw results or hidden reasoning. It never sends a status prompt. If the parent has already released the turn, a running child in the existing roster can supply the opening check-in. A repeated parent acknowledgment is suppressed only once the corresponding line is playing or has already played. After joining, changed status waits for a quiet interval. Pending decisions and final replies take precedence, including results that arrive during startup. The existing talker handles longer result summaries. The minimized view sends control events against the visible caption and current voice only.
+
+**Optional suggestions.** A transition from active or queued work to a request for input can trigger one tool-free Hermes side question in the same chat. This requires opt-in. An initial snapshot, reconnect or another project's task cannot trigger it. Hermes never grants the decision. Closing the link revokes pending reviews.
+
+**R74 · Managed Live client.** After consent the monitor starts the configured Talk session immediately, or reuses the existing one. The managed Live switch receives real call state even when the caption mirror is hidden. Its only outgoing voice requests are on and off. Hermes keeps capture and playback, including when minimized. The UI waits for the owned engine to answer the authenticated task query before indicating that the engine is ready. An update failure leaves voice running. See [version matching and deployment](REALTIME_PROVIDER.md#managed-freefall-client).
+
+**R75 · Session context and computer use.** With memory on, the managed client supplies frontmost, visible and running application names after Freefall accepts the disclosure. Private app mode supplies only the shared app. The panel carries no window titles, frame contents or audio in that snapshot. Up to five app tokens join Nemotron's existing twelve-term budget. The current local chat supplies a short project label, at most two recent public messages and a bounded public status. Use Freefall’s existing session memory channel. Clear the old session context on a focus transfer and reject late reads, receipts and model decisions.
+
+The same conversation model can answer directly, route a project task to Hermes, or return a Freefall destination. Only enrolled, committed speech is forwarded for a desktop request. Freefall receives the original words separately from the untrusted session context. Its own request path checks readiness and uses the current mode and approvals. A destination contains no generated command arguments. Explicit scroll reviews keep their own flow. A short reply can follow a question heard to the end within 30 seconds. It cannot authorize a pending tool.
 
 ## Research
 
@@ -738,7 +817,7 @@ The [full-duplex research index](https://github.com/Ruiqi-Yan/Awesome-Full-Duple
 | [P4](https://github.com/justinruaya123/hermes-full-duplex/issues/5) | Keep voice replies, corrections and native chat in sync | Test a correction that lands and one that arrives late. Check the parent’s actual result, a quiet progress update, an interrupted reply, one saved exchange and a decision across a chat switch. |
 | [P5](https://github.com/justinruaya123/hermes-full-duplex/issues/6) | Measure and improve one talker’s routing and response time | Compare matched English and Taglish turns with cold and warm starts, idle and busy chats. Require preserved correct cases, no failed or unsafe routes and lower p95 to useful playback before changing defaults. |
 | [P6](https://github.com/justinruaya123/hermes-full-duplex/issues/7) | Qualify Hermes Computer Use independently | Test refusal, duplicate suppression, target changes and emergency stop in a disposable app with Freefall absent. No device action before approval tests pass. |
-| [P7](https://github.com/justinruaya123/hermes-full-duplex/issues/8) | Connect stock Freefall and mirror voice controls | Test attach versus owned launch, consent, disable, disconnect, minimize and restore on two upstream revisions. No fork requirement, duplicate action, second speaker or model switch. |
+| [P7](https://github.com/justinruaya123/hermes-full-duplex/issues/8) | Connect the Freefall engine and mirror voice controls | Test refusal to attach, owned launch, consent, disable, disconnect, minimize and restore on two upstream revisions. No fork requirement, duplicate action, second speaker or model switch. |
 
 ## Acceptance
 
@@ -752,7 +831,7 @@ The sequence below is provisional. Each step needs a failing behavioral test bef
 | A2 · Duplex | Test English and Taglish, hesitation, “mm-hmm,” corrections, delayed recognition, echo and unrelated speech | No action on partial or uncertain input. One voice. No stale playback. Mute works offline. Test enrollment and local rejection on idle wake. |
 | A3 · Concurrent work | Block one job, complete a second voice turn, interrupt it, revise the job and disconnect | One accepted job, no duplicate dispatch. Only current results can be offered. Verify reconnect and explicit cancellation separately. Test silent text completion, correction and an unknown playback position. |
 | A4 · Independence | Exercise all four combinations of the two controls, then disconnect Freefall and mute the microphone independently. | Check local-only idle wake, chat changes, profile isolation and independent device shutdown. No job cancellation on voice off. Typed input still works. |
-| A5 · Device | Test absent Freefall, launch vs attach, refusal, changed display, stale window, double dispatch and emergency stop | Zero frames before consent. Quit only a plugin-launched instance. Zero unintended actions. Native practice posts no input. In a separate test, the approved fixture action occurs once and held input is released. |
+| A5 · Device | Test absent Freefall, occupied app, owned launch, refusal, changed display, stale window, double dispatch and emergency stop | Zero frames before consent. Quit only a plugin-launched instance. Zero unintended actions. Native practice posts no input. In a separate test, the approved fixture action occurs once and held input is released. |
 | A6 · Measurement | Compare the same utterances on the same hardware with identical selected models, idle and with a busy worker | Report failures and denominators. Separate simulated events, provider smoke, digital replay, acoustic double-talk and hardware qualification. |
 | A7 · Steering | Hold a worker open, send routine progress and one important finding, then accept or decline an improvement. Race a correction against completion. | The talker knows the finding before completion. One decision, no chatter, no duplicate work. Detect a missed steer. |
 | A8 · Minimize | Minimize and restore mid-phrase, press stop from the mirror, disconnect and inject a delayed control. | One audio stream. No repeated words or unintended microphone activation. Stale controls have no effect. |

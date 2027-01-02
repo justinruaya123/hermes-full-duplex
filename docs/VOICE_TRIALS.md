@@ -1,4 +1,69 @@
-# Voice and background trials · 0.2.0
+# Voice and background trials
+
+## R75 · Freefall context and short replies
+
+1. Choose a local chat with a clear project, start the monitor and read the scope. Use **Dry-run** in Freefall and leave its memory on. Open a browser, return to Hermes and ask “Which browser do I have open?” Then bring a different app forward and ask what is in front.
+2. Say “Switch to Brave Browser.” Compare the saved wording with “Keep it brief.” Use a short “Yes” only after a spoken clarification. A native tool approval still needs its own control.
+3. Change local chats. The previous snapshot should disappear. Check that Private mode limits the app list to the shared app. Turn Freefall memory off and check that app-name hints disappear.
+
+### Isolated Mac evidence
+
+The local Nemotron worker decoded the same generated audio in 160 ms packets with and without the workspace vocabulary and phrase correction. Three macOS voices (Samantha, Daniel and Karen) each spoke five utterances. Ignoring case and punctuation, exact matches went from 13/15 to 14/15. “Switch to braid browser” was corrected with the full two-word application name in scope. One “Keep it brief” still became “Keep it brave” both ways. Stand-alone near matches are intentionally left alone. This was a small decoder replay without speaker verification, live microphone capture or click execution.
+
+The managed client fixture exercised the app snapshot and memory controls. Routing tests used a simulated destination and checked that voice replies could not satisfy tool approvals. A separate synthetic Qwen request sent “Open brief” to the Freefall destination once. Further connection attempts timed out. A complete spoken computer-use trial remains open.
+
+## R74 · Talk to Hermes with Freefall 0.6.0
+
+1. Quit standalone Freefall. In a local default-profile chat with Full Duplex selected, click the monitor beside **Talk to Hermes**. Choose **Cancel** first. With voice initially off, neither app should start a call.
+2. Click the monitor again. Review the displays and choose **Start**. Talk starts immediately. Review the managed client's screen-sharing disclosure before allowing Qwen 4 to receive screen content. Check for **Ready** and **Live · Talk to Hermes · Qwen 4**.
+3. Toggle Live off in the managed client. Talk should hang up. Toggle Live on to restart the call. Click the monitor in Hermes again. The managed client should close and the call should continue. End the call in Hermes.
+4. Repeat with an active call and an existing turn. Linking must reuse the call, preserve the turn and leave the microphone under Hermes control.
+
+### Isolated Mac evidence
+
+- The production builder compiled and signed a separate client against the installed [0.6.0 release](https://github.com/walidboulanouar/freefall/releases/tag/v0.6.0). One cached lookup including signature verification took 997 ms. This excludes call startup, engine connection and inference.
+- A disposable client connected to an owned 0.6.0 brain in dry-run mode. It reported the Qwen 4 planner, local safety checks and disabled Freefall speech recognition. The native panel test relayed Live on, off and on using simulated Hermes call state. The managed engine exited on disconnect.
+- A separate Qwen vision request identified the color in a generated blue image in 1.263 s (one sample). No personal screen, microphone or device action was used. First-run permissions and acoustic behavior still need a human trial.
+- Run `python -m experiments.freefall_managed` from the checkout with the Hermes helper Python, Command Line Tools, an installed release and the configured provider. It downloads matching sources, compiles the [test entry point](../tests/FreefallManagedTests.swift) in a temporary bundle and verifies the session and Live controls. This can take several minutes.
+
+## 0.3.0 · Join a turn and link Freefall
+
+The following results predate R74. Use the steps above for the current monitor and Live switch.
+
+Mac, Hermes Desktop `c9943081db` with the [provider patch](../integrations/hermes-desktop-c9943081db.patch). The packaged app used disposable profiles, its real local chat backend, a silent input stream, local Kokoro Heart synthesis and muted playback. Native controls were exercised in the actual renderer. No personal chat history, microphone recording, screen capture or physical scroll was required.
+
+### Reproduce in Hermes
+
+1. Select **Full Duplex** in **Settings → Voice → Conversation → Call Type**. In a new local chat, type “Use one background subagent to compare three rail itineraries. Show me the best option and why. Use no files or external tools.”
+2. While the square is visible, click **Talk to Hermes**. Leave Freefall off. Expect a short check-in. Ask “How’s it going?” The existing turn and its clickable subagent should stay in the thread. Check that the progress line reflects this job.
+3. During the spoken answer, say “Stop.” Speech should stop. To end voice, click the red phone. The square belongs to the chat turn. The queued draft, steering controls and background work should remain available.
+4. Try a second run. Join after the parent responds while the child is still active. Wait for the final answer. No extra prompt should appear on your behalf.
+5. Once linked using R74, ask “What’s my latest Freefall task?” Minimize Hermes while it speaks. Check the caption panel and **Interrupt**, restore Hermes, then unlink. Disconnecting the companion should leave the call up. [Scope, suggestions and scroll reviews](REALTIME_PROVIDER.md#bring-a-freefall-task-into-hermes) have separate controls.
+
+### Packaged acceptance evidence
+
+| Scenario | Observed |
+| --- | --- |
+| Fresh chat, unsent draft, busy turn and restored idle chat | Exactly one Talk control and one adjacent monitor. Entering a call replaces Talk with a hangup control. The square remains available while the turn runs. |
+| Join during a held answer | One capture, one check-in and one final playback. A completion during microphone startup won the race and played once on its own. |
+| Public commentary between tool calls | “I checked the routes” followed by “I checked the times.” No replay during the unchanged interval. The private reasoning fixture stayed out of synthesis. Ending voice before the result left the turn running. |
+| Join during native delegation | The parent reported “I’m checking both routes.” Its repeated check-in was suppressed. The second playback was the delegated answer, “Blue is faster by 9 minutes.” |
+| Join after the parent released the turn | The existing child roster produced one background check-in. The same calculation returned once. Neither the raw child goal nor a previous reply was read aloud. |
+| Freefall launched or attached, both engines | A native task request received only title and status. One declined scroll sent zero commands. One accepted review sent a single scroll whose direction was verified against the synthetic viewport. Unlink requested a quit only for the owned process. |
+| Optional help when a task needs input | An active task changed to `needs_input`. A single native side question returned “Check the arrival time first.” once. A second run deliberately requested `freefall_task` from the side question. Hermes denied it before dispatch, no action reached Freefall and only the final suggestion played. |
+| Minimize, restore and disconnect | The panel followed Speaking and Listening while minimized and hid on restore. Terminating the linked fixture mid-turn left the call active through final playback on each engine. |
+
+**Evidence boundary.** The two delegation runs used the native `delegate_task` lifecycle with a scripted parent and an isolated provider adapter. The child request used GPT-6.2 Sol for one fixed, tool-free arithmetic question. The parent relayed its actual answer. The other chat scenarios used a scripted provider. Audio counts are completed playback events, excluding synthesized warmup clips. These runs check routing, delivery and lifecycle. They do not measure acoustic interruption, recognition accuracy, unrestricted model routing or end-to-end latency.
+
+The Freefall checks covered the installed 0.4.0 engine and upstream 0.6.0 source at `fa158a3` in the bundled Python runtime. The control socket, MCP protocol and engine ran locally. A disposable Mac application stood in for the GUI, with synthetic images, consent decisions and targets. The production companion has no automatic approval path. Keep the signed app onboarding, real user permissions, focus and physical movement checks open until observed on the target versions.
+
+### Regression checks
+
+Run the Python and JavaScript suites from the [README](../README.md#verification) and the [companion checks](REALTIME_PROVIDER.md#install-and-verify). For the composer integration, copy [hermes-controls.test.tsx](../integrations/hermes-controls.test.tsx) next to `portal/` in the patched Desktop composer directory under a `.test.tsx` name. Point `REAL_PLUGIN` at the absolute path of this checkout’s `desktop/plugin.js` and run that test with Desktop’s Vitest installation. The combined patch also contains host coverage.
+
+The local checks passed 394 Python tests, 264 JavaScript tests and 135 focused Desktop tests with zero skipped. The Swift harness also passed. Hermes plugin validation passed with a warning about internal Hermes imports, including the tool-call identity API. Recheck those APIs and the native provider slot when updating Desktop.
+
+## 0.2.0 · Earlier voice and background trials
 
 ## What works
 

@@ -2,7 +2,6 @@
 from contextvars import ContextVar
 import csv
 import json
-import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -79,13 +78,31 @@ def instrument():
         yield
 
 
-def response_rows(events, bounds):
+def standalone_rows(events, bounds, mode):
+    """A direct context_replay run has a clock per clip and no worker receipts."""
+    tagged = []
+    trial = 0
+    for event in events:
+        if event["event"] in ("ready", "done"):
+            continue
+        if event["event"] == "clock":
+            trial += 1
+            tagged.append(dict(mode=mode, trial=trial, event="trial", label=event["label"], job=None))
+        if not trial or "job" in event:
+            raise ValueError("Expected a direct answer replay")
+        tagged.append(dict(event, mode=mode, trial=trial, job=None))
+    if not trial:
+        raise ValueError("Missing clips")
+    return response_rows(tagged, bounds, standalone=True)
+
+
+def response_rows(events, bounds, *, standalone=False):
     jobs = {e['job'] for e in events if e['event'] == 'result' and e['calls'] and e['chars']}
     rows = []
     for (mode, trial), group in groups_for(events):
         head = group[0]
         kinds = [e['event'] for e in group]
-        if (head['job'] not in jobs or head['event'] != 'trial'
+        if ((not standalone and head['job'] not in jobs) or head['event'] != 'trial'
                 or any(kinds.count(k) != 1 for k in ('trial', 'final', 'token', 'finished'))
                 or any(e['job'] != head['job'] or e['event'] in ('error', 'submit', 'rejected')
                        for e in group)):
@@ -104,9 +121,14 @@ def response_rows(events, bounds):
                 return row['wall_ms'] - marks['clock']['value']
             return row['ms']
 
-        bucket = 'loaded' if covered(e['worker'] for e in group) else 'transition'
+        if standalone:
+            bucket = 'first' if trial == 1 else 'warm'
+        elif trial == 1:
+            bucket = 'warmup'
+        else:
+            bucket = 'loaded' if covered(e['worker'] for e in group) else 'transition'
         row = dict(mode=mode, trial=trial, clip=label, job=head['job'],
-                   bucket='warmup' if trial == 1 else bucket, caption_ms=stamp('partial')-start,
+                   bucket=bucket, caption_ms=stamp('partial')-start,
                    commit_ms=stamp('final')-end, token_ms=stamp('token')-end,
                    answer_ms=stamp('audio')-end, finished_ms=stamp('finished')-end,
                    attempts=kinds.count('draft_attempt'), notice=int('notice' in marks), transcript=marks['final']['value'],
@@ -137,18 +159,33 @@ def match_trials(rows):
 
 
 if __name__ == '__main__':
-    source, folder, target = map(Path, sys.argv[1:])
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", type=Path)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("target", type=Path)
+    parser.add_argument("--standalone", choices=("native", "realtime"))
+    args = parser.parse_args()
+    source, folder, target = args.source, args.folder, args.target
     events = list(map(json.loads, source.read_text().splitlines()))
-    clips = {e['label'] for e in events if e['event'] == 'trial'}
-    rows = response_rows(events, {c: speech_bounds((folder / (c+'.pcm')).read_bytes()) for c in clips})
-    match_trials(rows)
-    for mode in ('native', 'realtime'):
-        loaded = [r for r in rows if r['mode'] == mode and r['matched']]
-        if loaded:
-            print(mode, len(loaded), 'requests', sum(r['requests'] for r in loaded),
-                  'discarded', sum(r['discarded'] for r in loaded))
-            for key in ('caption_ms', 'commit_ms', 'token_ms', 'validated_ms', 'synthesis_ms', 'rendered_ms', 'answer_ms'):
-                print(key, tails(r[key] for r in loaded))
+    clips = {e['label'] for e in events if e['event'] == ('clock' if args.standalone else 'trial')}
+    bounds = {c: speech_bounds((folder / (c+'.pcm')).read_bytes()) for c in clips}
+    if args.standalone:
+        rows = standalone_rows(events, bounds, args.standalone)
+        from statistics import median
+        print(args.standalone, 'first answer ms', rows[0]['answer_ms'])
+        if len(rows) > 1:
+            print('warm', len(rows)-1, 'median answer ms', median(r['answer_ms'] for r in rows[1:]))
+    else:
+        rows = response_rows(events, bounds)
+        match_trials(rows)
+        for mode in ('native', 'realtime'):
+            loaded = [r for r in rows if r['mode'] == mode and r['matched']]
+            if loaded:
+                print(mode, len(loaded), 'requests', sum(r['requests'] for r in loaded),
+                      'discarded', sum(r['discarded'] for r in loaded))
+                for key in ('caption_ms', 'commit_ms', 'token_ms', 'validated_ms', 'synthesis_ms', 'rendered_ms', 'answer_ms'):
+                    print(key, tails(r[key] for r in loaded))
     with target.open('w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator='\n')
         writer.writeheader()

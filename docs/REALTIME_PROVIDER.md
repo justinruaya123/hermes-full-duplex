@@ -110,7 +110,64 @@ To opt in, install [Streaming Turn](PREDICTIVE_BACKCHANNELS.md) and set `DUPLEX_
 
 [HermesVoice](../integrations/freefall_voice.py) adapts Freefall's [OpenAI backend](https://github.com/walidboulanouar/freefall/blob/fa158a33c32015ba89e0bc81e23e38678ca09824/src/freefall/live/openai.py) in a separate voice-only client. Instantiate it with the local token, call `await backend.connect("", [])`, feed `send_audio`, consume `events()` concurrently and always `await backend.close()`. The existing Freefall event parser handles playback matching, transcripts and cancellations.
 
-The unmodified Freefall app cannot select this provider. Its [Swift picker](https://github.com/walidboulanouar/freefall/blob/fa158a33c32015ba89e0bc81e23e38678ca09824/app/Sources/FreefallCore/Protocol.swift#L158-L169) normalizes unknown providers to a default. Its [Python factory](https://github.com/walidboulanouar/freefall/blob/fa158a33c32015ba89e0bc81e23e38678ca09824/src/freefall/live/__init__.py) has a fixed registry and [LiveAgent](https://github.com/walidboulanouar/freefall/blob/fa158a33c32015ba89e0bc81e23e38678ca09824/src/freefall/live/agent.py) supplies system instructions and device tools. Do not enter a made-up vendor in the picker or repoint the app's OpenAI base URL. P7 needs explicit vendor registration, destination disclosure and a voice-only mode before it can own a call.
+The unmodified Freefall app cannot select this provider. Its [Swift picker](https://github.com/walidboulanouar/freefall/blob/fa158a33c32015ba89e0bc81e23e38678ca09824/app/Sources/FreefallCore/Protocol.swift#L158-L169) normalizes unknown providers to a default. Its [Python factory](https://github.com/walidboulanouar/freefall/blob/fa158a33c32015ba89e0bc81e23e38678ca09824/src/freefall/live/__init__.py) has a fixed registry and [LiveAgent](https://github.com/walidboulanouar/freefall/blob/fa158a33c32015ba89e0bc81e23e38678ca09824/src/freefall/live/agent.py) supplies system instructions and device tools. Do not enter a made-up vendor in the picker or repoint the app's OpenAI base URL. The Desktop bridge leaves the stock picker alone. Hermes owns the call.
+
+### Mac Desktop companion
+
+In **Settings → Plugins**, enable the Full Duplex Desktop plugin and the backend for your local profile. In **Settings → Voice → Conversation → Call Type**, select **Full Duplex**. Choose your microphone, output, talker and speech models there. On the integrated build, the composer has two adjacent controls.
+
+| Control | What happens |
+| --- | --- |
+| **Talk to Hermes** | Join a new or running chat. When voice is active, the same button becomes **End voice conversation**. The square beside it still stops the running chat turn. Drafts, Send, Queue and Steer keep working. |
+| **Freefall** (monitor) | Start Talk and link the managed client. An active call continues. Click the monitor again to close the managed client. The Live switch in Freefall can end or restart the Hermes call independently. |
+
+While a turn runs, voice reads its current public progress from the same Desktop state used by GPT-Live. After the initial check-in, a changed progress sentence waits for at least 12 seconds of quiet and at least 20 seconds since the preceding routine update. Raw tool counts alone stay quiet. A result or a request for your input can take the next opening. Joining does not submit a prompt, restart the turn or replay earlier chat messages. **Stop** silences speech. **Stop task** requests cancellation of the active turn in this chat. Hanging up closes the microphone.
+
+#### Bring a Freefall task into Hermes
+
+1. Close the standalone Freefall app. In a local default-profile chat, click the monitor and review the display scope. Choose **Start**. Accept the managed client's own disclosure only if you want Qwen 4 through Hermes Hub to receive the specified screen and app content. The Live switch follows the Hermes microphone. An active call can continue while the engine connects.
+2. Type or say “What’s my latest Freefall task, and what should I do next?” Hermes can read its user-created title and status. The selected Hermes provider can receive those fields. The connector excludes task notes, planner entries and screenshots. Saying “Import my Freefall task” instead appends an editable draft.
+3. To get help when a linked task stalls, check **Suggest a next step when a task needs input** at connection time. A new transition to that state asks a tool-free side question in the originating chat. The suggestion cannot approve the request or act on the screen. Hermes can include tool definitions in its cached conversation prefix. Its side-question handler rejects tool calls before execution.
+4. To test one scroll in a disposable target, enable **Allow local previews for individual scrolls** at connection time. Ask “Scroll down” with Voice ID on, or ask Hermes in chat to scroll down in Freefall. Review the marked point and current mode. **Cancel** sends nothing. **Allow once** applies to this one scroll, for up to 30 seconds. Dry-run mode reports a simulation. The connector never changes mode. If movement is uncertain, inspect the target before reconnecting. No automatic retry occurs.
+5. Minimize Hermes during a call to show the small Mac caption panel. **Interrupt** silences the current speech. The phone ends voice. Restore Hermes to hide the mirror. Switching local chats clears the earlier caption and pending review. Say “Stop computer use” to revoke scroll previews or use the monitor to disconnect.
+
+**Scope and recovery.** Both optional checkboxes start off. A changed display, terminated app or unavailable helper can require reconnecting. Desktop access stays with the local default profile. Selected remote projects can still use local voice. The monitor is hidden there. If the helper disconnects, use the monitor to retry. If the app updates, verify the provider integration and the MCP checks below.
+
+#### Voice and desktop context
+
+With Freefall memory enabled, a new link seeds the planner from the selected local chat, current work and application names. The connection dialog describes this sharing. The managed client checks app changes every two seconds. Private mode shares only its selected application. The helper uses public messages, skips tool rows and filters likely credentials. The session text budget is 720 characters. Freefall bounds its combined memory to 2,000 characters. This channel does not capture screen pixels. Freefall's own capture remains subject to its mode and permissions.
+
+The talker uses that context to choose between a direct answer, Freefall computer use and a Hermes task. A desktop request uses the selected Freefall mode. Use **Dry-run** when testing. Only final words go into the request. A bare confirmation is bound to an audible question, never an approval prompt. The link is scoped to the current chat. Turning memory off removes contextual routing and app hints. Voice and explicit scroll review remain available.
+
+#### Managed Freefall client
+
+Install the upstream Mac release under `/Applications/Freefall.app`. Update that original as usual and quit it before linking. The monitor checks the installed version, app executable, patch code and Hermes Python path. On a change it downloads the matching public release tag from `walidboulanouar/freefall`, extracts Swift sources for three targets and builds them using the local Command Line Tools. The first build may take several minutes. A warm start needs no source download. An unsupported source layout, failed build or signature check leaves the stock app alone. If preparation fails, voice keeps working. Check the network and Command Line Tools before retrying.
+
+The managed bundle lives in `~/.hermes/voice/freefall/Freefall for Hermes.app`. Its distinct identifier and local ad hoc signature may require its own screen or Accessibility permissions after a rebuild. It uses the matching upstream bundled Python engine and local safety checker. The private launcher reads the existing Hermes `hub-eeei` route for `Qwen/Qwen4-35B-A3B` with the configured HTTPS endpoint and `HERMES_HUB_INFERENCE_KEY`. Credentials go only to the planner subprocess. Keep the stock app's provider and automatic brain preference as you like. The managed copy starts its own loopback engine, so the old external launcher is unnecessary. The voice model and speech providers stay under **Hermes → Settings → Voice**.
+
+#### Accessibility for Freefall for Hermes
+
+Start Freefall from the Hermes monitor button. In the window that opens, choose **Settings → Privacy → Permissions** and click **Open** beside **Accessibility** once, even if System Settings already shows an enabled Freefall entry. The managed app skips stock onboarding. In Freefall 0.6.0 this in-app request allows it to check its own macOS grant.
+
+If you want to allow control, enable the managed copy in **System Settings → Privacy & Security → Accessibility**. To select it explicitly, use **+**, press **⌘⇧G** and enter `~/.hermes/voice/freefall/Freefall for Hermes.app`. Leave the stock Freefall and Hermes entries alone. Reconnect from the monitor button to refresh the check. The connection dialog uses the last managed readiness report for guidance only. It can still show the previous failure until the next check.
+
+#### Install and verify
+
+Build the companion from the same checkout as the Desktop plugin. Install the Python package, manifest, dashboard modules and Desktop half together. Load the [matching Desktop provider patch](../integrations/hermes-desktop-c9943081db.patch) in the same Hermes revision. Restart the local voice helper between calls and reopen Desktop to load the new controls. Keep the existing profile and model choices. The checks expect the stock app at `/Applications/Freefall.app`.
+
+On this Hermes revision the Desktop backend gets its default toolsets from the CLI configuration. The plugin registers `freefall_task` and `freefall_scroll` for that backend. A request still needs an authenticated local link, the focused session and a Hermes tool call ID. Neither tool can grant access. If the toolset is explicitly disabled, keep that choice or enable it in Hermes before testing. Reopen the local chat backend after changing tool registration. Recheck discovery after Desktop updates because the tool call ID API is internal.
+
+```sh
+mkdir -p "$HOME/.hermes/voice"
+swiftc -swift-version 5 integrations/FreefallPanel.swift -o "$HOME/.hermes/voice/freefall-panel"
+"$HERMES_PYTHON" -c 'from dashboard.freefall_patch import ensure; print(ensure())'  # optional prebuild
+"$HERMES_PYTHON" dashboard/freefall_panel.py
+"$HERMES_PYTHON" -m experiments.freefall_bridge
+"$HERMES_PYTHON" -m experiments.freefall_scroll
+tests/run_freefall_panel.sh
+```
+
+The first Python check requires an explicit simulated scroll receipt. The second reads the newest user task in a temporary profile and rejects an unrelated parent process. The third uses a stock Freefall server with a synthetic viewport and tests rejection, a single verified displacement and duplicate suppression. The Swift test draws only in memory. These checks do not grant screen access or send real device input. The companion uses the stock app's local control socket and one private MCP subprocess. It never registers a provider in the stock picker.
 
 ### Companion with Hermes
 
@@ -135,7 +192,7 @@ Supply an async `save_public_result(child_id, text)` for the current project. Th
 
 The bundled callback starts an isolated tool-free Hermes child for each accepted request. It has no Desktop transcript or access to an existing Desktop job. A host that owns a job can supply its own async `ask(text)` callback and steer that handle, as in the [paired benchmark](../experiments/realtime_bench.py). For a project switch, close the old client before creating a new one.
 
-**Device actions are off by default.** A qualified host may use `async with stock_scroll_actions(target, approve, executable=path) as actions` around the client and pass `actions=actions`. Supply the installed stock Freefall executable. This starts its MCP server over stdio in its own environment. The synchronous `target()` must return a fresh, consented `Target` or `None`. The async `approve(target, line)` must show the exact proposed operation and return a boolean. A separate host must supply this UI. Only a literal spoken scroll up or down can produce one center-of-frame scroll. No action is inferred from a worker's output. The approval expires in 30 seconds. The host rechecks the target immediately before sending. Freefall enforces its own mode and safety checks. There is no atomic target lock across processes. Keep this disabled outside a disposable target until P6 passes.
+**Device actions are off by default.** A qualified host may use `async with stock_scroll_actions(target, approve, executable=path) as actions` around the client and pass `actions=actions`. Supply the stock Freefall CLI path or let the adapter find the bundled Mac interpreter when no CLI is on PATH. This starts its MCP server over stdio in its own environment. The synchronous `target()` must return a fresh, consented `Target` or `None`. The async `approve(target, line)` must show the exact proposed operation and return a boolean. A separate host must supply this UI. Only a literal spoken scroll up or down can produce one center-of-frame scroll. No action is inferred from a worker's output. The approval expires in 30 seconds. The host rechecks the target immediately before sending. Freefall enforces its own mode and safety checks. There is no atomic target lock across processes. Keep this disabled outside a disposable target until P6 passes.
 
 The adapter never requests the screen, changes Freefall's mode, launches the GUI, installs over it or quits it. A missing or incompatible server must fail closed. On an ambiguous receipt, inspect the target and reconcile before creating a new capability. The stock app's normal update mechanism is independent. Rerun the two-revision tests after updates.
 

@@ -94,12 +94,15 @@ def preview(session):
 
 
 def main():
+    import mlx.core as mx
     import mlx_speech
     import numpy as np
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from bias import BiasedJoint, PrefixBias, compile_bias
 
+    # Bound reusable buffers independently of weights, stream state and PCM.
+    mx.set_cache_limit(96 * 1024**2)
     model = mlx_speech.asr.load(str(Path(sys.argv[1]).resolve(strict=True)))
 
     context = 3

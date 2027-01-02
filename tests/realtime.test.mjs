@@ -468,3 +468,28 @@ test('composer runtime alias during session hydration retains captions but not a
   assert.equal(render('different'),null)
   app.stop()
 })
+
+test('early duck is an interim audio event and cannot consume the transcription',async()=>{
+  const {LiveStream}=Function(source+'\nreturn {LiveStream}')()
+  const wire=new LiveStream()
+  wire.ws={readyState:1,bufferedAmount:0,send(){},close(){}}
+  const updates=[]
+  const response=wire.request('/chunk',{sequence:0,end:false,audio:new Uint8Array(4)},x=>updates.push(x))
+  wire.receive(JSON.stringify({id:1,duck:true}))
+  wire.receive(JSON.stringify({id:1,data:{partial:'Okay, but'}}))
+  wire.receive(JSON.stringify({id:1,duck:true}))
+  assert.deepEqual(await response,{partial:'Okay, but'})
+  assert.deepEqual(updates,[{duck:true}])
+})
+
+test('an active call does not reread voice settings on each level update',()=>{
+  const {app,ctx,voiceProvider}=setup()
+  const provider=voiceProvider(app,ctx)
+  let reads=0
+  ctx.storage.get=(key,value)=>{ reads++;return key.startsWith("talk.") || value }
+  for (const level of [.4,.6,.1]) {
+    app.show({state:'Listening',level})
+    assert.equal(provider.enabled(),true)
+  }
+  assert.equal(reads,0)
+})

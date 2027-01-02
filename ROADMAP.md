@@ -55,6 +55,8 @@
 | P5.3n | Use verified, isolated Smart Turn pauses over continuing room speech. | Challenge with hesitations, background commands, echo and speaker handoffs. |
 | P5.3o | [Matched native and Realtime replay under real Hermes subagents](docs/DUPLEX_BENCH.md#p53l-through-p53o). | Repeat across clean and noisy rooms with held-out speakers. |
 | P5.3p | Acoustic acceptance with built-in mic and speakers. | Require accurate short barge-ins, reliable ownership and stable time to first answer audio before promotion. |
+| P5.3q | [Second CAM++ check on uncertain overlap](docs/ARCHITECTURE.md#d9--listen-during-playback). | Check recovered words and false accepts with personal enrollment and other speakers. |
+| P5.3r | [Realtime first-caption scheduling](docs/ARCHITECTURE.md#d11--full-duplex-as-a-voice-model). | Check repeatability on battery, tail latency and word accuracy before promotion. |
 | Native Desktop | [Talk to Hermes, Voice devices, /new, remote project routing and native streaming rows](integrations/hermes-desktop-c9943081db.patch). | Verify with a second connected device and repeat after Desktop updates. |
 | P7a | Make Freefall a native client after P6 and voice acceptance | The external adapter works on two source revisions. Seek an upstream provider hook and a voice-only launch option. Verify explicit selection, truthful recipients, no vendor fallback, one speaker and no screen or tool access on two revisions. Keep the independent companion path available. |
 
@@ -88,7 +90,7 @@ The P2 Mac demonstration and P3.1 acoustic trials remain release checks. P5.2 do
 | 2 · P3 | Separate holding a thought, listening to the user and recognizing a listener sound while Hermes speaks. Compare the current rule with a learned incoming backchannel detector. | Replay the same interruptions and acknowledgments, then test the enrolled user with taps, echo and a second speaker. Keep corrections responsive. Score cue timing separately on long turns. |
 | 3 · P2 and P4 | Repeat the native chat demo with a real child. Switch projects, steer the same child, reconnect and finish a follow-up. | One correct steering event, one saved answer in the owning chat, one spoken update, no duplicate job and no context crossing projects. |
 | 4 · P5 | Repeat with prediction off and on, idle and busy, across supported language paths. | Only publish p95 after 100 eligible samples per condition. The proposed targets are under 1 s to useful speech and under 250 ms from qualified interruption to silence. Report missed responses separately. |
-| Later · P6 and P7 | Qualify Hermes Computer Use, then attach stock Freefall. | Voice still runs on its own. Each device action has a tested permission boundary. |
+| Later · P6 and P7 | Qualify Hermes Computer Use, then link the managed Freefall client. | Voice still runs on its own. Each device action has a tested permission boundary. |
 
 See the [measurement method](docs/DUPLEX_BENCH.md) and [earlier trials](docs/VOICE_TRIALS.md) for the distinction between local checks and speakerphone acceptance.
 
@@ -138,11 +140,20 @@ Enable the separate computer control with Hermes’ own driver. Check the real t
 
 **Exit check.** Test refusal, duplicate suppression, target changes and emergency stop in a disposable app with Freefall absent. No device action before approval tests pass.
 
-## [P7 · Connect stock Freefall and mirror voice controls](https://github.com/justinruaya123/hermes-full-duplex/issues/8)
+## [P7 · Connect the Freefall engine and mirror voice controls](https://github.com/justinruaya123/hermes-full-duplex/issues/8)
 
-Use stock onboarding and supported local controls. Keep Hermes as the single audio owner. Prefer a companion overlay if Freefall cannot display captions silently.
+**0.3.0 · Integrated Mac build.** [D12 and R71–R73](docs/ARCHITECTURE.md#d12--hermes-and-stock-freefall) describe the two controls. [Setup](docs/REALTIME_PROVIDER.md#mac-desktop-companion) and [trials](docs/VOICE_TRIALS.md#030--join-a-turn-and-link-freefall) cover the local build and the outstanding physical checks.
 
-**Exit check.** Test attach versus owned launch, consent, disable, disconnect, minimize and restore on two upstream revisions. No fork requirement, duplicate action, second speaker or model switch.
+| Phase | What works in the local build | Verification |
+| --- | --- | --- |
+| P7.1 · Link | The monitor opens a managed client using the installed Freefall release and starts or reuses Talk. | Disconnect closes the owned client and keeps voice running. |
+| P7.2 · Ask in chat | Ask about the latest user task with the existing composer or voice. Optional tool-free suggestions return to the chat that requested them. | Correlate early replies by task ID. Ignore a stale answer, resolved question, project mismatch or revoked grant. |
+| P7.3 · Review one scroll | A direct spoken request or the native chat can request one vertical scroll. A local preview requires a separate approval. | A declined preview dispatches nothing. Check focus, a fresh frame and the receipt. Verify movement before reporting success. Never repeat uncertain input. |
+| P7.4 · Join a running turn | The waveform stays available during work. Hear the current public update, changed progress during a pause, decisions and the result. When minimized, the linked companion can show captions and two voice controls. | One microphone and speaker. No second composer, Live button or separate import action. Hanging up leaves the chat running. Losing the link leaves the call running. |
+| R74 · Managed Live client | The Live switch mirrors Talk. The owned Freefall brain uses Qwen 4 through Hermes Hub. Rebuild on the first link after a version change. | Cache hit, failed update, Live state changes, authenticated engine and isolated vision request. |
+| R75 · Contextual computer use | Give the current local chat and app context to the linked session. Let the talker route desktop requests to Freefall. | Verify ambiguous app names, short follow-ups, memory off, Private mode, handoff, stale results and real device permissions. |
+
+**Release check.** Verify the managed Mac client's first-run permission flow and real scroll target with a human present. The original app retains its own update path. Future release compatibility is checked at build time.
 
 ## Evidence
 

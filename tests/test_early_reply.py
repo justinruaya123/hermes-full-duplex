@@ -51,12 +51,88 @@ class DraftTests(unittest.IsolatedAsyncioTestCase):
                     'How many days in May?' if case == 'revision' else 'How many days?')
                 self.assertEqual(await self.draft.answer(question, self.voice, None), {'text': 'New'}, case)
 
+    async def test_only_matched_validation_cancels_wait_cue_before_audio(self):
+        for order in ("validation_first", "claim_first", "changed"):
+            self.draft.begin()
+            rendered, finish, previewed = asyncio.Event(), asyncio.Event(), asyncio.Event()
+            preview = AsyncMock(side_effect=lambda line: previewed.set())
+
+            async def slow(text):
+                rendered.set()
+                await finish.wait()
+                return "wav"
+
+            def talk(question, prepare, resolve):
+                prepare("Seven days.")
+                return {"text": "Seven days."}
+
+            with patch.object(api, "talk", talk), patch.object(self.voice, "render", slow):
+                self.offer()
+                if order != "claim_first":
+                    await asyncio.wait_for(rendered.wait(), 2)
+                    async with asyncio.timeout(2):
+                        while self.draft.lead is None:
+                            await asyncio.sleep(0)
+                    preview.assert_not_awaited()
+                if order == "changed":
+                    self.draft.commit("How many nights?")
+                    finish.set()
+                    await self.draft.task
+                    self.assertIsNone(self.draft.lead)
+                    preview.assert_not_awaited()
+                    continue
+                self.draft.commit("How many days?")
+                answer = asyncio.create_task(self.draft.answer(self.question(), self.voice, None, preview))
+                try:
+                    await asyncio.wait_for(previewed.wait(), 2)
+                    preview.assert_awaited_once_with("Seven days.")
+                    self.assertFalse(answer.done())
+                finally:
+                    finish.set()
+                    await answer
+                self.assertIsNone(self.draft.preview)
+
+    async def test_committed_complete_draft_reuses_only_audio_in_this_call(self):
+        def talk(question, prepare, resolve):
+            prepare("Seven days.")
+            return {"text": "Seven days."}
+
+        with patch.object(api, "talk", side_effect=talk) as ask, \
+                patch.object(live.MacVoice, "render", return_value="wav") as render:
+            for i in range(2):
+                self.draft.begin()
+                self.offer()
+                await self.draft.task
+                if not i:
+                    self.assertFalse(self.voice.clips)
+                self.draft.commit("How many days?")
+                answer = await self.draft.answer(self.question(), self.voice, None)
+                self.assertEqual(answer["lead"]["audio"], "wav")
+            self.assertEqual(ask.call_count, 2)
+            render.assert_awaited_once_with("Seven days.")
+            await self.voice.close()
+            self.assertFalse(self.voice.clips)
+
+    async def test_partial_or_unmatched_drafts_never_enter_the_cache(self):
+        for text, final in [("Seven days. Exactly.", "How many days?"),
+                            ("Seven days.", "How many nights?")]:
+            self.draft.begin()
+            reply = {"text": text, "lead": {"text": "Seven days.", "audio": "wav"}}
+            with patch.object(live, "phrase_reply", side_effect=[reply, {"text": "Different."}]):
+                self.offer()
+                await self.draft.task
+                self.draft.commit(final)
+                await self.draft.answer(self.question(final), self.voice, None)
+                self.assertFalse(self.voice.clips)
+
     async def test_private_audio_cannot_populate_call_cache(self):
         def talk(question, prepare, resolve):
             prepare('Hello.')
             return {'text': 'Hello.'}
         with patch.object(api, 'talk', talk), patch.object(self.voice, 'render', AsyncMock(return_value='wav')):
-            reply = await live.phrase_reply(self.question(), self.voice, None, private=lambda: True)
+            preview = AsyncMock()
+            reply = await live.phrase_reply(self.question(), self.voice, None, preview, private=lambda: True)
+            preview.assert_not_awaited()
             self.assertEqual(reply['lead']['audio'], 'wav')
             self.assertFalse(self.voice.clips)
 

@@ -181,7 +181,9 @@ class StreamingTests(unittest.IsolatedAsyncioTestCase):
             return struct.pack(">I?", 16384, end) + bytes(16384)
 
         pcm = io.BytesIO((packet(False) + packet(True)) * 3)
-        with patch.dict(sys.modules, mlx_speech=speech), \
+        from unittest.mock import Mock
+        mlx = Mock()
+        with patch.dict(sys.modules, {"mlx_speech": speech, "mlx": mlx, "mlx.core": mlx.core}), \
                 patch.object(sys, "argv", ["worker", __file__]), \
                 patch.object(sys, "stdin", SimpleNamespace(buffer=pcm)), \
                 patch.object(sys, "stdout", io.StringIO()), \
@@ -190,5 +192,6 @@ class StreamingTests(unittest.IsolatedAsyncioTestCase):
                     0, .85, 1, 1.9, 2, 2.05, 3, 3.06, 4, 4.1, 5, 5.1
                 ]):
             worker.main()
+        mlx.core.set_cache_limit.assert_called_once_with(96 * 1024**2)
         self.assertEqual(windows, [(56, 3), (56, 13), (56, 3)])
         self.assertEqual(sizes, [[8192, 8192]] * 3)

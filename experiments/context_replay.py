@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from experiments.realtime_bench import native, to_wire
 
-TALKER = ('eeei', 'Qwen/Qwen4-35B-A3B')
+TALKER = (os.getenv('DUPLEX_TEST_PROVIDER', 'eeei'), 'Qwen/Qwen4-35B-A3B')
 TERMS = ['Hermes', 'Freefall', 'Kokoro', 'Nemotron', 'Redis', 'Cache', 'Bok', 'Choy',
          'Deepgram', 'MLX', 'ASR', 'Beets']
 PHRASES = ['Redis Cache', 'Bok Choy']
@@ -326,6 +326,8 @@ async def main():
     from dashboard.titan import MODELS
     parser.add_argument('--asr', choices=['nemotron', *MODELS], default='nemotron')
     parser.add_argument('--ws', type=Path)
+    parser.add_argument('--isolate', action='store_true',
+                        help='Use Scicom with synthetic enrollment on local Nemotron clips')
     parser.add_argument('--room', choices=['baseline', 'isolated'])
     parser.add_argument('--whisper-prefix', action='store_true',
                         help='Compare local bilingual MLX prefixes on short synthetic speech only')
@@ -341,6 +343,8 @@ async def main():
     parser.add_argument('--answers', action='store_true',
                         help='Run the real Qwen talker and muted Heart answers on synthetic inputs')
     args = parser.parse_args()
+    if args.isolate and (args.room or args.mode == 'generate' or args.asr != 'nemotron' or args.whisper_prefix):
+        parser.error('Use --isolate only with standalone local Nemotron clips')
     worker = nullcontext()
     if args.whisper_prefix:
         from experiments.whisper_prefix import replay_worker
@@ -380,9 +384,9 @@ async def main():
         return
     ref = api.voice_reference([api.voice_vector(api.voiced_segment((path/(n+'.pcm')).read_bytes(), 12))
                                for n in ('enroll1', 'enroll2', 'enroll3', 'check')])
-    if args.room == 'isolated':
+    if args.room == 'isolated' or args.isolate:
         from dashboard import isolation
-        isolation.ROOT = Path(os.environ['DUPLEX_TEST_SCICOM'])
+        isolation.ROOT = Path(os.getenv('DUPLEX_TEST_SCICOM', isolation.ROOT))
         vector = isolation.enroll([api.voiced_segment((path / (name + '.pcm')).read_bytes(), 28) for name in
                                    ('enroll1', 'enroll2', 'enroll3')])
         ref = api.VoiceReference(ref, vector)

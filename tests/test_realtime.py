@@ -40,6 +40,27 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
         await ws.send(json.dumps(dict(id=number, type=action, data=data or {})))
         return json.loads(await ws.recv())
 
+    async def test_panel_socket_authenticated_and_independent_of_speaker_slot(self):
+        from dashboard import freefall_panel
+        async def mirror(ws):
+            await ws.send("checked")
+            await ws.wait_closed()
+        with patch.object(freefall_panel, 'connect', side_effect=mirror) as link:
+            voice = await self.dial()
+            self.url = self.url.removesuffix('live') + 'freefall'
+            async with connect(self.url, origin='file://', proxy=None) as bad:
+                await bad.recv()
+                await bad.send(json.dumps(['0'*32, '0'*64]))
+                with self.assertRaises(ConnectionClosed):
+                    await bad.recv()
+            link.assert_not_awaited()
+            panel = await self.dial()
+            self.assertEqual(await panel.recv(), 'checked')
+            await panel.close()
+            await voice.ping()
+            await voice.close()
+            link.assert_awaited_once()
+
     async def test_reject_origin_and_wrong_key_before_any_audio(self):
         with self.assertRaises(InvalidStatus):
             await connect(self.url, origin='https://example.org', proxy=None)
@@ -114,6 +135,41 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             await self.call(ws, "turn.start", dict(asr="deepgram", scope="b"))
             session.return_value.close.assert_awaited_once()
             await ws.close()
+
+    async def test_verified_playback_ducks_before_a_blocked_decoder_only_once(self):
+        release = asyncio.Event()
+        decoding = asyncio.Event()
+
+        async def decode(data, end):
+            decoding.set()
+            await release.wait()
+            return "Okay"
+
+        with (patch.object(api, 'owner', return_value=realtime.HOME),
+              patch.object(api.Nemotron, 'open', AsyncMock()),
+              patch.object(api, 'speech_window', return_value=(bytes(16384), False)),
+              patch.object(api, 'voice_vector', return_value=[1.]),
+              patch.object(api, 'matches', side_effect=[False, True]),
+              patch.object(api.Nemotron, 'decode', side_effect=decode),
+              patch.object(api, 'load_voice', return_value=[1.])):
+            ws = await self.dial()
+            try:
+                start = await self.call(ws, 'turn.start', {'asr': 'nemotron', 'playback': True, 'early_duck': True})
+                turn = api.lookup(start['data']['id'])
+                turn.engine.reference = [1.]
+                await ws.send(struct.pack('!IIB', 2, 0, 0) + bytes(16384))
+                self.assertEqual(json.loads(await ws.recv()), {'id': 2, 'data': {}})
+                await ws.send(struct.pack('!IIB', 3, 1, 0) + bytes(2048))
+                await asyncio.wait_for(decoding.wait(), 1)
+                self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 1)),
+                                 {'id': 3, 'duck': True})
+                release.set()
+                self.assertEqual(json.loads(await ws.recv())['data']['partial'], 'Okay')
+                await ws.send(struct.pack('!IIB', 4, 2, 0) + bytes(2048))
+                self.assertEqual(json.loads(await ws.recv())['data']['partial'], 'Okay')
+            finally:
+                release.set()
+                await ws.close()
 
     async def test_binary_audio_in_order_and_close_releases_incomplete_turn(self):
         stream = AsyncMock()
@@ -257,12 +313,22 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("MLX" in terms["data"]["terms"], chat == "a")
             await ws.close()
 
+    def test_call_prepares_observers_without_invoking_them_or_contacting_provider(self):
+        with patch.object(realtime, "import_module") as module:
+            realtime.warm_session()
+            module.assert_any_call("hermes_cli.plugins")
+            module.return_value.has_hook.assert_called_once_with("llm_http_response")
+            module.return_value.invoke_hook.assert_not_called()
+            module.return_value.resolve_provider_client.assert_not_called()
+            module.return_value.has_hook.side_effect = RuntimeError("observer unavailable")
+            realtime.warm_session()  # Optional integration cannot prevent a call.
+
     async def test_imports_warm_once_without_blocking_input_or_contacting_talker(self):
         import threading
 
         done = threading.Event()
         stream = AsyncMock()
-        with patch.object(realtime, "warm_imports", side_effect=lambda: done.wait(4)) as load, \
+        with patch.object(realtime, "warm_session", side_effect=lambda: done.wait(4)) as load, \
                 patch.object(api, "warm", return_value={}), \
                 patch.object(api, "Nemotron", return_value=stream), \
                 patch.object(api, "reply") as answer:

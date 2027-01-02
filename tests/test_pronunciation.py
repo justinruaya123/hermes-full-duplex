@@ -142,3 +142,18 @@ class PronunciationTests(unittest.TestCase):
                 self.assertEqual(fix(f'Hermes and {variant}.'), f'Hermes and {target}.')
                 self.assertEqual(fix(f'{variant}.'), f'{variant}.')
                 self.assertEqual(fix(f'Hermes and {variant}.io'), f'Hermes and {variant}.io')
+
+class ApplicationContext(unittest.TestCase):
+    def test_unique_former_word_needs_the_exact_second_word(self):
+        phones = sound.load_english()
+        if not phones:
+            self.skipTest("eSpeak NG unavailable")
+        names = ["Brave", "Browser"]
+        fix = sound.Spellings(names, phones, ["Brave Browser"]).correct
+        for heard in ("brief", "braid"):
+            self.assertEqual(fix(f"Switch to {heard} browser."), "Switch to Brave Browser.")
+        for heard in ("Keep it brief.", "A brief summary.", "Brief. Browser.", "Open brief.",
+                      "The word is spelled brief browser.", "Stop task.", "Change the browser."):
+            self.assertEqual(fix(heard), heard)
+        ambiguous = sound.Spellings(names+["Breed"], phones, ["Brave Browser", "Breed Browser"])
+        self.assertEqual(ambiguous.correct("Brief browser."), "Brief browser.")

@@ -407,7 +407,7 @@ class LiveStream {
   pending=new Map()
   serial=0
 
-  static async connect(ctx) {
+  static async connect(ctx,path='/live') {
     if (!ctx.files?.readText) return null
     const file=await ctx.files.readText('data','live.json')
     if (!file.ok && ['not-found','unavailable'].includes(file.error)) return null
@@ -417,7 +417,7 @@ class LiveStream {
       throw Error('Invalid local Live settings.')
     }
     const stream=new LiveStream()
-    const ws=stream.ws=new WebSocket('ws://127.0.0.1:'+port+'/live')
+    const ws=stream.ws=new WebSocket('ws://127.0.0.1:'+port+path)
     try {
       await stream.handshake(key)
       return stream
@@ -463,6 +463,10 @@ class LiveStream {
     try {event=JSON.parse(raw)} catch {return this.close(true)}
     const request=this.pending.get(event.id)
     if (!request) return
+    if (event.duck===true) {
+      request.onDuck?.({duck:true})
+      return
+    }
     if (typeof event.preview==='string') {
       if (event.preview.length<=600) request.onPreview?.(event.preview)
       return
@@ -496,7 +500,7 @@ class LiveStream {
         this.pending.delete(id)
         reject(Error('Local voice request timed out.'))
       },path==='/status'?8000:40000)
-      this.pending.set(id,{resolve,reject,timer,onPreview})
+      this.pending.set(id,{resolve,reject,timer,...(path==='/chunk'?{onDuck:onPreview}:{onPreview})})
     })
   }
 
@@ -612,6 +616,21 @@ class Voice {
   get termScope() {
     return this.gated && this.desk ? this.owner.key : this.owner.scope
   }
+  workspace() {
+    return this.desk?.workspace?.(this.owner)
+  }
+  appNames() {
+    if (this.prefs.asr!=='nemotron' || !this.prefs.hints) return []
+    const apps=this.workspace()?.apps
+    return apps ? ['front','shared','visible','open'].flatMap(key=>apps[key] || []) : []
+  }
+  appPhrases() {
+    return this.appNames().filter(name=>/^[A-Z][a-zA-Z]{2,15} [A-Z][a-zA-Z]{2,15}$/.test(name))
+  }
+  appTerms() {
+    return uniqueTerms(this.appNames().flatMap(name=>name.split(/\s+/)).filter(word=>
+      /^[A-Za-z]{4,24}$/.test(word) && !protectedName.test(word))).slice(0,5)
+  }
   speechTerms() {
     if (!this.prefs.hints) return []
     const recent=this.vocabulary.get(this.termScope)
@@ -619,7 +638,7 @@ class Voice {
     if (!this.gated) return recent.filter(word=>word.length>=3)
     if (this.prefs.asr!=='nemotron') return uniqueTerms(recent,this.localTerms)
     // Keep confirmed corrections first and reserve room for the selected chat.
-    const active=[...(this.spelled || []),...recent.slice(0,6),...(this.localTerms || []),...recent]
+    const active=[...(this.spelled || []),...this.appTerms(),...recent.slice(0,6),...(this.localTerms || []),...recent]
     if (!this.corrections?.length) return uniqueTerms(active)
     const rejected=new Set(this.corrections.map(([word])=>word.toLowerCase()))
     return uniqueTerms(active.filter(word=>!rejected.has(word.toLowerCase())))
@@ -695,6 +714,7 @@ class Voice {
       this.node.port.onmessage = event => this.frame(event.data)
       this.input.connect(this.node).connect(audio.destination)
       this.desk?.sync()
+      this.desk?.join?.()
       if (this.desk) this.warmCues()
       this.show({state:'Listening'})
       this.notice()
@@ -792,7 +812,7 @@ class Voice {
       this.turn = null
       this.detector.end()
     }
-    if (turn.ducked && this.player) this.player.volume = 1
+    if (turn.ducked && turn.ducked===this.player) this.player.volume = 1
     if (!turn.candidate && !this.player && !this.turn) {
       this.hint = hint
       this.hintUntil = Date.now()+3500
@@ -983,7 +1003,13 @@ class Voice {
       if (!this.current(turn.rev)) return
       const terms = this.speechTerms()
       // Freeze the same corrected vocabulary for the helper and caption pass.
-      if (this.prefs.asr==='nemotron' && this.corrections?.length) turn.selected=terms
+      const apps=this.appTerms()
+      const phrases=apps.length ? [...this.appPhrases().filter(name=>
+        name.split(' ').every(word=>terms.includes(word))),...(this.phrases || [])].slice(0,2) : this.phrases
+      if (this.prefs.asr==='nemotron' && (apps.length || this.corrections?.length)) turn.selected=terms
+      const spellings=apps.length ? uniqueTerms(this.spelled || [],apps) : this.spelled
+      const shortReply=!this.player && !this.idle && this.prefs.enrolled && this.prefs.asr==='nemotron' &&
+        (this.desk?.hasQuestion?.(this.owner) || this.followup?.until>Date.now())
       turn.termsEpoch = this.termsEpoch
       // Retry only an explicitly refused start. Never replay an audio packet.
       for (let attempt = 0; ; attempt++) {
@@ -993,16 +1019,19 @@ class Voice {
             !this.player && Date.now() >= (this.echoUntil || 0)
           const early=this.prefs.earlyReply && this.prefs.asr==='nemotron' && this.prefs.voice==='heart' &&
             this.desk && this.live && !turn.preview && !this.idle && !this.player && !this.interrupted &&
-            !this.desk.context(this.owner) && !this.pendingNotice()
+            !this.desk.context(this.owner) && !this.pendingNotice() && !this.workspace()
           const {id} = await this.post('/start', {asr:this.prefs.asr, terms,
+            ...(shortReply ? {short_reply:true} : {}),
             ...(this.prefs.asr==='nemotron' && this.prefs.taglish ? {taglish:true,taglish_check:this.prefs.taglishCheck===true} : {}),
             ...(early ? {early:{provider:this.prefs.provider,model:this.prefs.model,messages:this.history.slice(-6)}} : {}),
             ...(this.prefs.asr==='deepgram' ? {scope:this.owner.key} : {}),
-            ...((this.prefs.asr==='nemotron' || titanModels.has(this.prefs.asr)) && terms.length && this.phrases ? {phrases:this.phrases} : {}),
-            ...((this.prefs.asr==='nemotron' || shareTitan(this.prefs)) && this.spelled && terms.length ? {spelled:this.spelled} : {}),
+            ...((this.prefs.asr==='nemotron' || titanModels.has(this.prefs.asr)) && terms.length && phrases?.length ? {phrases} : {}),
+            ...((this.prefs.asr==='nemotron' || shareTitan(this.prefs)) && spellings && terms.length ? {spelled:spellings} : {}),
             ...(this.prefs.asr==='nemotron' && terms.length && this.corrections?.length ? {corrections:this.corrections} : {}),
             ...(predict ? {predictive:true} : {}),
             ...(this.gated && this.player && turn.echo ? {playback:true} : {}),
+            ...(this.live && this.player && turn.echo && this.prefs.asr==='nemotron' && this.prefs.enrolled
+              ? {early_duck:true} : {}),
             ...(this.prefs.semantic ? {semantic:true} : {}), ...(this.prefs.enrolled ? {require_voice:true} : {})})
           turn.id = this.id = id
           break
@@ -1015,13 +1044,22 @@ class Voice {
     }
     if (!turn.id || turn.id !== this.id) return
     if (end && turn.endpoint) turn.endpoint.queue=performance.now()-turn.endpoint.at
-    const data = await this.post('/chunk', {id:this.id, sequence:turn.sequence++, audio:encode(frames,!!this.live), end})
+    const player=turn.candidate && turn.echo && this.desk && !end && this.player
+    const duck=()=>{
+      if (player && player===this.player && turn.candidate && !turn.discarded &&
+          turn.id===this.id && this.current(turn.rev)) {
+        player.volume=0.06
+        turn.ducked=player
+      }
+    }
+    const data = await this.post('/chunk', {id:this.id, sequence:turn.sequence++, audio:encode(frames,!!this.live), end},
+      player && this.prefs.enrolled ? event=>{if (event?.duck) duck()} : undefined)
     if (turn.discarded || turn.source?.discarded || !this.current(turn.rev)) return
     if (end && data.rejected) data.text=''
     if (!end && data.speaker_changed) return this.discardTurn(turn,'Speaker changed. Please repeat that.')
     // A constant TV or fan may never reach the energy endpoint. Rotate
     // only unverified audio and leave playback and pending answers alone.
-    if (!end && turn.candidate && this.prefs.enrolled && !turn.ducked &&
+    if (!end && turn.candidate && this.prefs.enrolled &&
         turn.offset >= 125 && !data.verified && !data.partial && !data.duck) return this.discardTurn(turn)
     if (end && turn.endpoint && Number.isFinite(data.decode_ms)) turn.endpoint.decode=data.decode_ms
     if (end) this.id = null
@@ -1042,23 +1080,24 @@ class Voice {
     if (turn.candidate) {
       if (!this.current(turn.rev)) return
       const words = (end ? data.text : data.partial)?.trim()
-      const echo = words && (this.matchesPlayback(turn, raw) ||
-        (this.desk && backchannel(words)))
+      const listener = words && this.desk && backchannel(words)
+      const echo = words && (listener || this.matchesPlayback(turn, raw))
       // A listener response during a pending answer must not advance its revision.
       if (this.desk && !end && !words && !this.player && this.phase !== 'Listening') return
       const clearWords = words && (end || !turn.echo || words.split(/\s+/).length >= 2 ||
         (stopSpeech.test(raw) && !this.prefs.enrolled))
       // A voiceprint tells us who spoke. Wait for words before cancelling
       // playback so a brief "mm-hmm" can resume the same utterance.
-      if (this.desk && this.player && turn.echo && !words && (data.verified || data.duck) && !end) {
-        this.player.volume=0.06
-        turn.ducked=true
+      // “Okay” can still become “Okay, but …”. Keep the reply quiet until
+      // the acknowledgment is final or the speaker continues.
+      if (player && (!words || listener) && (data.verified || data.duck)) {
+        duck()
         turn.shortStop = this.prefs.asr==='nemotron' && data.duck === true &&
           this.turn === turn && this.detector.quiet >= 5 &&
           !this.detector.resume && turn.frames.length - turn.offset - frames.length < STREAM_FRAMES
         return
       }
-      if (turn.ducked && this.player && (echo || end)) this.player.volume=1
+      if (turn.ducked && turn.ducked===this.player && (end || (echo && !listener))) this.player.volume=1
       if (!echo && ((data.verified && (!this.desk || !turn.echo || words)) || clearWords)) {
         this.accept(turn)
       } else {
@@ -1135,6 +1174,12 @@ class Voice {
       return
     }
     const native = this.desk
+    const device=native?.device?.(this.owner,raw,this.prefs.enrolled)
+    if (device) {
+      this.show({state:'Listening',caption:device})
+      this.desk.external(this.owner,device)
+      return
+    }
     if (native && backchannel(text)) {
       this.show({state:'Listening'})
       this.notice()
@@ -1151,8 +1196,14 @@ class Voice {
     }
     let cue
     const timing=native?.timings.begin(endpoint,working(job))
-    const hint=native && routeHint(text,working(job),!!interrupted,!!this.prefs.shortcuts)
-    const decision=native?.decision(this.owner,text)
+    const hint=native && (native.freefall?.(this.owner,raw) ? 'chat' :
+      routeHint(text,working(job),!!interrupted,!!this.prefs.shortcuts))
+    const workspace=this.workspace()
+    const pending=this.followup
+    this.followup=null
+    let decision=native?.decision(this.owner,text)
+    if (decision==='unbound' && pending?.until>Date.now() && pending.scope===workspace?.scope &&
+        pending.message===this.history.at(-1)) decision='followup'
     const correcting=hint==='change' && !decision
     const handoff = () => {
       if (!this.current(revision)) return
@@ -1193,7 +1244,8 @@ class Voice {
     }
     // The remote composer owns context and persistence. Never look up a
     // remote session ID in this Mac's database or send speculative drafts.
-    if (hint || decision==='answer' || (native && (this.owner.draft || this.prefs.route?.mode==='remote'))) return handoff()
+    if (hint && (goal || !workspace) || (!workspace && native && this.owner.draft) || decision==='answer' ||
+        (native && this.prefs.route?.mode==='remote')) return handoff()
     if (goal && this.work) return delegate(goal,'explicit')
     this.holdNotices = false
     this.preview(text)
@@ -1204,10 +1256,11 @@ class Voice {
       {state:job.state, finding:job.finding || '', result:(job.result || '').slice(0,1500)} : null
     try {
       const allow_delegate = !native && !!this.work && !working(job) && !interrupted
-      if (native && !interrupted && !decision) cue=this.waitCue(move,revision)
+      if (native && !interrupted && !decision && !workspace) cue=this.waitCue(move,revision)
       const phrases = native && this.live && (this.prefs.voice==='heart' || this.prefs.output && this.prefs.voice==='mac') &&
         /qwen/i.test(model) && !this.pendingNotice()
       const reply = await this.post('/reply', {provider,model,messages:this.history,task,interrupted,allow_delegate,native:!!native,
+        ...(workspace ? {workspace:workspace.snapshot} : {}),
         ...(phrases ? {phrases:true,...(this.prefs.earlyReply ? {turn} : {})} : {})},line=>{
           if (!phrases || !this.current(revision) || needsContext(line)) return
           cue?.cancel()
@@ -1220,6 +1273,15 @@ class Voice {
         })
       if (!this.current(revision)) return
       if (native) {
+        if (reply.route==='freefall') {
+          const current=this.workspace()
+          const ok=workspace && current?.scope===workspace.scope && this.prefs.enrolled &&
+            native.navigate(this.owner,workspace.scope,raw,this.history.slice(-3,-1))
+          this.show({state:'Listening'})
+          if (!ok) native.external(this.owner,this.prefs.enrolled ?
+            'Check the Freefall connection. I didn’t send that.' : 'Turn on Voice ID to use Freefall by voice.')
+          return
+        }
         if (reply.route==='task' || reply.route==='chat' || reply.delegate || needsContext(reply.text)) return handoff()
       }
       if (allow_delegate && reply.delegate === true) return delegate(text,'router')
@@ -1411,6 +1473,9 @@ class Voice {
           if (this.gated && this.desk) this.learnAnswer(text)
           else if (this.prefs.asr !== 'deepgram' || this.prefs.hints) this.vocabulary.learn(this.termScope,text)
           this.history.push(message)
+          if (words && /[?]$/.test(text.trim())) {
+            this.followup={message,scope:this.workspace()?.scope,until:Date.now()+30000}
+          }
         }
         this.player = null
         if (notice?.thinking) return this.show({state:'Replying…'})
@@ -1465,7 +1530,7 @@ function localPlayer(content) {
 }
 
 // Match the entire utterance. “Okay, but…” and “Right?” need a response.
-const backchannel = text => /^(?:mm+|m+h+m+|mm?[- ]hmm?|uh[- ]?huh|hmm+|okay|ok|i see|got it|ah[,]? okay|uhum|ah[,]? sige)[.!…]*$/i.test(text.trim())
+const backchannel = text => /^(?:mm+|m+h+m+|mm?[- ]hmm?|uh[- ]?huh|hmm+|okay|ok|i see|got it|ah[,]? okay|uhum|ah[,]? sige)[,.!…]*$/i.test(text.trim())
 
 // Smart Turn decides whether the thought sounds complete. Final words and
 // recent context choose a listening cue only. They never authorize a tool.
@@ -1961,6 +2026,15 @@ function voiceProvider(app,ctx) {
   const active=()=>Boolean(app.state.state || app.state.checking)
   return {
     name:'Full Duplex',
+    renderAccessory() { return h(ComputerLink,{app,ctx}) },
+    onWindowVisibility(hidden) {
+      app.hidden=hidden
+      app.panel?.mirror()
+    },
+    bindProgress(session,read) {
+      const source=app.progress={session,read}
+      return ()=>{ if (source===app.progress) app.progress=null }
+    },
     renderTranscript(sessionId,storedId,Rows) {
       return Rows ? h(LiveLine,{app,sessionId,storedId,Rows}) : null
     },
@@ -1976,7 +2050,9 @@ function voiceProvider(app,ctx) {
       return !!owner.connection && (!connectionId || connectionId===owner.connection) &&
         (!profile || profile===owner.name)
     },
-    enabled:()=>ctx.storage.get(key(),Boolean(preferences(ctx,audioProfile(snapshot())).talker)),
+    // The level meter notifies subscribers on every frame. During a call
+    // ownership is already known, so leave profile storage alone.
+    enabled:()=>active() || (ctx.storage.get(key(),null) ?? Boolean(preferences(ctx,audioProfile(snapshot())).talker)),
     setEnabled(value) {
       if (!value) app.stop()
       ctx.storage.set(key(),value)
@@ -2019,13 +2095,15 @@ function Strip({app}) {
   const inline=app.nativeTalk && (app.voice?.transcript || app.state.state==='Speaking')
   const {error, state, caption, boundary, checking, local, level=0} = useVoice(app)
   if (!error && !state && !checking) return null
+  // The native waveform and caption already show who's speaking.
+  if (app.nativeControls && inline && state==='Speaking' && caption && !error) return null
   return h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',fontSize:13}},
     state==='Listening' && h('span',{'aria-hidden':true,style:{display:'flex',alignItems:'center',height:18,gap:2}},
       [6,14,10,16,7].map((height,i)=>h('i',{key:i,style:{width:2,borderRadius:2,
         background:'currentColor',height:3+height*level,transition:'height 80ms'}}))),
     h('span',{role:error?'alert':'status',style:{flex:1,overflowWrap:'anywhere'}},
       error || (!inline && caption && speechText(caption,boundary)) || state || 'Connecting…'),
-    app.nativeTalk && (state || checking) && h(Controls,{app}),
+    app.nativeTalk && !app.nativeControls && (state || checking) && h(Controls,{app}),
     local && h(Button,{size:'sm',onClick:()=>app.useLocal()},'Use once'),
     error && h(Button,{size:'sm',variant:'ghost',onClick:()=>app.stop()},'Dismiss'))
 }
@@ -2150,12 +2228,61 @@ function nativeDesk(app) {
     if (item?.question>Date.now()) return 'answer'
     return 'unbound'
   }
+  // Reuse Desktop's GPT-Live progress snapshot. No extra model call, prompt,
+  // transcript write or tool output, including when voice joins mid-turn.
+  function snapshotProgress(owner,checkIn=true) {
+    const source=app.progress
+    if (!source || source.session!==owner.chat || owner.key!==app.owner?.key ||
+        owner.key!==snapshot().key) return
+    const value=source.read()
+    if (!value) return
+    if (value.waiting) return 'I need your input in the chat.'
+    const {todo,tool}=value
+    // Strip private spans before choosing a sentence. A raw tool count
+    // says nothing about how close the job is to being done.
+    const line=publicUpdate(value.commentary).split(/(?<=[.!?])\s+/).at(-1)
+    if (line && plainSpeech(line) && /[.!?]$/.test(line)) return line
+    const step=publicUpdate(todo?.current)
+    const count=todo?.done>0 && todo.done<todo.total ? 'I’ve finished '+todo.done+' of '+todo.total+' steps. ' : ''
+    if (step && plainSpeech(step)) return count+'I’m on “'+step.replace(/[.!?]$/,'')+'” now.'
+    if (tool && !tool.startsWith('using ') && plainSpeech(tool)) return count+'I’m '+tool+'.'
+    if (count) return count.trim()
+    if (checkIn) return 'I’m still working on your request.'
+  }
+  function progress(now=Date.now(),joining=false) {
+    const voice=app.voice
+    if (!voice?.current() || voice.idle || !app.owner) return
+    const item=find(app.owner.chat)
+    if (!item || item.finished || item.token || item.input || item.update || item.ack || item.external) return
+    if (!joining && (now<(item.nextProgress || Infinity) || now<(app.quietAt || 0)+12000 ||
+        voice.player || voice.turn || voice.detector.loud || voice.phase!=='Listening')) return
+    const line=snapshotProgress(app.owner,joining) ||
+      (joining && item.children.size ? 'I’m still working on that in the background.' : null)
+    if (!line || item.lastProgress===line || item.last?.endsWith(line)) return
+    item.lastProgress=line
+    item.nextProgress=now+20000
+    item.progress={kind:'progress',text:line}
+    voice.notice()
+  }
+  function join() {
+    // The gateway can finish a turn while the microphone is still opening.
+    // Release that reply before considering a possibly older progress snapshot.
+    if (!app.voice?.idle) resume()
+    const item=app.owner && find(app.owner.chat)
+    if (item && !item.finished && app.progress?.session===app.owner.chat && app.progress.read()) {
+      item.finished=false
+      item.updating=true
+      item.nextProgress=Date.now()+12000
+      progress(Date.now(),true)
+    }
+  }
   function context(owner) {
     const item=find(owner.chat)
     if (!item || owner.key!==app.owner?.key) return null
-    const busy=item.updating || item.children.size || host.state.busyBySession?.get()?.[owner.chat]
+    const status=!item.finished && snapshotProgress(owner)
+    const busy=status || item.updating || item.children.size || host.state.busyBySession?.get()?.[owner.chat]
     if (!busy && !item.result && !item.failed) return null
-    return {state:busy?'running':item.failed?'failed':'completed', result:item.result || ''}
+    return {state:busy?'running':item.failed?'failed':'completed', result:status || item.result || ''}
   }
   // A brief has one public source message and no conversational history.
   function resume() {
@@ -2172,18 +2299,26 @@ function nativeDesk(app) {
     const here=app.owner?.key===item.owner.key
     const text=publicUpdate(raw)
     if (text && item.last===text && item.failed===(kind==='failed')) return
-    if (here && kind==='reply' && text) voice.learnAnswer(text)
+    if (here && kind==='reply' && text) voice?.learnAnswer(text)
     if (kind==='progress' && !importantUpdate(text)) {
       item.result=text.slice(0,1500)
       return
     }
     item.question=null
-    item.ack=null
+    item.progress=item.ack=null
     item.last=text
     item.kind=kind
     item.failed=kind==='failed'
     item.result=text.slice(0,1500)
-    if (text && (voice.idle || !voice.current())) {
+    // The parent can repeat its public check-in as it releases a child.
+    // A queued line is still owed until playback actually starts.
+    if (here && kind!=='failed' && text && text===item.lastProgress &&
+        (text===item.heardProgress || voice?.playingNotice?.line===text)) {
+      item.token=item.update=null
+      repaint()
+      return
+    }
+    if (!voice || (text && (voice.idle || !voice.current()))) {
       item.token=null
       item.update={kind,deferred:text}
       repaint()
@@ -2212,7 +2347,7 @@ function nativeDesk(app) {
     app.voice.notice()
   }
   function event(e) {
-    if (!app.voice || app.voice.stopped || e.replayed) return
+    if ((!app.voice && !app.state?.checking) || app.voice?.stopped || e.replayed) return
     const item = find(e.session_id)
     if (!item || (e.connectionId && item.owner.connection!==e.connectionId) ||
         (e.profile && item.owner.name!==e.profile)) return
@@ -2236,8 +2371,10 @@ function nativeDesk(app) {
         item.run=Number.isInteger(generation) ? {execution_generation:generation} : {}
         item.since=Date.now()/1000
         item.awaiting=0
-        item.token=item.update=item.question=null
-        item.last=''
+        item.token=item.update=item.question=item.progress=null
+        item.last=item.lastProgress=item.heardProgress=item.result=''
+        item.failed=item.finished=false
+        item.nextProgress=Date.now()+12000
         item.updating=true
         break
       case 'subagent.start':
@@ -2259,7 +2396,7 @@ function nativeDesk(app) {
         break
       case 'clarify.request':
       case 'approval.request':
-        item.ack=null
+        item.progress=item.ack=null
         item.question=null
         item.input = {kind:'input',id:p.prompt_id}
         break
@@ -2275,7 +2412,10 @@ function nativeDesk(app) {
         const interim=e.type==='message.interim'
         const turn=p.turn_id || p.persisted_turn?.turn_id
         if (turn && item.turn && turn!==item.turn) break
-        if (!interim) item.run=null
+        if (!interim) {
+          item.run=item.progress=null
+          item.finished=true
+        }
         if (item.correction?.children.size && item.correction.turn && (turn || item.turn)===item.correction.turn && !failed) {
           if (!interim) {
             item.updating=false
@@ -2307,7 +2447,7 @@ function nativeDesk(app) {
       default:return
     }
     repaint()
-    app.voice.notice()
+    app.voice?.notice()
   }
   // Recover a missed terminal event without replaying history on Live start.
   async function sync(onlyBusy=false) {
@@ -2319,10 +2459,10 @@ function nativeDesk(app) {
     // One extra transcript at most per tick. Rotate through active background work.
     const others=[...chats.values()].filter(item=>item!==current && busy(item) && !item.syncing)
     const other=others.sort((a,b)=>(a.checked || 0)-(b.checked || 0))[0]
-    await Promise.all([current && (!onlyBusy || busy(current)) && recover(current,voice,route),
+    await Promise.all([current && (!onlyBusy || busy(current)) && recover(current,voice,route,!onlyBusy),
       other && recover(other,voice,route)])
   }
-  async function recover(item,voice,route) {
+  async function recover(item,voice,route,joining=false) {
     if (item.syncing || item.owner.draft) return
     const owner=item.owner
     item.checked=Date.now()
@@ -2339,16 +2479,20 @@ function nativeDesk(app) {
         .filter(child=>['running','queued'].includes(child.status)).map(child=>child.subagent_id))
       const row=transcript.rows?.findLast(r=>r.role==='assistant' && r.text && !item.saved?.includes(r.row_id) && !r.tool_calls?.length &&
         (!r.display_kind || r.display_kind==='message'))
-      if (!row || row.row_id<=item.row) return
-      item.row=row.row_id
-      if (row.timestamp>=item.since) {
-        await event({type:'message.complete',session_id:owner.chat,payload:{text:row.text}})
+      if (row && row.row_id>item.row) {
+        item.row=row.row_id
+        if (row.timestamp>=item.since)
+          return await event({type:'message.complete',session_id:owner.chat,payload:{text:row.text}})
       }
+      // The parent may have yielded the composer before voice connected.
+      // The existing roster read is enough. Never narrate a child's private goal.
+      if (joining && item.children.size && !item.updating && !item.lastProgress)
+        progress(Date.now(),true)
     } catch { /* The live subscription remains authoritative while reconnecting. */ }
     finally { item.syncing=false }
   }
   function pending(owner) {
-    for (const key of ['input','update','ack']) {
+    for (const key of ['input','update','external','ack','progress']) {
       for (const item of chats.values()) {
         const note = item[key]
         if (!note || note.deferred) continue
@@ -2358,15 +2502,16 @@ function nativeDesk(app) {
         }
         const here = item.owner.key===owner.key
         const place = here ? 'this chat' : item.label || item.owner.label || 'another chat'
-        if (key==='ack' && !here) continue
+        if ((key==='ack' || key==='progress') && !here) continue
         const line = here && note.text ? note.text :
-          key==='update' && note.text ? place+' — '+note.text :
+          (key==='update' || key==='external') && note.text ? place+' — '+note.text :
           note.kind==='input' ? 'I need your input in ' + place + '.' :
           note.kind==='failed' ? 'Something needs attention in ' + place + '.' :
           'I’ve left a reply in ' + place + '.'
         const valid=()=>item[key]===note
         return {line,valid,answer:here && key==='update' ? note.text : null, delivered(finished=true) {
           if (!valid()) return
+          if (key==='progress') item.heardProgress=note.text
           if (finished && here && note.question && /[?]$/.test(line)) item.question=Date.now()+30000
           item[key]=null
           repaint()
@@ -2375,7 +2520,23 @@ function nativeDesk(app) {
     }
   }
   return {
-    watch,submit,event,pending,context,acknowledge,sync,save,decision,resume,turnTarget,interrupt,timings:app.timings,
+    watch,submit,event,pending,context,acknowledge,sync,progress,join,save,decision,resume,turnTarget,interrupt,timings:app.timings,
+    device(owner,raw,enrolled) { return app.panel?.device(owner,raw,enrolled) },
+    hasQuestion(owner) { return find(owner.chat)?.question>Date.now() },
+    workspace(owner) { return app.panel?.workspace?.(owner) },
+    navigate(owner,scope,raw,history) {
+      if (find(owner.chat)?.input) return false
+      return app.panel?.navigate(owner,scope,raw,history)
+    },
+    freefall(owner,raw) {
+      return app.panel?.linked() && app.panel.owner?.key===owner.key && /\bfree ?fall\b/i.test(raw)
+    },
+    external(owner,line) {
+      const item=find(owner.chat)
+      if (!item || item.owner.key!==owner.key || !app.voice?.current()) return
+      item.external={kind:'external',text:line.slice(0,400)}
+      app.voice.notice()
+    },
     roster() {
       return [...chats.values()].map(({owner,label,input,update,token,seq,epoch,updating,since,row,children,awaiting,saved,turn})=>({
         owner,label,input,since,children,seq,epoch,updating,saved,turn,
@@ -2396,7 +2557,7 @@ function nativeDesk(app) {
     leave(owner) {
       const item=find(owner.chat)
       if (!item) return
-      item.question=item.ack=null
+      item.question=item.ack=item.progress=null
       item.result=''
     },
     lit(id) {
@@ -2414,7 +2575,8 @@ function importantUpdate(text) {
 
 function publicUpdate(raw) {
   if (typeof raw!=='string') return ''
-  const clean=raw.replace(/^\s*MEDIA:.*$/gim,' ').replace(/```[\s\S]*?(?:```|$)/g,' ')
+  const clean=raw.replace(/<(think|thinking|analysis|reasoning)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi,'')
+    .replace(/^\s*MEDIA:.*$/gim,' ').replace(/```[\s\S]*?(?:```|$)/g,' ')
     .replace(/https?:\/\/\S+|\/(?:Users|home|var|tmp)\/\S+/g,' ')
     .replace(/(?:bearer\s+|(?:token|api[_-]?key|secret|password)\s*[:=]\s*)\S+/gi,'[redacted]')
     .replace(/\s+/g,' ').trim()
@@ -2439,11 +2601,401 @@ function Glow({app}) {
     opacity:app.desk.lit(sessionId)?1:0,transition:'opacity 220ms ease-out'}})
 }
 
+// Lifecycle and captions travel independently of the voice socket and its speaker lease.
+class FreefallPanel {
+  serial=0
+  requestId=0
+  note=''
+  generation=0
+  status=''
+  listeners=new Set()
+  constructor(app) { this.app=app }
+  set(status) {
+    this.status=status
+    this.feedback('')
+  }
+  close(status='') {
+    this.waiting=false
+    this.pending=this.owner=this.task=this.observed=this.apps=this.request=null
+    this.recent=this.context=''
+    this.auto=this.enabled=false
+    this.records.clear()
+    this.generation++
+    this.stream?.close()
+    this.stream=this.last=null
+    this.set(status)
+  }
+  // The talker selects the destination. Only final spoken words cross as a request.
+  scope=Math.floor(Math.random()*2**48)
+  records=new Map()
+  linked() { return this.status==='Linked' || this.status==='Opened' }
+  send(packet) {
+    const ws=this.stream?.ws
+    if (ws?.readyState!==1 || ws.bufferedAmount>32768) return false
+    try { ws.send(JSON.stringify(packet)); return true } catch { return false }
+  }
+  record(owner) {
+    let record=this.records.get(owner.key)
+    if (!record) {
+      if (this.records.size>=24) this.records.delete(this.records.keys().next().value)
+      this.records.set(owner.key,record={owner})
+    }
+    record.owner=owner
+    return record
+  }
+  follow(owner) {
+    if (this.importKey && this.importKey!==owner.key) {
+      this.pending=this.importKey=null
+      this.feedback('')
+    }
+    if (owner.name!=='default' || remoteChat(owner)) return this.close()
+    if (!this.linked() || (this.owner?.key===owner.key && this.owner?.chat===owner.chat)) return
+    this.scope++
+    this.apps=this.request=null
+    this.recent=this.context=''
+    this.owner=owner
+    this.last=null
+    this.mirror(false)
+    this.send({op:'focus',scope:this.scope,chat:owner.chat || '',stored:owner.stored || '',
+      label:owner.label || (owner.draft?'New chat':'Hermes')})
+    this.mirror()
+  }
+  async loadContext(owner,scope) {
+    if (!owner.stored || !host.profileRoutes || !host.requestProfile) return
+    try {
+      const route=await localRoute(owner)
+      const result=await host.requestProfile(route,'session.transcript',
+        {session_id:owner.stored,limit:6,order:'latest'},5000)
+      if (!this.apps || result?.session_id!==owner.stored || scope!==this.scope || owner.key!==this.owner?.key ||
+          owner.key!==snapshot().key) return
+      this.recent=result.rows.filter(row=>['user','assistant'].includes(row.role) &&
+        (!row.display_kind || row.display_kind==='message') && !row.tool_calls?.length &&
+        typeof row.text==='string' && !credential.test(row.text))
+        .slice(-2).map(row=>row.role+': '+publicUpdate(row.text).slice(0,180)).join('\n')
+      this.syncContext()
+    } catch { /* A new local chat can start with just its project name. */ }
+  }
+  syncContext(history=[]) {
+    if (!this.apps || !this.owner) return
+    const live=history.filter(m=>!credential.test(m.content)).map(m=>
+      m.role+': '+publicUpdate(m.content).slice(0,160))
+    const job=this.app.desk?.context?.(this.owner)?.result
+    const label=publicUpdate(this.owner.label).slice(0,64)
+    this.context=[label && !credential.test(label) ? 'Project: '+label : '', ...live,
+      job && !credential.test(job) ? publicUpdate(job).slice(0,160) : '',this.recent]
+      .filter(Boolean).join('\n').slice(0,720)
+    this.send({op:'context',scope:this.scope,text:this.context})
+  }
+  workspace(owner) {
+    if (!this.linked() || this.owner?.key!==owner.key || owner.key!==snapshot().key ||
+        this.status!=='Opened' || !this.apps) return
+    const snapshotText=JSON.stringify({apps:this.apps,session:this.context,
+      task:this.task && {title:publicUpdate(this.task.title),status:this.task.status}})
+    return {scope:this.scope,apps:this.apps,snapshot:snapshotText.slice(0,1200)}
+  }
+  navigate(owner,scope,raw,history) {
+    if (this.workspace(owner)?.scope!==scope || this.waiting || !raw || raw.length>400 ||
+        /[\r\n]/.test(raw) || credential.test(raw)) return false
+    this.syncContext(history)
+    this.request=++this.requestId
+    return this.send({op:'navigate',scope,id:this.request,text:raw})
+  }
+  notify(message,kind='info') {
+    host.notify?.({kind,title:'Freefall',message})
+  }
+  async receive(msg) {
+    if (msg.event==='preparing') {
+      this.notify('Preparing Freefall for this version. The first build can take a few minutes. You can keep talking.')
+      return
+    }
+    if (msg.event==='live' && typeof msg.on==='boolean') {
+      const owner=snapshot()
+      if (!this.stream || owner.name!=='default' || remoteChat(owner)) return
+      const {app}=this
+      if (!msg.on) {
+        if (app.voice || app.state.checking) app.stop()
+      } else if (!app.voice && !app.state.checking) {
+        // Consent and the native Live switch share the normal Talk entry point.
+        // A focus handoff never emits this request.
+        await app.check()
+      }
+      return
+    }
+    if (msg.event==='attached' || msg.event==='launched') {
+      this.waiting=msg.pending===true
+      this.set(msg.event==='launched'?'Opened':'Linked')
+      this.follow(snapshot())
+      this.mirror()
+      return
+    }
+    if (msg.event==='task') return this.receiveTask(msg)
+    if (['cancel','unlink','transfer','lost','error'].includes(msg.event)) {
+      if (msg.event==='error') this.notify(msg.reason==='update'
+        ? 'Couldn’t prepare this Freefall release. Check the connection and Command Line Tools, then retry.'
+        : 'Couldn’t open Freefall. Close any other copy and retry.','warning')
+      if (msg.event==='lost') this.notify('Freefall disconnected. Voice can keep running.','warning')
+      return this.close(msg.event==='error'?'Unavailable':'')
+    }
+    if (!this.linked() || !this.owner || this.owner.key!==snapshot().key || msg.scope!==this.scope) return
+    if (msg.event==='interrupt') return this.interrupt(msg.id)
+    const record=this.record(this.owner)
+    if (msg.event==='workspace') {
+      const first=!this.apps
+      this.apps=msg.apps && Object.keys(msg.apps).length ? msg.apps : null
+      if (!this.apps) {
+        this.recent=this.context=''
+        this.send({op:'context',scope:this.scope,text:''})
+      } else if (first) {
+        this.syncContext()
+        this.loadContext(this.owner,this.scope)
+      }
+      return
+    }
+    if (msg.event==='receipt' && this.request && msg.request===this.request) {
+      this.request=null
+      if (msg.status!=='sent') this.app.desk.external(this.owner,
+        msg.status==='permissions' ? 'Check Freefall’s Mac permissions.' :
+        msg.status==='review' ? 'There’s a confirmation waiting in Freefall.' :
+        'Freefall isn’t ready. I didn’t send that.')
+      return
+    }
+    if (msg.event==='step') {
+      this.enabled=msg.enabled===true
+      if (!msg.chat && msg.text && !['pending','cancelled','declined'].includes(msg.status)) {
+        if (!this.app.voice?.current()) this.notify(msg.text)
+        else this.app.desk.external(this.owner,msg.text)
+      }
+      return
+    }
+    if (msg.event==='activity') {
+      if (typeof msg.offline==='boolean' && msg.offline!==this.waiting) {
+        this.waiting=msg.offline
+        this.feedback('')
+      }
+      const previous=this.task
+      this.task=msg.task || null
+      if (record.advice && this.task && (this.task.ref!==record.advice.ref || this.task.status!=='needs input')) {
+        record.advice=null
+      }
+      if (!this.task) { this.observed=null;return }
+      if (this.task.ref!==previous?.ref) {
+        this.observed={owner:this.owner,ref:this.task.ref}
+        return
+      }
+      if (!this.observed || !['active','queued'].includes(previous.status)) return
+      const {owner}=this.observed
+      if (this.auto && this.task.status==='needs input' && owner.key===this.owner.key &&
+          !this.observed.sent && !record.advice && !owner.draft && gatewayReady()) {
+        this.observed.sent=true
+        return this.advise(record,this.task)
+      }
+      const title=publicUpdate(this.task.title)
+      const about=plainSpeech(title) && title && title.length<65 ? ' “'+title+'”' : ''
+      if (this.task.status==='needs input')
+        this.app.desk.external(owner,'Freefall is waiting for your input'+(about?' on'+about:'')+'.')
+      if (this.task.status==='completed')
+        this.app.desk.external(owner,'Freefall finished'+(about || ' your task')+'.')
+      return
+    }
+    if (msg.event==='auto') {
+      this.auto=msg.enabled===true
+      if (!this.auto) this.records.clear()
+      return
+    }
+    if (msg.event==='endVoice' && msg.id===this.serial && this.last?.voice &&
+        this.last.mode!=='Hidden' && this.last.voice===this.app.voice) this.app.stop()
+  }
+  device(owner,raw,enrolled) {
+    if (!this.linked() || this.owner?.key!==owner.key || owner.key!==snapshot().key) return
+    if (/^(?:please )?import (?:my |the )?free ?fall task[.!?]*$/i.test(raw)) {
+      this.importTask()
+      return 'I’ll put the task in your draft.'
+    }
+    if (/^(?:please )?stop (?:computer use|freefall actions)[.!?]*$/i.test(raw)) {
+      this.enabled=false
+      if (!this.send({op:'stopSteps',scope:this.scope})) return 'Check Freefall. I couldn’t confirm the stop.'
+      return 'I’m turning off scroll previews.'
+    }
+    const match=/^(?:please[,]? )?scroll (up|down)(?:,? please)?[.!?]*$/i.exec(raw)
+    if (!match) return
+    if (!this.enabled) return 'Reconnect Freefall and allow scroll previews first.'
+    if (!enrolled) return 'Ask in the chat or turn on Voice ID first.'
+    if (!this.send({op:'scroll',scope:this.scope,id:++this.requestId,direction:match[1].toLowerCase()}))
+      return 'I couldn’t reach the Freefall panel.'
+    return 'Review the scroll preview on your Mac.'
+  }
+  async advise(record,task) {
+    // The stock /btw fork denies tools. No automatic conversation turn,
+    // queued prompt, attachment, decision, or fallback to a tool-using agent.
+    const {owner}=record
+    if (owner.draft || !owner.chat || !gatewayReady() || record.advice) return
+    const token=record.advice={ref:task.ref}
+    try {
+      const route=await localRoute(owner)
+      if (!this.auto || record.advice!==token || this.owner?.key!==owner.key ||
+          owner.key!==snapshot().key || this.task?.ref!==task.ref || this.task.status!=='needs input') {
+        if (record.advice===token) record.advice=null
+        return
+      }
+      const text='Freefall needs input on “'+task.title+'”. What would you suggest as the next step?'
+      token.question=text
+      const reply=await host.requestProfile(route,'prompt.btw',{session_id:owner.chat,text},8000)
+      if (!reply?.task_id) throw Error()
+      token.id=reply.task_id
+      if (token.early?.payload.task_id===token.id) this.event(token.early)
+      token.early=null
+    } catch {
+      if (record.advice!==token) return
+      record.advice=null
+      this.notify('Freefall needs your input. Check the task in Freefall.','warning')
+    }
+  }
+  event(e) {
+    if (!this.linked() || e.replayed || !e.session_id) return
+    const record=[...this.records.values()].find(r=>r.owner.chat===e.session_id || r.owner.stored===e.session_id)
+    if (!record || (e.profile && e.profile!==record.owner.name) ||
+        (e.connectionId && e.connectionId!==record.owner.connection)) return
+    const p=e.payload || {}
+    if (e.type==='btw.complete' && p.task_id && record.advice) {
+      if (!record.advice.id && p.question && p.question===record.advice.question) {
+        record.advice.early=e
+        return
+      }
+      if (record.advice.id!==p.task_id) return
+      record.advice=null
+      if (!this.auto) return
+      const line=publicUpdate(p.text)
+      if (!line || /^error:/i.test(line)) return this.notify('Check the Freefall task in Hermes.','warning')
+      // Hermes already writes btw.complete to its owning thread.
+      this.app.desk.external(record.owner,plainSpeech(line) ? line : 'I left a suggestion in the chat.')
+    }
+  }
+  importTask() {
+    if (this.pending || !['Linked','Opened'].includes(this.status)) return
+    const owner=snapshot()
+    if (!owner.chat || owner.name!=='default' || remoteChat(owner)) return
+    const id=++this.requestId
+    this.importKey=owner.key
+    this.pending={id,owner}
+    this.feedback('Reading…')
+    try {
+      this.stream.ws.send(JSON.stringify({op:'latest_task',id}))
+    } catch { this.close('Unavailable') }
+  }
+  feedback(note) {
+    this.note=note
+    for (const listener of this.listeners) listener()
+  }
+  async receiveTask({id,task,error}) {
+    const request=this.pending
+    if (!request || !id || id!==request.id) return
+    request.id=null
+    const {owner}=request
+    const finish=note=>{
+      if (this.pending!==request) return
+      this.pending=null
+      this.feedback(owner.key===snapshot().key ? note : '')
+      if (this.owner?.key===owner.key && this.note) this.notify(this.note)
+    }
+    if (owner.key!==snapshot().key) return finish('')
+    if (error) return finish('Retry import')
+    if (!task) return finish('No tasks · retry')
+    try {
+      // A block appends at the existing draft. Never submit a task automatically
+      // or hydrate a task's @file or /command as a composer attachment.
+      const title=task.title.replace(/\s+/g,' ').replace(/@/g,'＠').replace(/(^|\s)\//g,'$1／')
+      const draft='Help me with this Freefall task ('+task.status+').\n“'+title+'”'
+      const ok=await host.composer.insertText(owner.stored || owner.chat,draft,{mode:'block'})
+      finish(ok?'Added to draft':'Retry import')
+    } catch { finish('Retry import') }
+  }
+  async toggle(ctx,follow=false) {
+    if (this.linked() || this.status==='Connecting') return this.close()
+    const generation=++this.generation
+    this.set('Connecting')
+    try {
+      const stream=await LiveStream.connect(ctx,follow?'/freefall/follow':'/freefall')
+      if (!stream) throw Error()
+      if (generation!==this.generation) return stream.close()
+      this.stream=stream
+      stream.onlost=()=>{if(this.stream===stream) this.close('Unavailable')}
+      stream.ws.onmessage=({data})=>{
+        if (this.stream!==stream) return
+        try {
+          this.receive(JSON.parse(data)).catch(()=>this.close('Unavailable'))
+        } catch { this.close('Unavailable') }
+      }
+    } catch {
+      if (generation===this.generation) this.close('Unavailable')
+    }
+  }
+  mirror(hidden=this.app.hidden ?? globalThis.document?.hidden) {
+    const ws=this.stream?.ws
+    if (ws?.readyState!==1 || this.status==='Connecting') return
+    const {voice,state}=this.app
+    const phase=state?.state?.replace(/…$/,'')
+    const visible=hidden && voice && !voice.moving && !voice.stopped && phase
+    const mode=!visible?'Hidden':['Speaking','Listening','Transcribing'].includes(phase)?phase:'Thinking'
+    const text=visible ? (state.caption || '').slice(0,240) : ''
+    const live=!!(voice && !voice.stopped && phase && phase!=='Connecting microphone')
+    const revision=voice?.revision
+    if (this.last?.live===live && this.last.mode===mode && this.last.text===text &&
+        this.last.voice===voice && this.last.revision===revision) return
+    if (ws.bufferedAmount>16384) return this.close('Unavailable')
+    this.last={mode,text,voice,revision,live}
+    ws.send(JSON.stringify({state:mode,text,live,id:++this.serial}))
+  }
+  interrupt(id) {
+    const {voice,state}=this.app
+    if (this.last?.mode==='Speaking' && id===this.serial && this.last.voice===voice &&
+        voice.revision===this.last.revision && state.state==='Speaking' && !voice.moving) {
+      this.last=null
+      voice.accept({})
+    }
+  }
+}
+
+function ComputerLink({app,ctx}) {
+  const panel=app.panel
+  const [,set]=useState(0)
+  useEffect(()=>{
+    const update=()=>set(value=>value+1)
+    panel.listeners.add(update)
+    return ()=>panel.listeners.delete(update)
+  },[panel])
+  const {status}=panel
+  useValue(host.state.profile)
+  useValue(host.state.focusedSessionId)
+  const owner=snapshot()
+  if (remoteChat(owner) || owner.name!=='default') return null
+  const label=panel.waiting?'Waiting for Freefall · click to disconnect':({
+    Connecting:'Cancel Freefall connection',
+    Unavailable:'Retry Freefall · check the app and the local helper',
+    Linked:'Turn off Freefall link',
+    Opened:'Turn off Freefall and quit the app'
+  })[status] || 'Turn on Freefall'
+  const tone=panel.waiting?'text-(--ui-text-secondary)':panel.linked()?'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary':
+    status==='Unavailable'?'text-destructive':
+    'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+  return h(Button,{type:'button',variant:'ghost',size:'icon','aria-label':label,title:label,
+    'aria-pressed':panel.linked() && !panel.waiting,'aria-busy':!!panel.waiting || status==='Connecting',
+    className:'size-(--composer-control-size) shrink-0 rounded-md '+tone,onClick:()=>panel.toggle(ctx)},
+    h('svg',{width:17,height:17,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.8,
+      strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},
+      h('rect',{x:3,y:4,width:18,height:13,rx:2}),h('path',{d:'M12 17v4M8 21h8'}),
+      panel.waiting || status==='Connecting'?h('path',{d:'M8.5 10.5h.1m3.4 0h.1m3.4 0h.1'}):
+      panel.linked()?h('path',{d:'m8.5 10.5 2.5 2.5 4.5-5'}):
+      status==='Unavailable'?h('path',{d:'M12 7.5v3.2m0 2.7v.1'}):
+      null))
+}
+
 function session(ctx) {
   const app = {
     state:{}, timings:new Timings(), vocabulary:new Vocabulary(), listeners:new Set(),
     show(value) {
+      if (app.state?.state!==value.state) app.quietAt=Date.now()
       app.state = value
+      if (app.panel?.stream) app.panel.mirror()
       for (const listener of app.listeners) listener(value)
     },
     stop() {
@@ -2487,7 +3039,7 @@ function session(ctx) {
       if (track) track.onended=()=>voice.stop('Microphone disconnected.')
       voice.loadTerms()
       voice.show({state:'Listening'})
-      if (!voice.idle) app.desk.resume()
+      app.desk.join()
       voice.notice()
       app.desk.sync()
     },
@@ -2495,6 +3047,7 @@ function session(ctx) {
       app.stop()
       const owner = app.owner = snapshot()
       if (!owner.chat) return app.show({error:'Open a chat to start Live voice.'})
+      app.desk.watch(owner)
       app.show({checking:true})
       let live
       try {
@@ -2537,18 +3090,36 @@ function session(ctx) {
 // Desktop pop-outs are separate renderers. Transfer only a live session's
 // ownership and update metadata. Never send audio, answers or prompts.
 function linkWindows(ctx,app,channel,win) {
-  let claim, forwarded=[]
+  let claim, linkClaim, forwarded=[]
   const focused = ()=>win.document.hasFocus()
   ctx.addEventListener(win,'focus',()=>{
-    if (app.owner || !focused()) return
+    if (!focused()) return
     const {chat,name,connection}=snapshot()
+    if (app.panel && !app.panel.stream && name==='default' && !remoteChat({connection}) && chat) {
+      linkClaim=crypto.randomUUID()
+      channel.postMessage({type:'freefallClaim',id:linkClaim,name,connection})
+    }
+    if (app.owner) return
     if (!chat) return
     claim=crypto.randomUUID()
     channel.postMessage({type:'claim',id:claim,name,connection})
   })
-  ctx.addEventListener(win,'blur',()=>{claim=null})
+  ctx.addEventListener(win,'blur',()=>{claim=linkClaim=null})
   ctx.onDispose(()=>channel.close())
   channel.onmessage=async ({data})=>{
+    if (data.type==='freefallClaim' || data.type==='freefallGrant') {
+      const owner=snapshot()
+      if (!app.panel || owner.name!=='default' || remoteChat(owner) ||
+          data.name!==owner.name || data.connection!==owner.connection) return
+      if (data.type==='freefallClaim' && !focused() && app.panel.linked()) {
+        channel.postMessage({type:'freefallGrant',id:data.id,name:owner.name,connection:owner.connection})
+      } else if (data.type==='freefallGrant' && linkClaim && data.id===linkClaim &&
+          focused() && !app.panel.stream && owner.chat) {
+        linkClaim=null
+        await app.panel.toggle(ctx,true)
+      }
+      return
+    }
     if (data.type==='event') {
       if (app.voice?.desk) app.desk.event(data.event)
       return
@@ -2572,7 +3143,7 @@ function linkWindows(ctx,app,channel,win) {
     }
   }
   return e=>{
-    if (app.voice?.desk) return app.desk.event(e)
+    if (app.voice?.desk || app.state.checking) return app.desk.event(e)
     if (!forwarded.includes(e.session_id) || e.replayed ||
         !/^(message\.(start|complete)|subagent\.(start|complete)|background\.complete|(approval|clarify)\.(request|settled))$/.test(e.type)) return
     const {type,session_id,profile,connectionId,seq,replayEpoch,replay_epoch}=e
@@ -2586,8 +3157,15 @@ export default {
   id:'hermes-full-duplex', name:'Full Duplex',
   register(ctx) {
     const app = session(ctx)
+    app.panel=new FreefallPanel(app)
+    const visibility=()=>app.panel.mirror()
+    globalThis.document?.addEventListener?.('visibilitychange',visibility)
+    app.nativeControls=ctx.nativeVoiceControls===true
+    if (!app.nativeControls) ctx.register({id:'computer',area:COMPOSER_AREAS.leading,
+      render:()=>h(ComputerLink,{app,ctx})})
     const changed = () => {
       const next = snapshot()
+      app.panel.follow(next)
       if (app.voice && (app.owner.key!==next.key || app.owner.chat!==next.chat)) {
         app.voice.moving = true
         app.voice.silence()
@@ -2597,9 +3175,15 @@ export default {
     }
     const receive = typeof BroadcastChannel==='function' && typeof window!=='undefined'
       ? linkWindows(ctx,app,new BroadcastChannel('hermes-full-duplex:live'),window)
-      : e=>{ if (app.voice?.desk) app.desk.event(e) }
-    ctx.onEvent('*',receive)
-    ctx.setInterval?.(()=>app.desk.sync(true),4500)
+      : e=>{ if (app.voice?.desk || app.state.checking) app.desk.event(e) }
+    ctx.onEvent('*',e=>{
+      app.panel.event(e)
+      return receive(e)
+    })
+    ctx.setInterval?.(()=>{
+      app.desk.progress()
+      app.desk.sync(true)
+    },4500)
     ctx.register({id:'activity',area:CHAT_OVERLAY_AREA,render:()=>h(Glow,{app})})
     const atoms = [host.state.profile,host.state.focusedSessionId,host.state.focusedStoredSessionId,host.state.cwd,
       host.state.focusedSessionOwner,host.state.connectionId]
@@ -2611,6 +3195,8 @@ export default {
     const changedDevices=()=>app.voice?.checkOutput()
     media?.addEventListener?.('devicechange',changedDevices)
     ctx.onDispose(()=>{
+      globalThis.document?.removeEventListener?.('visibilitychange',visibility)
+      app.panel.close()
       media?.removeEventListener?.('devicechange',changedDevices)
       app.stop()
       off.forEach(fn=>fn())

@@ -1,0 +1,105 @@
+mode,trial,clip,job,bucket,caption_ms,commit_ms,token_ms,answer_ms,finished_ms,attempts,notice,transcript,answer,draft_ms,validated_ms,synthesis_ms,rendered_ms,discarded,requests,run,asr_exact,tts_ms
+native,1,banana,,first,957,769,3205,3644,4308,1,1,What color is a ripe banana just the color.,Yellow.,332,3206,3206,3643,0,1,initial,1,437
+native,2,week,,warm,918,458,1102,1388,2391,1,0,How many days are in a week?  Answer in two words.,Seven days.,325,1166,1150,1387,0,1,initial,1,237
+native,3,ocean,,warm,760,568,903,1151,1944,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,197,961,944,1150,0,1,initial,1,206
+native,4,math,,warm,758,717,1607,1862,2577,1,0,What is seven plus five?  Just the number.,Twelve.,,1673,1656,1861,1,2,initial,1,205
+native,5,sky,,warm,763,509,1012,1746,8306,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",285,1206,1140,1727,0,1,initial,1,587
+native,6,preference,,warm,910,397,1195,1646,3643,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",164,1315,1299,1645,0,1,initial,1,346
+native,7,boil,,warm,759,629,930,1289,2962,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,250,1003,987,1288,0,1,initial,1,301
+native,8,change,,warm,927,476,1078,1513,3823,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,360,1166,1150,1511,0,1,initial,1,361
+native,9,ice,,warm,760,455,1192,2144,15676,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because the pressure inside a glacier causes the crystals at contact points to melt and reform, letting layers slide past each other. It's essentially a very slow, viscous fluid deforming under its own weight over time.",,1587,1390,2141,1,2,initial,0,751
+native,10,shorten,,warm,761,363,1029,1454,7302,1,0,Make that shorter.,"Pressure melts ice at contact points, letting crystals slide past each other under the glacier's own weight.",284,1217,1118,1453,0,1,initial,1,335
+native,11,season,,warm,760,505,1067,1299,1994,1,0,Which season comes after spring?,Summer.,363,1116,1101,1298,0,1,initial,1,197
+native,12,banana,,warm,754,797,1058,1280,1940,1,0,What color is a ripe banana just the color.,Yellow.,365,1109,1092,1280,0,1,initial,1,188
+realtime,1,banana,,first,856,852,2686,2885,3576,1,0,What color is a ripe banana just the color.,Yellow.,213,2687,2687,2884,0,1,initial,1,197
+realtime,2,week,,warm,851,531,870,1154,2191,1,0,How many days are in a week?  Answer in two words.,Seven days.,230,932,916,1153,0,1,initial,1,237
+realtime,3,ocean,,warm,781,616,938,1174,1999,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,238,995,979,1174,0,1,initial,1,195
+realtime,4,math,,warm,774,631,1548,1796,2530,0,0,What is seven plus five?  Just the number.,Twelve.,,1614,1597,1795,0,1,initial,1,198
+realtime,5,sky,,warm,786,482,1036,1705,8613,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",346,1235,1165,1704,0,1,initial,1,539
+realtime,6,preference,,warm,788,410,1138,1561,3657,0,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",,1257,1241,1560,0,1,initial,1,319
+realtime,7,boil,,warm,775,535,1406,1991,5553,1,0,"At sea level, what temperature does water boil at?",Water boils at 100 degrees Celsius at sea level.,398,1542,1526,1991,0,1,initial,1,465
+realtime,8,change,,warm,831,357,1080,1493,3884,0,0,Actually say that in Fahrenheit.,That's 212 degrees Fahrenheit.,,1184,1169,1492,0,1,initial,1,323
+realtime,9,ice,,warm,783,499,976,1436,15815,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because under enough pressure, the crystal structure deforms — layers of molecules slide past each other. In glaciers, the weight of accumulated snow creates that pressure, causing the ice to slowly deform and move downhill.",243,1304,1058,1434,0,1,initial,0,376
+realtime,10,shorten,,warm,785,460,1209,1754,7367,1,0,Make that shorter.,"Glaciers flow because the weight of the ice deforms it, letting molecules slide past each other.",336,1396,1344,1754,0,1,initial,1,410
+realtime,11,season,,warm,777,548,1254,1470,2197,0,0,Which season comes after spring?,Summer.,,1304,1288,1470,0,1,initial,1,182
+realtime,12,banana,,warm,774,850,939,1154,1841,1,0,What color is a ripe banana just the color.,Yellow.,214,1006,990,1154,0,1,initial,1,164
+native,1,banana,,first,830,777,876,1079,1742,1,0,What color is a ripe banana just the color.,Yellow.,187,931,915,1076,0,1,candidate,1,161
+native,2,week,,warm,925,454,923,1200,2201,1,0,How many days are in a week?  Answer in two words.,Seven days.,322,986,971,1199,0,1,candidate,1,228
+native,3,ocean,,warm,764,603,878,1163,1953,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,195,929,914,1163,0,1,candidate,1,249
+native,4,math,,warm,754,717,1385,1629,2353,1,0,What is seven plus five?  Just the number.,Twelve.,,1450,1434,1629,1,2,candidate,1,195
+native,5,sky,,warm,767,506,983,1556,7355,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths more than red ones, so we see blue light from every direction.",287,1167,1095,1535,0,1,candidate,1,440
+native,6,preference,,warm,925,399,909,1340,3634,1,0,Please use metric units when we talk.,"Got it, I'll use metric units from now on.",184,1037,1020,1338,0,1,candidate,1,318
+native,7,boil,,warm,767,628,981,1313,2986,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,250,1056,1040,1312,0,1,candidate,1,272
+native,8,change,,warm,930,474,1085,1510,3818,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,363,1173,1158,1508,0,1,candidate,1,350
+native,9,ice,,warm,757,440,1148,2063,13053,1,0,Why does ice flow?  Give two short sentences.,Ice flows because the pressure at the base of a glacier causes the ice crystals to deform and slide past each other. It also slides along the ground beneath it on a thin layer of meltwater.,,1465,1338,2060,1,2,candidate,0,722
+native,10,shorten,,warm,758,361,1022,2009,8737,1,1,Make that shorter.,"Pressure deforms the ice crystals so they slide past each other, and the glacier also slides on meltwater underneath.",284,1243,1158,1639,0,1,candidate,1,481
+native,11,season,,warm,760,500,1087,1296,2000,1,0,Which season comes after spring?,Summer.,363,1137,1121,1295,0,1,candidate,1,174
+native,12,banana,,warm,751,788,1084,1309,1978,1,0,What color is a ripe banana just the color.,Yellow.,369,1135,1119,1308,0,1,candidate,1,189
+realtime,1,banana,,first,857,849,930,1139,1833,1,0,What color is a ripe banana just the color.,Yellow.,204,985,969,1138,0,1,candidate,1,169
+realtime,2,week,,warm,850,528,864,1146,2186,1,0,How many days are in a week?  Answer in two words.,Seven days.,213,928,912,1146,0,1,candidate,1,234
+realtime,3,ocean,,warm,784,622,942,1190,2018,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,244,1000,984,1190,0,1,candidate,1,206
+realtime,4,math,,warm,781,628,1392,1646,2381,0,0,What is seven plus five?  Just the number.,Twelve.,,1456,1441,1646,0,1,candidate,1,205
+realtime,5,sky,,warm,787,475,1104,1803,8558,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than other colors, a effect called Rayleigh scattering.",368,1274,1223,1802,0,1,candidate,1,579
+realtime,6,preference,,warm,790,402,1092,1515,3610,0,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",,1212,1196,1514,0,1,candidate,1,318
+realtime,7,boil,,warm,778,531,1101,1680,5236,1,0,"At sea level, what temperature does water boil at?",Water boils at 100 degrees Celsius at sea level.,398,1235,1219,1680,0,1,candidate,1,461
+realtime,8,change,,warm,819,347,1040,1473,3856,0,0,Actually say that in Fahrenheit.,That's 212 degrees Fahrenheit.,,1143,1126,1472,0,1,candidate,1,346
+realtime,9,ice,,warm,781,511,945,1435,13080,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because it deforms under its own weight, with layers of crystals sliding past each other. It's also at its melting point on the surface, so there's a thin water layer that lets the base slide.",259,1272,1051,1434,0,1,candidate,0,383
+realtime,10,shorten,,warm,780,464,1037,1434,6097,1,0,Make that shorter.,"Ice deforms under its own weight, and a thin water layer at the base helps it slide.",330,1234,1134,1434,0,1,candidate,1,300
+realtime,11,season,,warm,771,551,1258,1486,2213,0,0,Which season comes after spring?,Summer.,,1307,1291,1485,0,1,candidate,1,194
+realtime,12,banana,,warm,769,862,936,1157,1852,1,0,What color is a ripe banana just the color.,Yellow.,214,993,976,1156,0,1,candidate,1,180
+native,1,banana,,first,771,794,2715,2913,3568,1,1,What color is a ripe banana just the color.,Yellow.,360,2716,2716,2911,0,1,controlbase,1,195
+native,2,week,,warm,919,462,924,1210,2215,1,0,How many days are in a week?  Answer in two words.,Seven days.,329,989,973,1209,0,1,controlbase,1,236
+native,3,ocean,,warm,753,570,858,1105,1903,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,186,916,900,1104,0,1,controlbase,1,204
+native,4,banana,,warm,759,800,1262,1490,2157,1,0,What color is a ripe banana just the color.,Yellow.,350,1311,1294,1489,0,1,controlbase,1,195
+native,5,week,,warm,914,448,1038,1320,2315,1,0,How many days are in a week?  Answer in two words.,Seven days.,338,1104,1088,1320,0,1,controlbase,1,232
+native,6,ocean,,warm,753,565,894,1138,1926,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,181,944,928,1137,0,1,controlbase,1,209
+realtime,1,banana,,first,1032,856,3466,3689,4384,1,0,What color is a ripe banana just the color.,Yellow.,222,3467,3467,3688,0,1,controlbase,1,221
+realtime,2,week,,warm,856,526,1051,1338,2380,1,0,How many days are in a week?  Answer in two words.,Seven days.,214,1113,1097,1337,0,1,controlbase,1,240
+realtime,3,ocean,,warm,783,616,931,1181,2006,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,265,989,973,1181,0,1,controlbase,1,208
+realtime,4,banana,,warm,782,849,893,1129,1822,1,0,What color is a ripe banana just the color.,Yellow.,208,949,933,1128,0,1,controlbase,1,195
+realtime,5,week,,warm,855,526,925,1212,2258,1,0,How many days are in a week?  Answer in two words.,Seven days.,236,991,975,1211,0,1,controlbase,1,236
+realtime,6,ocean,,warm,784,613,911,1139,1967,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,247,960,944,1138,0,1,controlbase,1,194
+native,1,banana,,first,766,783,1120,1339,1999,1,0,What color is a ripe banana just the color.,Yellow.,372,1169,1155,1335,0,1,controlfinal,1,180
+native,2,week,,warm,925,457,932,1220,2224,1,0,How many days are in a week?  Answer in two words.,Seven days.,344,997,982,1218,0,1,controlfinal,1,236
+native,3,ocean,,warm,764,561,893,1163,1955,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,204,950,934,1162,0,1,controlfinal,1,228
+native,4,banana,,warm,752,777,1104,1156,1821,1,0,What color is a ripe banana just the color.,Yellow.,365,1154,1138,1138,0,1,controlfinal,1,0
+native,5,week,,warm,912,511,1003,1069,2071,1,0,How many days are in a week?  Answer in two words.,Seven days.,328,1069,1053,1053,0,1,controlfinal,1,0
+native,6,ocean,,warm,759,573,904,955,1743,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,201,954,938,938,0,1,controlfinal,1,0
+realtime,1,banana,,first,896,866,913,1142,1836,1,0,What color is a ripe banana just the color.,Yellow.,201,967,952,1141,0,1,controlfinal,1,189
+realtime,2,week,,warm,845,527,848,1118,2167,1,0,How many days are in a week?  Answer in two words.,Seven days.,218,911,895,1117,0,1,controlfinal,1,222
+realtime,3,ocean,,warm,781,718,953,1187,2017,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,248,1010,993,1186,0,1,controlfinal,1,193
+realtime,4,banana,,warm,779,855,909,960,1650,1,0,What color is a ripe banana just the color.,Yellow.,212,959,943,943,0,1,controlfinal,1,0
+realtime,5,week,,warm,868,529,1131,1200,2241,1,0,How many days are in a week?  Answer in two words.,Seven days.,244,1199,1183,1183,0,1,controlfinal,1,0
+realtime,6,ocean,,warm,780,620,954,1004,1827,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,255,1003,987,987,0,1,controlfinal,1,0
+native,1,banana,,first,901,769,965,1184,1846,1,0,What color is a ripe banana just the color.,Yellow.,251,1018,1002,1181,0,1,release,1,179
+native,2,week,,warm,918,462,931,1212,2215,1,0,How many days are in a week?  Answer in two words.,Seven days.,330,994,977,1211,0,1,release,1,234
+native,3,ocean,,warm,762,571,871,1112,1899,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,204,928,911,1111,0,1,release,1,200
+native,4,math,,warm,758,717,1413,1642,2358,1,0,What is seven plus five?  Just the number.,Twelve.,,1478,1462,1641,1,2,release,1,179
+native,5,sky,,warm,762,506,1020,2176,7973,1,1,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths more than red ones, so we see blue light from every direction.",307,1207,1133,1607,0,1,release,1,474
+native,6,preference,,warm,924,406,874,1301,3300,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",183,995,979,1300,0,1,release,1,321
+native,7,boil,,warm,758,629,957,1520,4906,1,0,"At sea level, what temperature does water boil at?",Water boils at 100 degrees Celsius at sea level.,256,1093,1077,1519,0,1,release,1,442
+native,8,change,,warm,934,479,1036,1502,3769,1,0,Actually say that in Fahrenheit.,That's 212 degrees Fahrenheit.,364,1140,1124,1501,0,1,release,1,377
+native,9,ice,,warm,757,449,948,2045,14777,1,0,Why does ice flow?  Give two short sentences.,Ice flows because the pressure at the base of a glacier causes the ice crystals to deform and slide past each other under their own weight. It also slides at the base where meltwater acts as a lubricant against the bedrock.,208,1304,1168,2039,0,1,release,0,871
+native,10,shorten,,warm,763,358,975,1696,5736,1,0,Make that shorter.,Ice deforms under its own weight and slides on meltwater at the base.,266,1141,1125,1692,0,1,release,1,567
+native,11,season,,warm,758,509,1084,1333,2030,1,0,Which season comes after spring?,Summer.,363,1135,1118,1332,0,1,release,1,214
+native,12,banana,,warm,755,780,1078,1130,1797,1,0,What color is a ripe banana just the color.,Yellow.,371,1129,1113,1113,0,1,release,1,0
+realtime,1,banana,,first,888,857,971,1215,1904,1,0,What color is a ripe banana just the color.,Yellow.,224,1024,1009,1214,0,1,release,1,205
+realtime,2,week,,warm,858,530,820,1120,2162,1,0,How many days are in a week?  Answer in two words.,Seven days.,239,884,868,1120,0,1,release,1,252
+realtime,3,ocean,,warm,781,608,970,1209,2041,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,258,1028,1012,1209,0,1,release,1,197
+realtime,4,math,,warm,779,620,1301,1560,2313,0,0,What is seven plus five?  Just the number.,Twelve.,,1366,1351,1560,0,1,release,1,209
+realtime,5,sky,,warm,784,483,1047,1755,8632,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",352,1239,1175,1754,0,1,release,1,579
+realtime,6,preference,,warm,792,409,1079,1516,3616,0,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",,1199,1183,1515,0,1,release,1,332
+realtime,7,boil,,warm,779,517,1070,1603,5423,1,0,"At sea level, what temperature does water boil at?",100 degrees Celsius at standard atmospheric pressure.,396,1184,1165,1603,0,1,release,1,438
+realtime,8,change,,warm,834,358,1016,1411,3541,0,0,Actually say that in Fahrenheit.,212 degrees Fahrenheit.,,1097,1080,1411,0,1,release,1,331
+realtime,9,ice,,warm,786,503,1193,1853,12958,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because the pressure inside a glacier deforms the crystal structure, letting layers slide past each other. It also creeps under its own weight, like a very slow, viscous fluid.",265,1509,1337,1851,0,1,release,0,514
+realtime,10,shorten,,warm,778,464,1086,1502,5275,1,0,Make that shorter.,"Pressure deforms the crystal structure, and gravity makes it creep.",325,1221,1169,1501,0,1,release,1,332
+realtime,11,season,,warm,834,3747,4599,5106,5867,0,0,Which season comes after spring?,Summer.,,4642,4642,5101,0,1,release,1,459
+realtime,12,banana,,warm,1751,3669,2973,3674,4377,1,0,What color is a ripe banana just the color.,Yellow.,2261,3032,3015,3015,0,1,release,1,0
+native,1,banana,,first,983,769,1083,1326,1996,1,0,What color is a ripe banana just the color.,Yellow.,366,1131,1116,1322,0,1,confirmed,1,206
+native,2,sky,,warm,763,498,897,1308,7046,1,0,Why is the sky blue?  Answer in one short sentence.,"Sunlight scatters off air molecules, and blue light scatters more than other colors, so the sky looks blue.",279,1119,986,1294,0,1,confirmed,1,308
+native,3,season,,warm,765,496,1096,1321,2024,1,0,Which season comes after spring?,Summer.,363,1154,1138,1320,0,1,confirmed,1,182
+native,4,banana,,warm,751,792,1051,1101,1772,1,0,What color is a ripe banana just the color.,Yellow.,356,1100,1084,1084,0,1,confirmed,1,0
+realtime,1,banana,,first,777,836,913,1113,1805,1,0,What color is a ripe banana just the color.,Yellow.,214,969,953,1112,0,1,confirmed,1,159
+realtime,2,sky,,warm,787,473,969,1361,6998,1,0,Why is the sky blue?  Answer in one short sentence.,"Sunlight scatters off air molecules, and blue light scatters more than other colors, so we see blue.",337,1182,1056,1361,0,1,confirmed,1,305
+realtime,3,season,,warm,780,551,1244,1456,2186,0,0,Which season comes after spring?,Summer.,,1301,1285,1456,0,1,confirmed,1,171
+realtime,4,banana,,warm,774,846,902,953,1643,1,0,What color is a ripe banana just the color.,Yellow.,203,952,935,935,0,1,confirmed,1,0
