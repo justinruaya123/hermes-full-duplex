@@ -140,6 +140,14 @@ def response_rows(events, bounds, *, standalone=False):
         row['discarded'] = max(0, row['attempts'] - int('draft' in marks))
         row['requests'] = 1 + row['discarded']
         start_ms = row['draft_ms'] if 'draft' in marks else row['commit_ms']
+        # Measure each interval on its own turn. A private request can
+        # start before commit. A cache hit still counts toward delivery.
+        row['to_token_ms'] = row['token_ms'] - start_ms
+        row['heart_ms'] = None
+        if 'synthesis' in marks and 'rendered' in marks:
+            row['heart_ms'] = row['rendered_ms'] - row['synthesis_ms']
+            if row['heart_ms'] < 0:
+                raise ValueError(f'Invalid render timing in {mode} trial {trial}')
         if (not row['answer'] or not 0 <= row['commit_ms'] <= row['answer_ms'] <= row['finished_ms']
                 or not 0 <= start_ms <= row['token_ms'] <= row['answer_ms']):
             raise ValueError(f'Invalid response timing in {mode} trial {trial}')
@@ -183,9 +191,13 @@ if __name__ == '__main__':
             loaded = [r for r in rows if r['mode'] == mode and r['matched']]
             if loaded:
                 print(mode, len(loaded), 'requests', sum(r['requests'] for r in loaded),
-                      'discarded', sum(r['discarded'] for r in loaded))
-                for key in ('caption_ms', 'commit_ms', 'token_ms', 'validated_ms', 'synthesis_ms', 'rendered_ms', 'answer_ms'):
-                    print(key, tails(r[key] for r in loaded))
+                      'discarded', sum(r['discarded'] for r in loaded),
+                      'under_1s', sum(r['answer_ms'] < 1000 for r in loaded))
+                for key in ('caption_ms', 'commit_ms', 'token_ms', 'validated_ms', 'synthesis_ms', 'rendered_ms',
+                            'to_token_ms', 'heart_ms', 'answer_ms'):
+                    values = [r[key] for r in loaded if r[key] is not None]
+                    if values:
+                        print(key, tails(values))
     with target.open('w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator='\n')
         writer.writeheader()

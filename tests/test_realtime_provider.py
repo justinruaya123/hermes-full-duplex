@@ -725,7 +725,7 @@ class HandoffTests(unittest.IsolatedAsyncioTestCase):
         packets = [{'verified': True, 'partial': 'Redis cash'}, {'text': 'Redis cash.'}]
         with patch.object(api, 'require_enabled'), patch.object(api, 'start_turn', AsyncMock(
                 return_value={'id':'demo'})) as start, patch.object(api, 'lookup',
-                return_value=SimpleNamespace(engine=SimpleNamespace(started=True))), patch.object(
+                return_value=SimpleNamespace(engine=SimpleNamespace(started=True, provisional=None))), patch.object(
                 api, 'feed_packet', AsyncMock(side_effect=packets)), patch.object(
                 provider.live.pronunciation, 'load_english', return_value=lambda w: tuple('cache' if w=='cash' else w)):
             self.assertEqual((await engine.feed(b'', False, False))['partial'], 'Redis Cache')

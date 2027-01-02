@@ -174,7 +174,7 @@ class EarlyReply:
 
     def __init__(self):
         self.task = self.claimed = self.preview = None
-        self.question = self.final = self.lead = None
+        self.question = self.source = self.final = self.lead = None
         self.attempted = False
 
     def begin(self):
@@ -184,7 +184,7 @@ class EarlyReply:
     def discard(self):
         # A request already sent may still finish. Do not kill a shared Heart
         # renderer mid-frame, or surface errors for an abandoned hypothesis.
-        self.question = self.final = self.lead = None
+        self.question = self.source = self.final = self.lead = None
 
     async def close(self):
         self.discard()
@@ -192,7 +192,7 @@ class EarlyReply:
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
 
-    def offer(self, packet, settings, voice, resolve):
+    def offer(self, packet, settings, voice, resolve, spelling=None):
         text = packet.get("provisional")
         if not packet.get("verified") or not text:
             self.discard()
@@ -213,6 +213,11 @@ class EarlyReply:
                 return
         elif re.match(r"(?i)^(at|in|on|before|after|during|if|when|while)\b", text) and "," not in text:
             return
+        # Native Desktop submits the corrected text but confirms the raw
+        # decoder result. Require both to match before reusing the draft.
+        self.source = text
+        if spelling:
+            text = spelling.correct(text)
         self.question = api.Question(native=True, provider=settings["provider"], model=settings["model"],
                                      messages=[*settings["messages"][-6:], dict(role="user", content=text)])
         self.attempted = True
@@ -232,11 +237,9 @@ class EarlyReply:
         self.task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
 
     def commit(self, text):
-        if self.question:
-            caption = self.question.messages[-1].content
-            if text == caption:
-                self.final = text
-                return
+        if self.question and text == self.source:
+            self.final = text
+            return
         self.discard()
 
     async def answer(self, question, voice, resolve, preview=None):
@@ -395,7 +398,7 @@ async def active_session(ws):
                 early.commit(result.get("text"))
             else:
                 engine = api.lookup(packet.id).engine
-                early.offer(dict(result, provisional=engine.provisional), settings, voice, resolve)
+                early.offer(dict(result, provisional=engine.provisional), settings, voice, resolve, spelling)
         return result
 
     async def dispatch(action, data, index):

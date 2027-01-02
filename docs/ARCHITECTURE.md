@@ -113,7 +113,8 @@ flowchart TD
     ASR -.->|R61 · optional local Taglish spelling| Partial
     ASR -.->|R62 · optional local pause check| Bilingual["Whisper Base · ready evidence only"]
     Bilingual -.->|Constrained final spelling| Names
-    ASR -.->|Verified pause and opt-in| Draft["Up to two decoder snapshots and one Qwen draft"]
+    ASR -.->|Verified pause and opt-in| Copy["R77 · private 40 ms tail when caught up"]
+    Copy -.->|Project spelling| Draft["Up to two decoder snapshots and one Qwen draft"]
     Draft -.->|Exact final request required| Match["Reuse validated first phrase or answer normally"]
     Match -.->|Complete public line only| Reuse["R76 · call-local Heart cache"]
     ASR -.->|Nemotron text| Names
@@ -470,7 +471,8 @@ flowchart LR
     N -.->|R60 · protect unfinished comparisons and check qualifiers| G
     Align --> N["Default local Nemotron INT8 · render on new tokens or final"]
     G -->|Verified turn PCM · optional names| T["SCL-Titan · one selected ASR worker"]
-    N -.->|R62 · opted in| Draft["At most one private Qwen draft"]
+    N -.->|R62 · opted in| Copy["R77 · private 40 ms tail when caught up"]
+    Copy -.->|Project spelling| Draft["At most one private Qwen draft"]
     N -.->|R62 · separate opt-in| TL["Local Taglish check during quiet"]
     TL -.->|Ready at commit| Check
     Draft -.->|Discard on resumption or mismatch| Check["Compare committed request before delivery"]
@@ -866,3 +868,10 @@ The optional macOS helper uses one authenticated WebSocket per Live session on 1
 Control messages contain an id, type and data. The adapter maps session.open, session.warm, turn.start, turn.cancel, response.create, speech.create, context.terms and exchange.save. Audio carries a nine-byte header (big-endian 32-bit request id and sequence, then a final flag) followed by mono 16 kHz signed 16-bit little-endian PCM. One turn owns the socket’s ordered audio. At most eight slower operations can overlap it. On stop, release the microphone immediately and allow already committed chat writes to drain. A lost helper stops capture. A lost gateway leaves the independent local session running while the owning chat is available.
 
 A future [OpenAI Realtime WebSocket adapter](https://developers.openai.com/api/docs/guides/realtime-websocket) would run on the helper side and require separate consent to stream audio off-device. It would translate into [Realtime conversation events](https://developers.openai.com/api/docs/guides/realtime-conversations), resample PCM to the configured input format, configure turn ownership with session.update, append and commit input, request a response, and cancel and truncate at the actual playback boundary on interruption. Keep one speaker and one execution authority. This build has no OpenAI audio adapter.
+
+
+**R77 · D9 and D11, private decoder timing.** Keep the four-frame Nemotron window through startup. A full turn slower than real time must also contain two packets that each took longer to process than their duration before the next stream uses fourteen frames. The existing recovery rule still applies. Never drop a real packet. If a decode took longer than the larger of its audio duration and 160 ms, skip the optional snapshot on that packet. Resumed speech still retracts the previous draft.
+
+On an eligible pause, feed 640 silent samples at 16 kHz into the decoder copy before finalizing it. The recognizer supplies any trailing sounds or punctuation. No timer or extra turn detector runs. The live decoder, voice check and pause clock see only the actual audio. Keep the one-request speculation limit. Use the turn's selected vocabulary for private text and commits. Native requires matching raw words and the exact final public request. Realtime compares the corrected request. Both paths discard a different question, changed history or provider, and withhold playback until full validation. An exact first word can support a dropped final /p/, /t/ or /k/ in the second word of a unique selected phrase. Unscoped dictation gets no such replacement.
+
+The user chooses the provider explicitly. A faster provider benchmark never authorizes moving another conversation or Freefall session to that provider. See the [paired measurements](DUPLEX_BENCH.md#r77--loaded-first-answer).

@@ -140,6 +140,19 @@ class Spellings:
         if len(candidates) == 1:
             return candidates[0], second
 
+    def clipped_name(self, first, word):
+        """A known two-word name can recover a dropped final stop."""
+        candidates = [b for a, b in self.pairs if a == first]
+        if len(candidates) != 1:
+            return
+        target = candidates[0]
+        heard = self.phones(word)
+        full = self.phones(target)
+        if (len(heard) >= 3 and len(full) == len(heard) + 1 and full[-1] in {"p", "t", "k"}
+                and full[:-1] == heard and signature(heard) not in self.index
+                and self.index.get(signature(full)) == self.terms[target]):
+            return self.terms[target]
+
     def near_name(self, word):
         """Require the same consonants and just one vowel change in a long name."""
         heard = signature(self.phones(word))
@@ -200,6 +213,13 @@ class Spellings:
                 if pair:
                     parts[i] = " ".join(pair) + tokens[i+1][2]
                     parts[i+1] = None
+                    continue
+            if (self.pairs and i and parts[i-1] is not None and words[i-1] in self.terms
+                    and not tokens[i-1][2] and not LITERAL.search(text)):
+                name = self.clipped_name(words[i-1], word)
+                if name:
+                    parts[i-1] = self.terms[words[i-1]]
+                    parts[i] = name + tokens[i][2]
                     continue
             # An explicit pair can support its own boundary. Require the exact
             # first word and a unique sound for the entire remaining suffix.

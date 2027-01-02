@@ -89,6 +89,11 @@ def preview(session):
         # The acoustic prefix proxy also owns a token cursor.
         branch.model = copy(session.model)
         branch.model.tokens = branch.tokens
+    # Flush one 40 ms wire frame of silence into the copy only. This
+    # lets the recognizer resolve trailing sounds and punctuation without
+    # waiting for more microphone packets or advancing the real endpoint.
+    import numpy as np
+    branch.feed(np.zeros(640, dtype=np.float32))
     branch.finalize()
     return branch.result().text.strip()
 
@@ -112,11 +117,10 @@ def main():
 
     if "--warm" in sys.argv and not select.select([sys.stdin.buffer], [], [], 0)[0]:
         # Exercise the lazy MLX encoder without reusing its state for speech.
-        start = monotonic()
+        # Lazy compilation is not a measure of steady-state throughput.
         warm = stream()
         warm.feed(np.zeros(10240, dtype=np.float32))
         warm.finalize()
-        context = next_context(context, 10240, monotonic() - start)
         del warm
 
     session = None
@@ -153,7 +157,7 @@ def main():
         # Time only this worker's processing. Never include waiting for PCM.
         start = monotonic()
         if session is None:
-            elapsed = samples = 0
+            elapsed = samples = overruns = 0
             text = ""
             if not end:
                 pcm = align_onset(pcm)
@@ -163,10 +167,16 @@ def main():
                 vectors = compile_bias(runtime, bias, 0.8, 4.0)
                 session.model = BiasedJoint(runtime, session.tokens, *vectors)
         text = advance(session, pcm, end, text)
-        elapsed += monotonic() - start
+        duration = monotonic() - start
+        elapsed += duration
         samples += size // 2
+        # One delayed Metal dispatch must not make the next speaker wait
+        # for a 14-frame chunk. Still adapt under sustained overload.
+        if size and duration >= size / 32000:
+            overruns += 1
         if end:
-            context = next_context(context, samples, elapsed)
+            if context == 13 or overruns >= 2:
+                context = next_context(context, samples, elapsed)
             session = None
         print(json.dumps(text), flush=True)
         del pcm

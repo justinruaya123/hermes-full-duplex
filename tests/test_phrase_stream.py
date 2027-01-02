@@ -84,6 +84,24 @@ class PhraseStreamTests(unittest.TestCase):
         self.assertEqual(api.stream_spoken(events, "", seen.append), line)
         self.assertEqual(seen, ["Water expands when it freezes,"])
 
+    def test_long_comparison_can_start_heart_before_the_second_half(self):
+        seen = []
+        claim = "Small particles scatter the shorter wavelengths"
+
+        def tokens():
+            yield event('{"say":"' + claim + ' more th')
+            self.assertEqual(seen, [])
+            yield event('an the')
+            self.assertEqual(seen, [claim])
+            yield event(' longer ones."}')
+            yield event(reason="stop")
+
+        self.assertEqual(api.stream_spoken(tokens(), '', seen.append), claim + " more than the longer ones.")
+        for line in ("She paid more than expected.", "The meter says it is more than 3.5 kilometers."):
+            seen.clear()
+            api.stream_spoken([event('{"say":"' + line + '"}'), event(reason="stop")], '', seen.append)
+            self.assertEqual(seen, [line])
+
     def test_opening_claim_is_prepared_as_the_explanation_arrives(self):
         seen = []
         claim = "Clouds look white from the ground"

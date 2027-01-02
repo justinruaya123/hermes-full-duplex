@@ -158,7 +158,33 @@ class StreamingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(next_context(13, 32000, 1.2), 13)
         self.assertEqual(next_context(13, 32000, 0.35), 3)
 
+    async def test_overdue_packet_skips_private_flush_but_resumption_retracts(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        proc = SimpleNamespace(stdin=Mock(drain=AsyncMock()),
+                               stdout=Mock(readline=AsyncMock(return_value=b'"Can you hear me?"')))
+        engine = SimpleNamespace(pause={"quiet": 4}, detector=SimpleNamespace(resuming=False),
+                                 provisional=None, snapshots=0, process=proc, decode_ms=850)
+        await api.Nemotron.snapshot(engine, bytes(5120), "Can you")
+        proc.stdin.write.assert_not_called()
+        engine.decode_ms = 50
+        await api.Nemotron.snapshot(engine, bytes(5120), "Can you")
+        self.assertEqual(engine.provisional, "Can you hear me?")
+        engine.decode_ms = 850
+        engine.detector.resuming = True
+        await api.Nemotron.snapshot(engine, bytes(5120), "Can you")
+        self.assertIsNone(engine.provisional)
+        self.assertEqual(engine.snapshots, 1)
+
+    def test_one_stalled_packet_keeps_the_short_window(self):
+        self.check_decode_windows([0, 1.8, 2, 2.03], [3, 3, 3])
+
     def test_slow_turn_changes_only_the_next_stream_and_preserves_all_samples(self):
+        self.check_decode_windows([0, .85, 1, 1.9], [3, 13, 3])
+
+    def check_decode_windows(self, first, expected):
+        import numpy  # Load the extension before temporarily patching sys.modules.
         import io
         import struct
         import sys
@@ -170,7 +196,11 @@ class StreamingTests(unittest.IsolatedAsyncioTestCase):
         def stream(language, att_context_size):
             windows.append(att_context_size)
             sizes.append([])
-            return SimpleNamespace(feed=lambda pcm: sizes[-1].append(len(pcm)),
+            def feed(pcm):
+                self.assertEqual(pcm.dtype, numpy.float32)
+                sizes[-1].append(len(pcm))
+
+            return SimpleNamespace(feed=feed,
                                    finalize=lambda: None,
                                    result=lambda: SimpleNamespace(text="ok"))
 
@@ -189,9 +219,9 @@ class StreamingTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(sys, "stdout", io.StringIO()), \
                 patch.object(worker.select, "select", return_value=([pcm], [], [])), \
                 patch.object(worker, "monotonic", side_effect=[
-                    0, .85, 1, 1.9, 2, 2.05, 3, 3.06, 4, 4.1, 5, 5.1
+                    *first, 3, 3.05, 4, 4.06, 5, 5.1, 6, 6.1
                 ]):
             worker.main()
         mlx.core.set_cache_limit.assert_called_once_with(96 * 1024**2)
-        self.assertEqual(windows, [(56, 3), (56, 13), (56, 3)])
+        self.assertEqual(windows, [(56, n) for n in expected])
         self.assertEqual(sizes, [[8192, 8192]] * 3)

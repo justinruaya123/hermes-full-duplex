@@ -85,12 +85,28 @@ class ResponseReplayTests(unittest.TestCase):
         bounds = {'week': (300, 1600)}
         result, = response_rows(rows, bounds)
         self.assertEqual(result['draft_ms'], 150)
+        self.assertEqual(result['to_token_ms'], 200)
+        self.assertIsNone(result['heart_ms'])
         self.assertEqual(result['answer_ms'], 750)
         with self.assertRaises(ValueError):
             response_rows([r for r in rows if r['event'] != 'draft'], bounds)
         rows[5]['ms'] = 2049
         with self.assertRaises(ValueError):
             response_rows(rows, bounds)
+
+    def test_compute_stage_intervals_before_aggregating(self):
+        events = [dict(event=k, ms=ms, label="week", job=1, mode="native",
+                       trial=2, worker="RUNNING", value="Seven days.")
+                  for k, ms in [("trial", 0), ("partial", 700), ("final", 2050),
+                                ("token", 2250), ("synthesis", 2300), ("rendered", 2480),
+                                ("audio", 2490), ("finished", 3010)]]
+        events.append(dict(event="result", job=1, calls=1, chars=200))
+        result, = response_rows(events, {"week": (300, 1600)})
+        self.assertEqual(result["to_token_ms"], 200)
+        self.assertEqual(result["heart_ms"], 180)
+        events[5]["ms"] = 2290
+        with self.assertRaises(ValueError):
+            response_rows(events, {"week": (300, 1600)})
 
     def test_reused_draft_counts_as_the_answer_and_misses_cost_one_more(self):
         for attempts, reused, total in [(0, False, 1), (1, True, 1), (1, False, 2), (2, True, 2)]:

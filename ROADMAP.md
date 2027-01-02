@@ -153,6 +153,18 @@ Enable the separate computer control with Hermes’ own driver. Check the real t
 | R74 · Managed Live client | The Live switch mirrors Talk. The owned Freefall brain uses Qwen 4 through Hermes Hub. Rebuild on the first link after a version change. | Cache hit, failed update, Live state changes, authenticated engine and isolated vision request. |
 | R75 · Contextual computer use | Give the current local chat and app context to the linked session. Let the talker route desktop requests to Freefall. | Verify ambiguous app names, short follow-ups, memory off, Private mode, handoff, stale results and real device permissions. |
 
+### P7.5 · Voice latency under load
+
+[R77 measurements](docs/DUPLEX_BENCH.md#r77--loaded-first-answer) cover the shared voice path. The Mac microphone, speaker echo and Freefall desktop actions have separate acceptance checks.
+
+| Step | Result | Remaining check |
+| --- | --- | --- |
+| P7.5d · MLX stalls | Ignore compilation and individual stalls when sizing the next turn. Skip overdue speculative work. | Repeat under sustained memory pressure. |
+| P7.5e · Context | Check a clipped final consonant against a unique selected phrase. Use project spellings in private replies. | Measure unfamiliar names and overlapping live voices. |
+| P7.5f · Qwen | The direct provider met the 400 ms median first-token target. Provider selection stays explicit. | Measure other provider routes before recommending them. |
+| P7.5g · Heart | Start on more complete opening clauses during generation. | Median first render remains above 200 ms. |
+| P7.5h · Paired replay | Both paths met the one-second median on direct Qwen with private drafts and real background work. | Improve slower answers and repeat with room audio. |
+
 **Release check.** Verify the managed Mac client's first-run permission flow and real scroll target with a human present. The original app retains its own update path. Future release compatibility is checked at build time.
 
 ## Evidence

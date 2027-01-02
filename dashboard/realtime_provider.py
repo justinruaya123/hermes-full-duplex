@@ -127,6 +127,8 @@ class Speech:
         if (self.spelling and result.get(field) and not result.get("rejected")
                 and (end or result.get("verified"))):
             result[field] = self.spelling.correct(result[field], canonical=True)
+            if result.get("provisional"):
+                result["provisional"] = self.spelling.correct(result["provisional"], canonical=True)
         return result
 
     async def reset(self):

@@ -1,0 +1,97 @@
+mode,trial,clip,job,bucket,caption_ms,commit_ms,token_ms,answer_ms,finished_ms,attempts,notice,transcript,answer,draft_ms,validated_ms,synthesis_ms,rendered_ms,discarded,requests,to_token_ms,heart_ms,matched,run,asr_exact,under_1s
+native,1,banana,1,warmup,1005,759,1199,1658,2319,1,0,What color is a ripe banana just the color.,Yellow.,172,1257,1238,1653,0,1,1027,415,0,before,1,0
+native,2,week,1,loaded,997,437,964,1408,2414,1,0,How many days are in a week?  Answer in two words.,Seven days.,167,1027,1011,1407,0,1,797,396,1,before,1,0
+native,3,ocean,1,loaded,772,560,953,1181,1973,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,174,1010,994,1180,0,1,779,186,1,before,1,0
+native,4,math,1,loaded,766,707,1553,1929,2636,1,0,What is seven plus five?  Just the number.,Twelve.,,1618,1602,1928,1,2,846,326,1,before,1,0
+native,5,sky,1,loaded,773,554,1265,2199,8762,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",380,1456,1392,2132,0,1,885,740,1,before,1,0
+native,6,preference,1,loaded,911,399,904,1365,3361,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",153,1023,1008,1368,0,1,751,360,1,before,1,0
+native,7,boil,1,loaded,771,616,948,1509,5149,1,0,"At sea level, what temperature does water boil at?",100 degrees Celsius at standard atmospheric pressure.,228,1060,1044,1504,0,1,720,460,1,before,1,0
+native,8,change,1,loaded,905,454,1133,1493,3528,1,0,Actually say that in Fahrenheit.,212 degrees Fahrenheit.,353,1215,1200,1493,0,1,780,293,1,before,1,0
+native,9,ice,1,loaded,763,440,889,1687,12174,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because under its own weight the crystals deform and slide past each other at the base, a process called basal slip. It's the same reason glaciers carve valleys over time.",177,1192,1070,1686,0,1,712,616,1,before,0,0
+native,10,shorten,1,loaded,840,381,1000,1741,6325,1,0,Make that shorter.,Ice deforms under its own weight as crystals slide past each other at the base.,316,1174,1157,1739,0,1,684,582,1,before,1,0
+native,11,season,1,loaded,767,493,1084,1297,2002,1,0,Which season comes after spring?,Summer.,362,1133,1118,1297,0,1,722,179,1,before,1,0
+native,12,banana,1,loaded,750,778,1084,1135,1800,1,0,What color is a ripe banana just the color.,Yellow.,350,1134,1118,1118,0,1,734,0,1,before,1,0
+realtime,1,banana,2,warmup,837,843,948,1190,1871,1,0,What color is a ripe banana just the color.,Yellow.,225,1004,988,1189,0,1,723,201,0,before,1,0
+realtime,2,week,2,loaded,857,531,847,1103,2126,1,0,How many days are in a week?  Answer in two words.,Seven days.,209,911,895,1102,0,1,638,207,1,before,1,0
+realtime,3,ocean,2,loaded,781,621,972,1192,2003,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,237,1030,1014,1192,0,1,735,178,1,before,1,0
+realtime,4,math,2,loaded,778,622,1305,1523,2245,0,0,What is seven plus five?  Just the number.,Twelve.,,1371,1355,1523,0,1,683,168,1,before,1,0
+realtime,5,sky,2,loaded,780,467,1029,1641,8408,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",329,1227,1158,1640,0,1,700,482,1,before,1,0
+realtime,6,preference,2,loaded,788,388,1364,1749,3819,0,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",,1483,1468,1748,0,1,976,280,1,before,1,0
+realtime,7,boil,2,loaded,781,506,1089,1617,5100,1,0,"At sea level, what temperature does water boil at?",Water boils at 100 degrees Celsius at sea level.,395,1225,1209,1616,0,1,694,407,1,before,1,0
+realtime,8,change,2,loaded,840,346,1056,1437,3774,0,0,Actually say that in Fahrenheit.,That's 212 degrees Fahrenheit.,,1145,1131,1437,0,1,710,306,1,before,1,0
+realtime,9,ice,2,loaded,779,495,932,1495,11291,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because under enough pressure or on a steep enough slope, the crystals inside deform and slide past each other. It's a slow solid-state creep, not melting.",242,1214,1058,1494,0,1,690,436,1,before,0,0
+realtime,10,shorten,2,loaded,781,448,1243,1979,6442,1,0,Make that shorter.,Ice deforms under its own weight as crystals slowly slide past each other.,319,1402,1386,1979,0,1,924,593,1,before,1,0
+realtime,11,season,2,loaded,795,544,1291,1504,2221,0,0,Which season comes after spring?,Summer.,,1341,1325,1503,0,1,747,178,1,before,1,0
+realtime,12,banana,2,loaded,780,839,917,968,1647,1,0,What color is a ripe banana just the color.,Yellow.,201,967,951,951,0,1,716,0,1,before,1,1
+native,1,banana,1,warmup,935,844,599,865,1527,1,0,What color is a ripe banana just the color.,Yellow.,310,654,639,861,0,1,289,222,0,directbase,1,1
+native,2,week,1,loaded,917,442,516,761,1759,1,0,How many days are in a week?  Answer in two words.,Seven days.,316,580,564,759,0,1,200,195,1,directbase,1,1
+native,3,ocean,1,loaded,773,642,453,689,1484,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,183,509,493,688,0,1,270,195,1,directbase,1,1
+native,4,math,1,loaded,756,741,1006,1211,1930,1,0,What is seven plus five?  Just the number.,Twelve.,,1064,1050,1210,1,2,265,160,1,directbase,1,0
+native,5,sky,1,loaded,771,492,540,1159,7729,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",271,735,667,1139,0,1,269,472,1,directbase,1,0
+native,6,preference,1,loaded,921,393,454,830,2825,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",152,575,559,829,0,1,302,270,1,directbase,1,1
+native,7,boil,1,loaded,770,646,500,803,2477,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,236,574,558,802,0,1,264,244,1,directbase,1,1
+native,8,change,1,loaded,929,519,636,1005,3320,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,339,725,709,1004,0,1,297,295,1,directbase,1,0
+native,9,ice,1,loaded,765,440,720,1108,17904,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because under its own weight, the crystals at the base deform and slide past each other through a process called basal creep. It's the same reason glaciers carve valleys over time — gravity slowly pushes the ice downhill as internal deformation allows layers to shift.",,1106,803,1085,1,2,280,282,1,directbase,0,0
+native,10,shorten,1,loaded,767,354,532,889,6795,1,0,Make that shorter.,"Ice deforms under its own weight, with crystals sliding past each other at the base. Gravity pulls it downhill.",259,736,627,888,0,1,273,261,1,directbase,1,1
+native,11,season,1,loaded,770,493,647,849,1551,1,0,Which season comes after spring?,Summer.,363,684,668,848,0,1,284,180,1,directbase,1,1
+native,12,banana,1,loaded,749,780,627,782,1446,1,0,What color is a ripe banana just the color.,Yellow.,360,677,661,661,0,1,267,0,1,directbase,1,1
+realtime,1,banana,2,warmup,939,828,522,829,1519,1,0,What color is a ripe banana just the color.,Yellow.,200,562,548,748,0,1,322,200,0,directbase,1,1
+realtime,2,week,2,loaded,853,612,395,683,1731,1,0,How many days are in a week?  Answer in two words.,Seven days.,202,459,442,682,0,1,193,240,1,directbase,1,1
+realtime,3,ocean,2,loaded,784,649,520,740,1566,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,241,576,561,740,0,1,279,179,1,directbase,1,1
+realtime,4,math,2,loaded,774,616,889,1131,1884,0,0,What is seven plus five?  Just the number.,Twelve.,,954,939,1130,0,1,273,191,1,directbase,1,0
+realtime,5,sky,2,loaded,783,463,629,1247,8163,1,0,Why is the sky blue?  Answer in one short sentence.,"Air molecules scatter short blue wavelengths of sunlight more than longer ones, so we see blue from every direction.",333,821,757,1246,0,1,296,489,1,directbase,1,0
+realtime,6,preference,2,loaded,785,387,664,1045,3136,0,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",,784,769,1044,0,1,277,275,1,directbase,1,0
+realtime,7,boil,2,loaded,777,508,672,971,2723,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,396,746,731,971,0,1,276,240,1,directbase,1,1
+realtime,8,change,2,loaded,836,341,609,979,3401,0,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,,697,681,978,0,1,268,297,1,directbase,1,1
+realtime,9,ice,2,loaded,780,497,523,1160,17005,1,0,Why does ice flow?  Give two short sentences.,"Glaciers flow because the weight of accumulated ice deforms it under gravity, causing the crystal structure to slowly shift and slide. The base also melts slightly from pressure, creating a thin water layer that lets the ice slide over the ground beneath it.",230,915,675,1160,0,1,293,485,1,directbase,0,0
+realtime,10,shorten,2,loaded,842,450,591,1102,5831,1,0,Make that shorter.,Gravity deforms the ice under its own weight. Meltwater at the base helps it slide.,317,789,696,1102,0,1,274,406,1,directbase,1,0
+realtime,11,season,2,loaded,780,560,838,1068,1798,0,0,Which season comes after spring?,Summer.,,892,872,1067,0,1,278,195,1,directbase,1,0
+realtime,12,banana,2,loaded,772,828,467,828,1521,1,0,What color is a ripe banana just the color.,Yellow.,202,517,501,501,0,1,265,0,1,directbase,1,1
+native,1,banana,1,warmup,972,831,652,885,1549,1,0,What color is a ripe banana just the color.,Yellow.,365,706,690,883,0,1,287,193,0,after,1,1
+native,2,week,1,loaded,926,540,583,861,1868,1,0,How many days are in a week?  Answer in two words.,Seven days.,387,647,631,861,0,1,196,230,0,after,1,1
+native,3,ocean,1,loaded,764,643,435,661,1460,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,168,493,477,660,0,1,267,183,1,after,1,1
+native,4,math,1,loaded,771,740,1010,1213,1932,1,0,What is seven plus five?  Just the number.,Twelve.,,1068,1055,1213,1,2,270,158,1,after,1,0
+native,5,sky,1,loaded,769,496,582,1025,3884,1,0,Why is the sky blue?  Answer in one short sentence.,Air scatters short blue wavelengths more than others.,277,694,677,1024,0,1,305,347,1,after,1,0
+native,6,preference,1,loaded,914,388,427,800,2797,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",157,547,531,799,0,1,270,268,1,after,1,1
+native,7,boil,1,loaded,773,626,512,820,2377,1,0,"At sea level, what temperature does water boil at?",A hundred degrees Celsius.,239,601,585,818,0,1,273,233,1,after,1,1
+native,8,change,1,loaded,917,459,615,979,3288,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,346,705,689,978,0,1,269,289,1,after,1,1
+native,9,ice,1,loaded,766,441,721,1554,14600,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because the pressure inside a glacier causes the crystals at contact points to melt and reform, letting the whole mass deform slowly. It's also so massive that gravity pulls it downhill even in a solid state.",,1048,892,1536,1,2,280,644,1,after,0,0
+native,10,shorten,1,loaded,768,356,535,958,7506,1,0,Make that shorter.,"Pressure melts ice crystals at contact points, letting them slide past each other. Gravity pulls the whole mass downhill.",261,750,632,957,0,1,274,325,1,after,1,1
+native,11,season,1,loaded,770,497,635,828,1523,1,0,Which season comes after spring?,Summer.,363,685,669,828,0,1,272,159,1,after,1,1
+native,12,banana,1,loaded,747,786,619,787,1451,1,0,What color is a ripe banana just the color.,Yellow.,349,685,669,669,0,1,270,0,1,after,1,1
+realtime,1,banana,1,warmup,941,817,506,817,1511,1,0,What color is a ripe banana just the color.,Yellow.,206,561,544,705,0,1,300,161,0,after,1,1
+realtime,2,week,1,transition,865,603,392,665,1712,1,0,How many days are in a week?  Answer in two words.,Seven days.,196,455,439,665,0,1,196,226,0,after,1,1
+realtime,3,ocean,2,loaded,779,673,501,733,1559,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,236,559,544,733,0,1,265,189,1,after,1,1
+realtime,4,math,2,loaded,780,622,532,746,1500,1,0,What is seven plus five?  Just the number.,Twelve.,236,597,582,745,0,1,296,163,1,after,1,1
+realtime,5,sky,2,loaded,776,464,590,1041,4081,1,0,Why is the sky blue?  Answer in one short sentence.,Air scatters short blue wavelengths more than others.,325,712,696,1041,0,1,265,345,1,after,1,0
+realtime,6,preference,2,loaded,788,399,555,942,3035,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",291,675,660,941,0,1,264,281,1,after,1,1
+realtime,7,boil,2,loaded,780,511,661,968,2719,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,396,734,719,967,0,1,265,248,1,after,1,1
+realtime,8,change,2,loaded,840,342,420,782,3207,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,154,509,493,781,0,1,266,288,1,after,1,1
+realtime,9,ice,2,loaded,780,494,514,971,12126,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because it deforms under its own weight, like a very slow, stiff fluid. Glaciers move as gravity pulls the ice downhill, with internal deformation and sliding at the base.",243,842,634,970,0,1,271,336,1,after,0,1
+realtime,10,shorten,2,loaded,775,447,612,1093,4367,1,0,Make that shorter.,Ice deforms under its own weight and slides downhill.,317,741,725,1093,0,1,295,368,1,after,1,0
+realtime,11,season,2,loaded,780,538,692,887,1596,1,0,Which season comes after spring?,Summer.,421,742,726,887,0,1,271,161,1,after,1,1
+realtime,12,banana,2,loaded,781,854,480,854,1547,1,0,What color is a ripe banana just the color.,Yellow.,204,547,530,530,0,1,276,0,1,after,1,1
+native,1,banana,1,warmup,970,767,1047,1261,1922,1,0,What color is a ripe banana just the color.,Yellow.,358,1100,1085,1259,0,1,689,174,0,hubafter,1,0
+native,2,week,1,loaded,916,441,930,1191,2190,1,0,How many days are in a week?  Answer in two words.,Seven days.,313,994,978,1191,0,1,617,213,1,hubafter,1,0
+native,3,ocean,1,loaded,757,599,1072,1297,2085,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,191,1129,1113,1296,0,1,881,183,1,hubafter,1,0
+native,4,math,1,loaded,770,710,1464,1689,2408,1,0,What is seven plus five?  Just the number.,Twelve.,,1519,1506,1688,1,2,754,182,1,hubafter,1,0
+native,5,sky,1,loaded,769,494,1175,1626,4484,1,0,Why is the sky blue?  Answer in one short sentence.,Air scatters short blue wavelengths more than others.,279,1288,1272,1623,0,1,896,351,0,hubafter,1,0
+native,6,preference,1,loaded,915,391,1043,1452,3456,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",159,1163,1147,1451,0,1,884,304,1,hubafter,1,0
+native,7,boil,1,loaded,768,619,941,1252,2929,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,236,1013,997,1251,0,1,705,254,1,hubafter,1,0
+native,8,change,1,loaded,916,459,1097,1476,3789,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,353,1185,1169,1474,0,1,744,305,1,hubafter,1,0
+native,9,ice,1,loaded,768,443,1148,1602,8776,1,0,Why does ice flow?  Give two short sentences.,Ice flows because it deforms under its own weight. The crystals inside slide past each other at the base where pressure is highest.,,1377,1253,1583,1,2,705,330,1,hubafter,0,0
+native,10,shorten,1,loaded,766,353,969,1325,4643,1,0,Make that shorter.,Ice deforms under its own weight. Crystals slide at the base.,272,1125,1056,1324,0,1,697,268,1,hubafter,1,0
+native,11,season,1,loaded,774,494,1114,1317,2021,1,0,Which season comes after spring?,Summer.,364,1163,1147,1317,0,1,750,170,1,hubafter,1,0
+native,12,banana,1,loaded,750,781,1074,1132,1800,1,0,What color is a ripe banana just the color.,Yellow.,359,1131,1115,1115,0,1,715,0,1,hubafter,1,0
+realtime,1,banana,1,warmup,965,834,929,1126,1819,1,0,What color is a ripe banana just the color.,Yellow.,199,985,969,1126,0,1,730,157,0,hubafter,1,0
+realtime,2,week,1,loaded,862,531,859,1105,2151,1,0,How many days are in a week?  Answer in two words.,Seven days.,215,921,906,1105,0,1,644,199,1,hubafter,1,0
+realtime,3,ocean,1,loaded,780,610,922,1147,1970,1,0,What is the largest ocean on Earth?  Just its name.,Pacific.,238,979,964,1146,0,1,684,182,1,hubafter,1,0
+realtime,4,math,1,loaded,780,610,958,1181,1935,1,0,What is seven plus five?  Just the number.,Twelve.,237,1023,1008,1180,0,1,721,172,1,hubafter,1,0
+realtime,5,sky,1,transition,784,463,1016,1468,4463,1,0,Why is the sky blue?  Answer in one short sentence.,Air scatters short blue wavelengths more than others.,330,1131,1117,1468,0,1,686,351,0,hubafter,1,0
+realtime,6,preference,2,loaded,789,404,1012,1379,3481,1,0,Please use metric units when we talk.,"Got it, I'll use metric from now on.",296,1112,1099,1376,0,1,716,277,1,hubafter,1,0
+realtime,7,boil,2,loaded,777,513,1150,1453,3203,1,0,"At sea level, what temperature does water boil at?",One hundred degrees Celsius.,397,1223,1207,1454,0,1,753,247,1,hubafter,1,0
+realtime,8,change,2,loaded,835,341,868,1248,3680,1,0,Actually say that in Fahrenheit.,Two hundred and twelve degrees Fahrenheit.,167,957,941,1249,0,1,701,308,1,hubafter,1,0
+realtime,9,ice,2,loaded,780,495,943,1393,12581,1,0,Why does ice flow?  Give two short sentences.,"Ice flows because it deforms under its own weight, like a very slow, stiff fluid. Glaciers move as gravity pulls the ice downhill, with internal deformation and sliding at the base.",247,1264,1062,1394,0,1,696,332,1,hubafter,0,0
+realtime,10,shorten,2,loaded,779,444,900,1386,4656,1,0,Make that shorter.,Ice deforms under its own weight and slides downhill.,316,1023,1007,1386,0,1,584,379,1,hubafter,1,0
+realtime,11,season,2,loaded,780,539,1077,1373,3078,1,0,Which season comes after spring?,Summer comes after spring.,423,1151,1137,1373,0,1,654,236,1,hubafter,1,0
+realtime,12,banana,2,loaded,779,846,941,1002,1694,1,0,What color is a ripe banana just the color.,Yellow.,197,1000,985,985,0,1,744,0,1,hubafter,1,0

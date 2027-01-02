@@ -1345,3 +1345,45 @@ do
         "$mode.csv" --standalone "$mode"
 done
 ```
+
+### R77 · Loaded first answer
+
+January 2, 2027 · MacBook Air M2. [Individual answers and timing](r77-answers.csv) · [Successful worker receipts](r77-jobs.csv). Each path used the same 12 synthetic Samantha turns, temporary CAM++ and Scicom enrollment, local INT8 Nemotron, Smart Turn, early replies, Qwen4-35B-A3B and Kokoro Heart MLX. No project terms or Taglish pass were enabled for the timing comparison. Each timed series ran during real GPT-6.2 Sol text-only generation. The input clips were paced in real time. No microphone, audible playback or desktop action was involved.
+
+**Direct Qwen comparison.** The first answer is separate. Trial 2 crossed a worker handoff on the updated Realtime path, so the table compares identical trials 3–12 under continuous load. Times are medians in milliseconds except for first turn, count and maximum. Each run used a fresh process. The first turn follows startup and excludes model loading.
+
+| Code and provider | Path | First turn | Caption | Commit | To token | Heart | First answer | Under 1 s | Max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline · hub-eeei | Native | 1658 | 771.5 | 523.5 | 742.5 | 343 | 1501 | 0/10 | 2199 |
+| Baseline · hub-eeei | Realtime | 1190 | 781 | 500.5 | 713 | 293 | 1513.5 | 1/10 | 1979 |
+| Baseline · eeei | Native | 865 | 770 | 506 | 271.5 | 252.5 | 869 | 6/10 | 1211 |
+| Baseline · eeei | Realtime | 829 | 781.5 | 502.5 | 276.5 | 257.5 | 1056.5 | 4/10 | 1247 |
+| R77 · eeei | Native | 885 | 769.5 | 496.5 | 271 | 250.5 | **893** | 7/10 | 1554 |
+| R77 · eeei | Realtime | 817 | 780 | 502.5 | 268.5 | 264.5 | **914.5** | 8/10 | 1093 |
+
+The same-provider change lowered the Realtime median by 142 ms. Native rose by 24 ms. Removing the deliberate repeat gave 958 ms native and 942 ms Realtime on R77. Native discarded two drafts on each direct run. Realtime discarded none. The faster provider accounts for most of the gain. Network variation, answer length and a small sample prevent a precise estimate of the code effect. The 200 ms median Heart target remains open. A separate local experiment compiling individual LSTM steps saved only a few milliseconds on short answers and required overriding library internals. It was excluded.
+
+**MLX recovery.** In a separate two-turn test, the installed MLX Python environment ran both worker versions. Inject a single 1.5 s sleep into the first call to `advance` on the first of two 512 ms silence packets. Mark packet two final, then feed the banana clip in 160 ms packets. With no induced delay both versions needed 1120 ms of input before emitting words. After the delay the baseline needed 1280 ms and R77 needed 1120 ms. The words matched in all four runs. This measures the next decoder window, not the latency of the delayed packet. In direct-route Realtime trials 2–12 the maximum nonfinal feed took 306 ms before and 178 ms after. The maximum final flush was 126 and 121 ms respectively. No claim about sustained system-level stalls follows from these samples.
+
+**Hub comparison.** In this pair the handoff occurred on trial 5. Comparing trials 2–12 except 5 gives 1450.5 → 1321 ms native and 1499.5 → 1310.5 ms Realtime. R77 first turns were 1261 and 1126 ms. Neither path met the median target on Hub. Across the nine trials shared by all four configurations, R77 medians were 1325 and 1373 ms on Hub versus 828 and 887 ms on direct Qwen. Use the larger within-route pairs for release checks. The four CSV run names are `before` (original Hub), `directbase` (original direct), `after` (updated direct) and `hubafter` (updated Hub).
+
+**Accuracy.** Each 12-turn no-hint series had 11 exact transcripts. Both paths heard “Why does ice flow?” for “Why does ice float?” and the follow-up inherited the wrong topic. A quick answer can still answer the wrong question. These timings include the miss. No rule rewrites ordinary uses of “flow” without context.
+
+A separate recognition-only test selected the exact phrases “Ice Float” and “Brave Browser” as project vocabulary. It replayed the same ice clip and the unrelated season question on each path. The baseline committed “Ice flow” on both. R77 committed “Ice Float” on both and left the season question intact. Native commit time from clip start changed from 3652 to 3656 ms and Realtime from 3709 to 3701 ms. This is a targeted test of a supplied phrase, with no evidence of a general word error rate gain. Native kept its raw decoder output. A final casing fix for the first word of selected phrases was tested here after the no-hint runs.
+
+**Stop during playback.** A separate synthetic replay used the standard Stop fixture without a background job. Both transports recognized all four including warm-up. The three warm cuts followed the end of speech by 448, 460 and 446 ms native and 408, 482 and 487 ms Realtime. This is the controller cut event. The fixture supplies playback and does not measure room echo or the speaker's physical stop time.
+
+**Using the measured configuration.** In Hermes, choose the direct Qwen4-35B-A3B entry under Settings → Plugins → Full Duplex → Conversation model if the provider is available and intended for this profile. Choose local Nemotron and Heart. “Prepare answers during pauses” permits sending provisional text and recent turns to Qwen and can add one billable request. For the standalone adapter set `DUPLEX_PROVIDER`, `DUPLEX_TALKER` and `DUPLEX_EARLY_REPLY` explicitly as described in the [Realtime guide](REALTIME_PROVIDER.md). These results cover quick answers without active desktop context. Freefall-linked turns remain outside early drafting.
+
+**Reproduce the paired load run.** Use the prerequisites and generated PCM from R76. The script sends synthetic text to the selected Qwen provider and runs paid, text-only background generation. It validates successful worker receipts and marks a trial as matched only if both paths stayed under load. Run the same command from baseline `312b4c5` and the R77 checkout, using a distinct output name each time. To compare providers, explicitly select each configured provider in turn.
+
+```sh
+export HERMES_DISABLE_LAZY_INSTALLS=1 DUPLEX_EARLY_REPLY=1 DUPLEX_TAGLISH=0
+export DUPLEX_TEST_PROVIDER=eeei
+"$HERMES_PYTHON" -m experiments.load_replay both "$PCM" --ws "$WS" \
+    --isolate --no-vocabulary --answers --series --cases banana week ocean math \
+    sky preference boil change ice shorten season banana > "$RUN.jsonl"
+"$HERMES_PYTHON" -m experiments.response_replay "$RUN.jsonl" "$PCM" "$RUN.csv"
+```
+
+First-caption time starts at speech onset. Commit, token and first answer time start at the last active 10 ms frame of synthetic input. Native measures the first answer WAV at simulated playback. Realtime measures the first answer PCM packet. Neither metric includes speaker hardware. `to_token_ms` starts at the claimed draft request or the final commit when a draft was unavailable. `heart_ms` measures the first render request through return, including queueing or an exact cache hit. Overlapping intervals cannot be added. The final banana request deliberately repeats the first. `asr_exact` compares case-insensitive word sequences, ignoring punctuation and whitespace. No text match establishes factual accuracy of the generated answer.

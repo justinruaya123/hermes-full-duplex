@@ -1,0 +1,9 @@
+run,job,model,calls,chars,seconds
+before,1,gpt-6.2-sol,1,20140,87.06
+before,2,gpt-6.2-sol,1,20346,92.22
+directbase,1,gpt-6.2-sol,1,20502,87.96
+directbase,2,gpt-6.2-sol,1,19607,86.23
+after,1,gpt-6.2-sol,1,20228,91.5
+after,2,gpt-6.2-sol,1,19088,86.62
+hubafter,1,gpt-6.2-sol,1,17969,103.7
+hubafter,2,gpt-6.2-sol,1,18891,116.06

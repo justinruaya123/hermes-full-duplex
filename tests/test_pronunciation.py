@@ -144,6 +144,20 @@ class PronunciationTests(unittest.TestCase):
                 self.assertEqual(fix(f'Hermes and {variant}.io'), f'Hermes and {variant}.io')
 
 class ApplicationContext(unittest.TestCase):
+    def test_clipped_final_stop_requires_an_exact_unique_phrase(self):
+        sounds = {"float": "flot", "flow": "flo", "flowed": "flod", "flat": "flat"}
+        phones = lambda w: tuple(sounds.get(w, w))
+        names = ["Ice", "Float"]
+        fix = sound.Spellings(names, phones, ["Ice Float"]).correct
+        self.assertEqual(fix("Show Ice flow."), "Show Ice Float.")
+        self.assertEqual(fix("Show ice flow."), "Show Ice Float.")
+        for raw in ("Show flow.", "Ice. Flow.", "Ice flat.", "Ice flow.io",
+                    "Keep Ice flow verbatim.", "Ice stop.", 'Read "Ice flow".'):
+            self.assertEqual(fix(raw), raw)
+        for terms, phrases in [(names, []), (names + ["Flow"], ["Ice Float"]),
+                               (names + ["Flowed"], ["Ice Float", "Ice Flowed"])]:
+            self.assertEqual(sound.Spellings(terms, phones, phrases).correct("Ice flow."), "Ice flow.")
+
     def test_unique_former_word_needs_the_exact_second_word(self):
         phones = sound.load_english()
         if not phones:

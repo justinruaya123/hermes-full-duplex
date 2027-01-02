@@ -375,6 +375,34 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             reply.assert_awaited_once()
             await ws.close()
 
+    async def test_draft_uses_corrected_request_and_still_requires_the_raw_commit(self):
+        stream = AsyncMock()
+        stream.reference, stream.started = [1], True
+        stream.pause = {"quiet": 10, "complete": True}
+        stream.provisional = "Please compare Bok Choi."
+        stream.feed.side_effect = ["Please compare Bok Choi", stream.provisional]
+        settings = dict(provider="example", model="Qwen", messages=[])
+        with (patch.object(api, "Nemotron", return_value=stream),
+              patch.object(realtime, "english_phones", lambda w: tuple(w.replace("choi", "choy"))),
+              patch.object(realtime, "ready", return_value={"heart": True}),
+              patch.object(realtime, "phrase_reply", new_callable=AsyncMock) as reply):
+            reply.return_value = {"text": "Yes."}
+            ws = await self.dial()
+            await self.call(ws, "session.open", {"profile": "default", "voice": "heart"})
+            result = await self.call(ws, "turn.start", {
+                "asr": "nemotron", "early": settings, "terms": ["Bok", "Choy"]})
+            for i in (0, 1):
+                await ws.send(struct.pack("!IIB", 2 + i, i, i) + bytes(1024))
+                response = json.loads(await ws.recv())["data"]
+            self.assertEqual(response["text"], stream.provisional)
+            self.assertEqual(response["spelling"], "Please compare Bok Choy.")
+            await self.call(ws, "response.create", dict(
+                provider="example", model="Qwen", native=True, phrases=True, turn=result["data"]["id"],
+                messages=[dict(role="user", content=response["spelling"])]), 4)
+            await ws.close()
+            reply.assert_awaited_once()
+            self.assertEqual(reply.call_args.args[0].messages[-1].content, response["spelling"])
+
     async def test_heart_uses_one_voice_for_prefetch_and_synthesis_and_releases_it(self):
         with patch.object(realtime, "ready", return_value={"heart": True}), \
                 patch.object(realtime, "HeartVoice") as factory, \

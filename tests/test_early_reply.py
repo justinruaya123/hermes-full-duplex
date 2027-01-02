@@ -224,6 +224,9 @@ class SnapshotTests(unittest.TestCase):
         from dashboard.nemotron_worker import preview
         layer = Box(attention=Box(buffer=[1]), convolution=Box(buffer=[2]))
         class Session:
+            def feed(self, pcm):
+                self.tokens.append((len(pcm), bool(pcm.any())))
+
             def finalize(self):
                 self.tokens.append(5)
                 self.encoder.layers[0].attention.buffer[0] = 9
@@ -238,7 +241,7 @@ class SnapshotTests(unittest.TestCase):
         s.encoder = Box(layers=[layer], mel_history=Box(buffer=[3]))
         s.mel = Box(finalized=False)
         s.model = Box(tokens=s.tokens)
-        self.assertEqual(preview(s), '[1, 5, 6]')
+        self.assertEqual(preview(s), '[1, (640, False), 5, 6]')
         self.assertEqual(s.tokens, [1])
         self.assertEqual(layer.attention.buffer, [1])
         self.assertEqual(s.encoder.mel_history.buffer, [3])
@@ -283,6 +286,26 @@ class MixedPauseTests(unittest.TestCase):
 
 
 class RealtimeDraftTests(unittest.IsolatedAsyncioTestCase):
+    async def test_draft_gets_the_same_project_spelling_as_the_commit(self):
+        from types import SimpleNamespace
+        from dashboard.realtime_provider import Speech
+
+        engine = Speech("test", "qwen")
+        engine.turn = "t"
+        engine.early = live.EarlyReply()
+        engine.seq = 0
+        engine.spelling = live.pronunciation.Spellings(
+            ["Bok", "Choy"], lambda word: tuple(word.replace("choi", "choy")), ["Bok Choy"])
+        raw = "What is bok choi?"
+        turn = SimpleNamespace(engine=SimpleNamespace(started=True, provisional=raw))
+        with patch.object(api, "lookup", return_value=turn), patch.object(
+            api, "feed_packet", AsyncMock(side_effect=[dict(verified=True, partial=raw), dict(text=raw)])
+        ):
+            draft = await engine.feed(bytes(5120), False, False)
+            final = await engine.feed(b"", True, False)
+        self.assertEqual(final["text"], "What is Bok Choy?")
+        self.assertEqual(draft["provisional"], final["text"])
+
     async def test_silence_after_auto_commit_does_not_discard_answer(self):
         from types import SimpleNamespace
         from unittest.mock import Mock

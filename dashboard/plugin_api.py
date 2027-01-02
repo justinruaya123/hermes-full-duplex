@@ -1124,8 +1124,7 @@ class Nemotron:
         if not isinstance(reply, str) or len(reply) > 4000:
             raise ValueError("Invalid transcription")
         self.can_reset = not end
-        if end:
-            self.decode_ms = round((monotonic() - start) * 1000)
+        self.decode_ms = round((monotonic() - start) * 1000)
         if end and Nemotron.idle is None:
             Nemotron.idle, self.process = proc, None
         if self.taglish:
@@ -1301,6 +1300,10 @@ class Nemotron:
         # caption, the endpoint or the real decoder's next packet.
         if not self.pause["quiet"] or self.detector.resuming or not low_energy(data[-2048:]):
             self.provisional = None
+        elif (self.decode_ms or 0) > max(160, len(data) / 32):
+            # The next packet may already be waiting. Defer only the
+            # private flush, never the live decoder or resumption check.
+            return
         elif self.provisional is None and self.snapshots < 2 and len(text.split()) >= 2:
             self.snapshots += 1
             self.can_reset = False
@@ -1752,10 +1755,13 @@ def stream_spoken(events, instruction, prepare):
             continue
         # Let a substantial opening claim render while its explanation
         # streams. Require a whole connector, never just a token prefix.
-        boundaries = r'[.!?;,:…][”’"]?\s+(?=\S)| (?=(?:because|although|whereas|even though|so that) )'
+        boundaries = r'[.!?;,:…][”’"]?\s+(?=\S)| (?=(?:because|although|whereas|even though|so that|rather than) )'
+        boundaries += r'| (?=(?:more|less) than (?:the|a|an|it|they|we|you)\b)'
         for split in re.finditer(boundaries, line):
             lead = line[:split.start() + len(split[0].rstrip())]
-            if split[0] == ' ' and (len(lead.split()) < 5 or re.search(r'["“”()]', lead)):
+            if split[0] == ' ' and (len(lead.split()) < 5
+                                    or lead.split()[-1].lower() in {"is", "are", "was", "were", "be", "has", "have"}
+                                    or re.search(r'["“”()]', lead)):
                 continue
             if ((len(lead) < 14 and len(lead.split()) < 2) or (split[0][0] in ',;:' and len(lead.split()) < 5)
                     or ABBREVIATION.search(lead)):
@@ -1923,7 +1929,7 @@ def talk(question, prepare=None, resolve=None):
                 ' Speak directly to the person. For a microphone check like "You hear me.", '
                 'say "Yes, I can hear you." Never describe what the person said or how to respond. '
                 'For simple facts give just the answer, keeping units and essential qualifications. '
-                'For explanations lead with a short, complete thought. Respect requested length. '
+                'Lead explanations with a complete sentence of about six words. Respect requested length. '
                 'For "make it shorter", use fewer words '
                 'than before, usually under six. Match their tone. Answer questions directly. '
                 'For a clarification, explain the unclear part. Apply corrections directly. '
